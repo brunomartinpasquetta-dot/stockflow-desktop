@@ -124,6 +124,10 @@ const DESCRIBE: Record<string, Describe> = {
   'cashGeneral:transferFromClosed': (p) => `Caja General: depósito de cierre $${s(g(p, 'amount'))}`,
   'accounts:receivePayment': (_p, r) => `Cobranza en cuenta corriente por $${s(g(r, 'totalApplied') ?? g(r, 'amount'))}`,
   'accounts:receivePaymentToCustomer': (_p, r) => `Cobranza a la cuenta del cliente por $${s(g(r, 'totalApplied'))}`,
+  'accounts:setDeudasAPrecioActual': (p, r) =>
+    g(p, 'activa') === true
+      ? `Activó «Deudas a precio actual» (${s(g(r, 'actualizadas'))} deuda(s) actualizada(s), diferencia $${s(g(r, 'diferencia'))})`
+      : 'Desactivó «Deudas a precio actual»',
   'accounts:anularCobro': (p, r) => `Anulación de cobranza por $${s(g(r, 'total'))} — motivo: ${s(g(p, 'motivo'))}`,
   'supplierAccounts:anularPago': (p, r) => `Anulación de pago a proveedor por $${s(g(r, 'total'))} (vuelve a ${g(r, 'destino') === 'general' ? 'Caja General' : 'la caja diaria'}) — motivo: ${s(g(p, 'motivo'))}`,
   'supplierAccounts:payInvoice': (_p, r) => `Pago a proveedor por $${s(g(r, 'totalApplied') ?? g(r, 'amount'))}`,

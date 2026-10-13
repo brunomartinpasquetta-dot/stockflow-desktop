@@ -600,6 +600,8 @@ export function createApiBridge(
       receivePayment: (p) => c<never>('accounts:receivePayment', p),
       receivePaymentToCustomer: (p) => c<never>('accounts:receivePaymentToCustomer', p),
       anularCobro: (p) => c<never>('accounts:anularCobro', p),
+      getDeudasAPrecioActual: () => c<never>('accounts:getDeudasAPrecioActual'),
+      setDeudasAPrecioActual: (p) => c<never>('accounts:setDeudasAPrecioActual', p),
       getStatement: (p) => c<never>('accounts:getStatement', p),
       getTotalReceivables: () => c<never>('accounts:getTotalReceivables'),
       listBalances: () => c<never>('accounts:listBalances'),

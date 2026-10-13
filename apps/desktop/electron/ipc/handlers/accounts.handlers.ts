@@ -19,6 +19,12 @@ export function buildAccountsHandlers(deps: HandlerDeps): HandlerMap {
       (payload: ReceivePaymentInputDTO, ctx): Promise<ReceivePaymentResultDTO> =>
         new AccountsReceivableService(ctx).receivePayment(payload),
     ),
+    'accounts:getDeudasAPrecioActual': withSession(deps, (_payload, ctx) =>
+      new AccountsReceivableService(ctx).getDeudasAPrecioActual(),
+    ),
+    'accounts:setDeudasAPrecioActual': withSession(deps, (payload: { activa: boolean }, ctx) =>
+      new AccountsReceivableService(ctx).setDeudasAPrecioActual(payload.activa === true),
+    ),
     'accounts:anularCobro': withSession(
       deps,
       (payload: { paymentId: string; motivo: string; cashRegisterId?: string | null }, ctx) =>
@@ -57,7 +63,7 @@ export function buildAccountsHandlers(deps: HandlerDeps): HandlerMap {
       deps,
       (payload: { customerId: string }, ctx): Promise<AccountReceivableDTO[]> => {
         requirePermission(ctx.currentUser, 'receive_payment');
-        return ctx.repos.accountsReceivable.findOpenByCustomer(payload.customerId);
+        return new AccountsReceivableService(ctx).listOpenByCustomer(payload.customerId);
       },
     ),
     'accounts:getAccountDetail': withSession(

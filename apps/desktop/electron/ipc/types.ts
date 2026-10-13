@@ -908,8 +908,8 @@ export interface ReceivePaymentToCustomerResultDTO {
 
 export interface StatementEntryDTO {
   date: number;
-  /** `void` = anulación de una cobranza. */
-  kind: 'sale' | 'payment' | 'return' | 'void';
+  /** `void` = anulación de una cobranza; `adjustment` = actualización a precio actual. */
+  kind: 'sale' | 'payment' | 'return' | 'void' | 'adjustment';
   /** id de la cobranza (sólo en `payment`): habilita «Anular» desde el estado de cuenta. */
   paymentId?: string | null;
   /** la cobranza fue anulada. */
@@ -2545,6 +2545,10 @@ export interface ApiSurface {
   accounts: {
     receivePayment(payload: ReceivePaymentInputDTO): Res<ReceivePaymentResultDTO>;
     receivePaymentToCustomer(payload: ReceivePaymentToCustomerInputDTO): Res<ReceivePaymentToCustomerResultDTO>;
+    /** ¿Está activa «Deudas a precio actual»? */
+    getDeudasAPrecioActual(): Res<{ activa: boolean }>;
+    /** Prende/apaga «Deudas a precio actual»; al prender, actualiza ya las deudas abiertas. */
+    setDeudasAPrecioActual(payload: { activa: boolean }): Res<{ activa: boolean; actualizadas: number; diferencia: string }>;
     /** Anula una cobranza: la deuda vuelve al cliente y el dinero sale de la caja abierta. */
     anularCobro(payload: { paymentId: string; motivo: string; cashRegisterId?: string | null }): Res<{ anulados: number; total: string; customerId: string; cajaUsada: string }>;
     getStatement(payload: { customerId: string; dateRange?: DateRangeDTO }): Res<CustomerStatementDTO>;

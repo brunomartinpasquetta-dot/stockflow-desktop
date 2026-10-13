@@ -9,6 +9,7 @@ import { usePaymentSplit } from '@/lib/usePaymentSplit'
 import { printSaleTicketSilent } from '@/lib/printSaleTicket'
 import { ReturnSaleDialog } from '@/components/ReturnDialogs'
 import { AnularPagoBoton } from '@/components/AnularPagoBoton'
+import { DeudasPrecioActualSwitch } from '@/components/DeudasPrecioActualSwitch'
 import { exportReceiptPdf } from '@/lib/receiptDoc'
 import { exportStatementPdf, exportStatementExcel } from '@/lib/statementDoc'
 import { printPaymentReceiptSilent } from '@/lib/printPaymentReceipt'
@@ -406,7 +407,13 @@ function CustomerDetail({ customerId, onBack }: { customerId: string; onBack: ()
           ? e.saleType && e.saleNumber != null
             ? `Venta ${e.saleType} #${e.saleNumber}`
             : 'Venta'
-          : `Pago ${e.paymentMethodName ?? ''}`.trim(),
+          : e.kind === 'adjustment'
+            ? e.reference
+            : e.kind === 'void'
+              ? 'Anulación de cobranza'
+              : e.kind === 'return'
+                ? 'Devolución'
+                : `Pago ${e.paymentMethodName ?? ''}`.trim(),
       amount: Number(e.debit) > 0 ? e.debit : e.credit,
     }))
     if (filteredEntries.length > MAX_LINES)
@@ -718,10 +725,12 @@ function CustomerDetail({ customerId, onBack }: { customerId: string; onBack: ()
                           ? 'Devolución'
                           : e.kind === 'void'
                             ? 'Anulación de cobranza'
-                            : (e.comprobanteBalance != null && Number(e.comprobanteBalance) <= 0.005 ? 'Cobranza total' : 'Cobranza parcial') +
+                            : e.kind === 'adjustment'
+                              ? e.reference
+                              : (e.comprobanteBalance != null && Number(e.comprobanteBalance) <= 0.005 ? 'Cobranza total' : 'Cobranza parcial') +
                               (e.voided ? ' (anulada)' : '')}
                     </TableCell>
-                    <TableCell className="text-sm">{e.kind === 'sale' ? 'Cuenta corriente' : e.kind === 'return' ? 'Crédito en cuenta' : (e.paymentMethodName ?? '—')}</TableCell>
+                    <TableCell className="text-sm">{e.kind === 'sale' ? 'Cuenta corriente' : e.kind === 'return' ? 'Crédito en cuenta' : e.kind === 'adjustment' ? 'Precio de hoy' : (e.paymentMethodName ?? '—')}</TableCell>
                     <TableCell className={`text-right tabular-nums ${(e.kind === 'payment' || e.kind === 'return') && !e.voided ? 'text-success' : ''}`}>
                       {formatCurrency(Number(e.debit) > 0 ? e.debit : e.credit)}
                     </TableCell>
@@ -864,11 +873,14 @@ function ClientesTab() {
             className="pl-8"
           />
         </div>
-        <span className="text-xs tabular-nums text-muted-foreground">
-          {filtrados.length === (balances.data ?? []).length
-            ? `${filtrados.length} con saldo`
-            : `${filtrados.length} de ${(balances.data ?? []).length}`}
-        </span>
+        <div className="flex items-center gap-4">
+          <DeudasPrecioActualSwitch />
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {filtrados.length === (balances.data ?? []).length
+              ? `${filtrados.length} con saldo`
+              : `${filtrados.length} de ${(balances.data ?? []).length}`}
+          </span>
+        </div>
       </div>
       <Card>
         <CardContent className="p-0">

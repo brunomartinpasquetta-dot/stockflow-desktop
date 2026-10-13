@@ -17,6 +17,7 @@ import { ConstraintError, NotFoundError, rethrowDbError } from '../errors';
 import type { LocalDatabase } from '../local/client';
 import {
   accountsReceivable,
+  arPriceAdjustments,
   articles,
   cashMovements,
   cashRegisters,
@@ -342,6 +343,17 @@ export class SaleRepository extends BaseRepository<Sale, typeof sales.$inferInse
               .get();
             costAtSale = art?.costPrice ?? null;
           }
+          // Precio de lista 1 al vender (migración 0044): la referencia con que
+          // «deudas a precio actual» mide cuánto cambió el precio después.
+          let refPrice: string | null = null;
+          if (l.articleId) {
+            const ref = tx
+              .select({ listPrice1: articles.listPrice1 })
+              .from(articles)
+              .where(eq(articles.id, l.articleId))
+              .get();
+            refPrice = ref?.listPrice1 ?? null;
+          }
 
           const lineRow: NewSaleLine = {
             saleId: insertedSale.id,
@@ -354,6 +366,7 @@ export class SaleRepository extends BaseRepository<Sale, typeof sales.$inferInse
             vatRate: l.vatRate,
             lineTotal: l.lineTotal,
             costAtSale,
+            refPrice,
           };
           const inserted = tx.insert(saleLines).values(lineRow).returning().all()[0];
           if (inserted) insertedLines.push(inserted);
@@ -736,6 +749,8 @@ export class SaleRepository extends BaseRepository<Sale, typeof sales.$inferInse
               'No se puede anular una venta en cuenta corriente que ya recibió pagos',
             );
           }
+          // Las actualizaciones a precio actual son de esta deuda: se van con ella.
+          tx.delete(arPriceAdjustments).where(eq(arPriceAdjustments.accountId, ar.id)).run();
           tx.delete(accountsReceivable).where(eq(accountsReceivable.id, ar.id)).run();
         }
 

@@ -62,6 +62,8 @@ export const companies = sqliteTable(
      * bloquea la venta cuando stock < cantidad (BUG-OP-01).
      */
     allowNegativeStock: integer('allow_negative_stock', { mode: 'boolean' }).notNull().default(true),
+    /** Deudas de cuenta corriente a precio actual (migración 0044). Apagada por defecto. */
+    arFollowPrices: integer('ar_follow_prices', { mode: 'boolean' }).notNull().default(false),
     /**
      * Logo del comercio para la factura, como data URL. Se guarda la IMAGEN y
      * no una ruta: una ruta se rompe si el archivo se mueve o se eligió desde
@@ -511,6 +513,8 @@ export const saleLines = sqliteTable(
      * COALESCE(cost_at_sale, costo actual del artículo).
      */
     costAtSale: text('cost_at_sale'),
+    /** Precio de lista 1 del artículo al vender (migración 0044): referencia para «deudas a precio actual». */
+    refPrice: text('ref_price'),
     createdAt: createdAtCol(),
   },
   (t) => ({
@@ -838,6 +842,8 @@ export const accountsReceivable = sqliteTable(
     status: text('status', { enum: ['open', 'paid', 'partial'] })
       .notNull()
       .default('open'),
+    /** Factor con que quedó valuada la deuda (migración 0044); 1 al nacer. */
+    priceFactor: text('price_factor').notNull().default('1'),
     createdAt: createdAtCol(),
     updatedAt: updatedAtCol(),
   },
@@ -853,6 +859,29 @@ export const accountsReceivable = sqliteTable(
 /* ------------------------------------------------------------------ */
 /* payments — cobranzas aplicadas a cuentas corrientes                */
 /* ------------------------------------------------------------------ */
+/* ------------------------------------------------------------------ */
+/* arPriceAdjustments — «deudas a precio actual» (migración 0044)        */
+/* ------------------------------------------------------------------ */
+export const arPriceAdjustments = sqliteTable(
+  'ar_price_adjustments',
+  {
+    id: pk(),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => accountsReceivable.id),
+    /** Diferencia aplicada a lo que faltaba pagar (+ sube la deuda, − la baja). */
+    amount: text('amount').notNull(),
+    factorFrom: text('factor_from').notNull(),
+    factorTo: text('factor_to').notNull(),
+    date: integer('date').notNull(),
+    createdAt: createdAtCol(),
+  },
+  (t) => ({
+    accountIdx: index('idx_ar_price_adjustments_account').on(t.accountId),
+  }),
+);
+export type ArPriceAdjustment = typeof arPriceAdjustments.$inferSelect;
+
 export const payments = sqliteTable(
   'payments',
   {

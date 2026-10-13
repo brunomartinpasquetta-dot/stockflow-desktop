@@ -13,6 +13,7 @@
  * la transacción.
  */
 import { and, desc, eq, inArray, max, sql } from 'drizzle-orm';
+import { v7 as uuidv7 } from 'uuid';
 import {
   type PriceMode,
   cmpDecimal,
@@ -25,6 +26,7 @@ import {
 
 import {
   accountsReceivable,
+  arPriceAdjustments,
   articles,
   companies,
   cashMovements,
@@ -323,13 +325,31 @@ export class ReturnRepository extends BaseRepository<Return, NewReturn> {
               'Esta venta no fue a cuenta corriente: el reintegro debe ser en efectivo',
             );
           }
-          if (!gteDecimal(ar.balance, total)) {
+          // «Deudas a precio actual» (0044): si la deuda quedó valuada a otro
+          // precio, lo devuelto vale lo mismo que se está cobrando hoy por eso.
+          // La diferencia queda como actualización, así el estado de cuenta cuadra.
+          const factor = Number(ar.priceFactor) > 0 ? Number(ar.priceFactor) : 1;
+          const credito = factor === 1 ? total : (Math.round(Number(total) * factor * 100) / 100).toFixed(4);
+          if (!gteDecimal(ar.balance, credito)) {
             throw new ConstraintError(
               'RETURN_EXCEEDS_BALANCE',
-              `El crédito (${total}) supera el saldo pendiente del comprobante (${ar.balance}). Devolvé esa diferencia en efectivo.`,
+              `El crédito (${credito}) supera el saldo pendiente del comprobante (${ar.balance}). Devuelva esa diferencia en efectivo.`,
             );
           }
-          const newBalance = subDecimal(ar.balance, total, 4);
+          if (credito !== total) {
+            tx.insert(arPriceAdjustments)
+              .values({
+                id: uuidv7(),
+                accountId: ar.id,
+                amount: subDecimal(total, credito, 4),
+                factorFrom: ar.priceFactor,
+                factorTo: ar.priceFactor,
+                date: now,
+                createdAt: now,
+              })
+              .run();
+          }
+          const newBalance = subDecimal(ar.balance, credito, 4);
           const newStatus = Number(newBalance) === 0 ? 'paid' : newBalance === ar.total ? 'open' : 'partial';
           tx
             .update(accountsReceivable)

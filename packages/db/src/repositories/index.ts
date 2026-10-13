@@ -14,6 +14,7 @@ import { CompanyRepository } from './company.repository';
 import { CustomerRepository } from './customer.repository';
 import { FamilyRepository } from './family.repository';
 import { PaymentRepository } from './payment.repository';
+import { DeudasPrecioActualRepository } from './deudasPrecioActual.repository';
 import { PaymentMethodRepository } from './paymentMethod.repository';
 import { PriceUpdateRepository } from './priceUpdate.repository';
 import { PurchaseRepository } from './purchase.repository';
@@ -53,6 +54,7 @@ export { CompanyRepository } from './company.repository';
 export { CustomerRepository, type CustomerWithBalance } from './customer.repository';
 export { FamilyRepository } from './family.repository';
 export { PaymentRepository } from './payment.repository';
+export { DeudasPrecioActualRepository, type ResultadoSincronizacion } from './deudasPrecioActual.repository';
 export { PaymentMethodRepository } from './paymentMethod.repository';
 export {
   PriceUpdateRepository,
@@ -129,6 +131,7 @@ export interface Repositories {
   cashGeneral: CashGeneralRepository;
   accountsReceivable: AccountsReceivableRepository;
   payments: PaymentRepository;
+  deudasPrecioActual: DeudasPrecioActualRepository;
   supplierAccountsPayable: SupplierAccountPayableRepository;
   supplierPayments: SupplierPaymentRepository;
   paymentMethods: PaymentMethodRepository;
@@ -165,6 +168,7 @@ export function createRepositories(db: LocalDatabase): Repositories {
     cashGeneral: new CashGeneralRepository(db),
     accountsReceivable: new AccountsReceivableRepository(db),
     payments: new PaymentRepository(db),
+    deudasPrecioActual: new DeudasPrecioActualRepository(db),
     supplierAccountsPayable: new SupplierAccountPayableRepository(db),
     supplierPayments: new SupplierPaymentRepository(db),
     paymentMethods: new PaymentMethodRepository(db),

@@ -51,8 +51,8 @@ export interface ReceivePaymentToCustomerResult {
 
 export interface StatementEntry {
   date: number;
-  /** `void` = anulación de una cobranza (la deuda vuelve). */
-  kind: 'sale' | 'payment' | 'return' | 'void';
+  /** `void` = anulación de una cobranza; `adjustment` = actualización a precio actual. */
+  kind: 'sale' | 'payment' | 'return' | 'void' | 'adjustment';
   /** id de la cobranza (sólo en `payment`): habilita «Anular» desde el estado de cuenta. */
   paymentId?: string | null;
   /** la cobranza fue anulada (se muestra tachada; su anulación es otra entrada). */
@@ -137,6 +137,8 @@ export class AccountsReceivableService {
     const { repos, currentUser } = this.ctx;
     requirePermission(currentUser, 'receive_payment');
 
+    const previa = await repos.accountsReceivable.findById(input.accountId);
+    if (previa) this.sincronizarPrecios(previa.customerId);
     const account = await repos.accountsReceivable.findById(input.accountId);
     if (!account) throw new NotFoundError('Cuenta corriente', input.accountId);
     if (input.payments.length === 0) {
@@ -217,6 +219,7 @@ export class AccountsReceivableService {
 
     const customer = await repos.customers.findById(input.customerId);
     if (!customer) throw new NotFoundError('Cliente', input.customerId);
+    this.sincronizarPrecios(input.customerId);
     if (input.payments.length === 0) {
       throw new BusinessRuleError('no_payment_lines', 'Hay que registrar al menos un pago');
     }
@@ -261,6 +264,46 @@ export class AccountsReceivableService {
     return result;
   }
 
+  /**
+   * «Deudas a precio actual» (opción del comercio, 0044): antes de mostrar o
+   * cobrar una deuda se la lleva al precio de hoy. Si la opción está apagada o
+   * los precios no cambiaron, no hace nada. Un error acá nunca impide ver ni
+   * cobrar: se registra y se sigue con lo guardado.
+   */
+  private sincronizarPrecios(customerId?: string): void {
+    try {
+      this.ctx.repos.deudasPrecioActual.sincronizar({ customerId });
+    } catch (err) {
+      console.warn('[cuentas] no se pudieron actualizar las deudas a precio actual:', err);
+    }
+  }
+
+  /** Comprobantes abiertos del cliente, ya llevados al precio de hoy si la opción está activa. */
+  async listOpenByCustomer(customerId: string): Promise<AccountReceivable[]> {
+    requirePermission(this.ctx.currentUser, 'receive_payment');
+    this.sincronizarPrecios(customerId);
+    return this.ctx.repos.accountsReceivable.findOpenByCustomer(customerId);
+  }
+
+  /** ¿Está activa la opción «Deudas a precio actual»? */
+  getDeudasAPrecioActual(): { activa: boolean } {
+    return { activa: this.ctx.repos.deudasPrecioActual.estaActiva() };
+  }
+
+  /**
+   * Prende o apaga «Deudas a precio actual». Al prenderla, las deudas abiertas
+   * se llevan YA al precio de hoy y se informa cuántas cambiaron. Al apagarla,
+   * quedan como están (no vuelven al precio de la venta).
+   */
+  setDeudasAPrecioActual(activa: boolean): { activa: boolean; actualizadas: number; diferencia: string } {
+    requirePermission(this.ctx.currentUser, 'manage_company');
+    const repo = this.ctx.repos.deudasPrecioActual;
+    repo.setActiva(activa);
+    if (!activa) return { activa: false, actualizadas: 0, diferencia: '0.0000' };
+    const r = repo.sincronizar({ forzar: true });
+    return { activa: true, actualizadas: r.actualizadas, diferencia: r.diferencia };
+  }
+
   /** Estado de cuenta cronológico de un cliente (ventas a cuenta + pagos). */
   async getCustomerStatement(
     customerId: string,
@@ -269,6 +312,7 @@ export class AccountsReceivableService {
     const { repos } = this.ctx;
     const customer = await repos.customers.findById(customerId);
     if (!customer) throw new NotFoundError('Cliente', customerId);
+    this.sincronizarPrecios(customerId);
 
     const accounts = await repos.accountsReceivable.findAll({ customerId });
     const salesById = new Map<string, Sale>();
@@ -300,7 +344,9 @@ export class AccountsReceivableService {
         date: ac.createdAt,
         kind: 'sale',
         reference: sale ? `Venta ${sale.type} #${sale.number}` : `Cuenta ${ac.id}`,
-        debit: ac.total,
+        // Total de la VENTA (no el de la cuenta, que ya incluye las
+        // actualizaciones a precio actual: ésas van como entradas propias).
+        debit: sale?.total ?? ac.total,
         credit: '0.0000',
         saleId: ac.saleId,
         saleType: sale?.type ?? null,
@@ -352,6 +398,27 @@ export class AccountsReceivableService {
       }
     }
 
+    // «Deudas a precio actual» (0044): cada actualización es una entrada propia.
+    const ajustes = repos.deudasPrecioActual.ajustesDe(accounts.map((a) => a.id));
+    const accountById = new Map(accounts.map((a) => [a.id, a]));
+    for (const aj of ajustes) {
+      const ac = accountById.get(aj.accountId);
+      const sale = ac ? salesById.get(ac.saleId) ?? null : null;
+      const sube = Number(aj.amount) > 0;
+      raw.push({
+        date: aj.date,
+        kind: 'adjustment',
+        reference: sube ? 'Actualización a precio actual' : 'Actualización a precio actual (bajó)',
+        debit: sube ? aj.amount : '0.0000',
+        credit: sube ? '0.0000' : subDecimal('0', aj.amount, 4),
+        saleId: ac?.saleId ?? null,
+        saleType: sale?.type ?? null,
+        saleNumber: sale?.number ?? null,
+        paymentMethodName: null,
+        comprobanteBalance: null,
+      });
+    }
+
     // Devoluciones con CRÉDITO A CUENTA: bajan el saldo, se muestran como
     // movimiento propio ("Devolución DEV #N").
     const accountReturns = await repos.returns.findAccountCreditsBySales([...salesById.keys()]);
@@ -398,6 +465,8 @@ export class AccountsReceivableService {
     const { repos, currentUser } = this.ctx;
     requirePermission(currentUser, 'receive_payment');
 
+    const previa = await repos.accountsReceivable.findById(accountId);
+    if (previa) this.sincronizarPrecios(previa.customerId);
     const account = await repos.accountsReceivable.findById(accountId);
     if (!account) throw new NotFoundError('Cuenta corriente', accountId);
 
@@ -441,6 +510,7 @@ export class AccountsReceivableService {
 
   /** Total adeudado por todos los clientes. */
   async getTotalReceivables(): Promise<string> {
+    this.sincronizarPrecios();
     const accounts = await this.ctx.repos.accountsReceivable.findAll();
     return sumDecimals(accounts.map((a) => a.balance));
   }
@@ -448,6 +518,7 @@ export class AccountsReceivableService {
   /** Deuda por cliente (sólo los que deben), con nombre y fecha del último pago. */
   async listCustomerBalances(): Promise<CustomerBalance[]> {
     const { repos } = this.ctx;
+    this.sincronizarPrecios();
     const [balances, lastPayments, customers] = await Promise.all([
       repos.accountsReceivable.listBalances(),
       repos.accountsReceivable.lastPaymentByCustomer(),
