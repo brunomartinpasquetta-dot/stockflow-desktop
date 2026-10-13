@@ -512,7 +512,8 @@ export class CashGeneralRepository {
           .select()
           .from(paymentMethods)
           .where(and(eq(paymentMethods.type, 'cash'), eq(paymentMethods.isPhysicalCash, true)))
-          .orderBy(asc(paymentMethods.sortOrder))
+          // Efectivo ACTIVO primero (un medio inactivo o creado a mano no gana).
+          .orderBy(desc(paymentMethods.active), asc(paymentMethods.sortOrder), asc(paymentMethods.createdAt))
           .get();
         if (!cashPm) {
           throw new ConstraintError(

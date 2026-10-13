@@ -1259,6 +1259,14 @@ function Revision({
                 </span>
               </div>
             )}
+            {/* Factura en moneda extranjera: los importes del QR NO son pesos. */}
+            {base.header?.moneda && base.header.moneda !== 'PES' && (
+              <div className="col-span-4 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-xs font-semibold text-destructive">
+                Factura en {base.header.moneda === 'DOL' ? 'dólares' : `moneda ${base.header.moneda}`}
+                {base.header.ctz ? ` (cotización ${base.header.ctz})` : ''}: los importes de la factura no están en pesos. Cárguelos
+                convertidos a pesos (importe × cotización) para que el costo y el IVA queden bien.
+              </div>
+            )}
             {tipoDudoso && (
               <div className="col-span-4 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-xs font-semibold text-destructive">
                 {tipo === 'A'

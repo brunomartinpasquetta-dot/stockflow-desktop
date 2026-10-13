@@ -636,6 +636,8 @@ function qrGuardado(h: EncabezadoFactura | null | undefined): DatosQr | null {
     nroCmp: h.nroCmp ?? null,
     importe: h.importe ?? null,
     codAut: h.codAut ?? null,
+    moneda: h.moneda ?? null,
+    ctz: h.ctz ?? null,
   };
 }
 

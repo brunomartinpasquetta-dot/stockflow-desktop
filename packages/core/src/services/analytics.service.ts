@@ -293,12 +293,13 @@ export class AnalyticsService {
         a.brand AS brand,
         COALESCE(v.qty, 0) AS qty,
         COALESCE(v.revenue, 0) AS revenue,
-        COALESCE(v.qty, 0) * CAST(a.cost_price AS REAL) AS cost
+        COALESCE(v.cost, 0) AS cost
       FROM articles a
       LEFT JOIN (
         SELECT sl.article_id,
                SUM(CAST(sl.quantity AS REAL)) AS qty,
-               SUM(CAST(sl.line_total AS REAL)) AS revenue
+               SUM(CAST(sl.line_total AS REAL)) AS revenue,
+               SUM(CAST(sl.quantity AS REAL) * CAST(COALESCE(sl.cost_at_sale, (SELECT cost_price FROM articles a2 WHERE a2.id = sl.article_id)) AS REAL)) AS cost
         FROM sale_lines sl
         JOIN sales s ON s.id = sl.sale_id
         WHERE s.status != 'voided' AND s.${c} BETWEEN ? AND ?

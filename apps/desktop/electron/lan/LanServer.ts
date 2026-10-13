@@ -46,6 +46,7 @@ import type { HandlerMap } from '../ipc/handler-context';
 import type { SessionStore } from '../ipc/session-store';
 import type { IpcResponse } from '../ipc/types';
 import { lanServerAccepts, remotoAccepts } from '../preload-bridge';
+import { MUTATING_VERBS } from '../ipc/audit';
 
 interface InfoCliente {
   lastSeen: number;
@@ -526,7 +527,8 @@ export class LanServer {
   }
 
   /** Marca que hubo un cambio de datos, para que los puestos web refresquen. */
-  private marcarCambio(): void {
+  /** Avisa a los puestos por navegador que hubo cambios (público: lo usan también las escrituras que no pasan por /lan/rpc). */
+  marcarCambio(): void {
     this.ultimoCambio = Date.now();
   }
 
@@ -750,7 +752,9 @@ export class LanServer {
       }
 
       // Si fue una escritura, avisar a los puestos web que refresquen.
-      if (response.ok && /^(create|update|delete|void|add|receive|pay|transfer|open|close|apply|adjust|register|reset)/i.test(channel.split(':')[1] ?? '')) {
+      // Misma regla que Auditoría (audit.ts): antes eran dos listas distintas y
+      // una escritura podía no refrescar los puestos web (p. ej. anular un cobro).
+      if (response.ok && MUTATING_VERBS.test(channel.split(':')[1] ?? '')) {
         this.marcarCambio();
       }
 

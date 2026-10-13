@@ -29,11 +29,14 @@ export function resolvePrice(article: Article, customer: Customer, quantity: str
   if (Number(article.wholesalePrice) > 0 && gteDecimal(quantity, article.wholesaleMinQty)) {
     return article.wholesalePrice;
   }
+  // Lista 2 o 3 vacía (0) → Lista 1, igual que la pantalla de Ventas
+  // (priceListFallback). Antes el servidor cobraba $0 si la terminal no mandaba
+  // el precio y la lista del cliente estaba sin cargar.
   switch (customer.priceList) {
     case 2:
-      return article.listPrice2;
+      return Number(article.listPrice2) > 0 ? article.listPrice2 : article.listPrice1;
     case 3:
-      return article.listPrice3;
+      return Number(article.listPrice3) > 0 ? article.listPrice3 : article.listPrice1;
     case 1:
     default:
       return article.listPrice1;

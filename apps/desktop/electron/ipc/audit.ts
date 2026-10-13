@@ -11,8 +11,11 @@
 import type { HandlerDeps, HandlerFn } from './handler-context';
 
 /** Verbos de método que marcan una operación de escritura auditable. */
-const MUTATING_VERBS =
-  /^(create|update|delete|void|add|receive|pay|transfer|open|close|apply|rollback|convert|import|adjust|activate|deactivate|toggle|restore|change|set(?!tings)|register|send|reset)/i;
+export const MUTATING_VERBS =
+  /^(create|update|delete|void|add|receive|pay|transfer|open|close|apply|rollback|convert|import|adjust|activate|deactivate|toggle|restore|change|set(?!tings)|register|send|reset|anular|corregir|vincular|recrear|marcar|guardar|aplicar)/i;
+// Verbos en castellano (13-oct-2026): «anularCobro», «anularPago» y
+// «corregirOrigenDePago» NO quedaban en Auditoría, y tampoco avisaban a los
+// puestos por navegador que refrescaran. La misma expresión la usa LanServer.ts.
 
 /** Canales que, aunque matcheen un verbo, NO se auditan (ruido de UI/hardware). */
 const IGNORED_CHANNELS = new Set([
@@ -49,7 +52,8 @@ const AREA_BY_GROUP: Record<string, string> = {
   accounts: 'Cuentas Corrientes',
   supplierAccounts: 'CC Proveedores',
   paymentMethods: 'Configuración',
-  priceUpdates: 'Precios',
+  // El grupo se llama «priceUpdate» (sin s): con la clave vieja el área salía en blanco.
+  priceUpdate: 'Precios',
   users: 'Usuarios',
   company: 'Configuración',
   license: 'Licencia',
@@ -132,8 +136,8 @@ const DESCRIBE: Record<string, Describe> = {
   'supplierAccounts:anularPago': (p, r) => `Anulación de pago a proveedor por $${s(g(r, 'total'))} (vuelve a ${g(r, 'destino') === 'general' ? 'Caja General' : 'la caja diaria'}) — motivo: ${s(g(p, 'motivo'))}`,
   'supplierAccounts:payInvoice': (_p, r) => `Pago a proveedor por $${s(g(r, 'totalApplied') ?? g(r, 'amount'))}`,
   'supplierAccounts:payToSupplier': (_p, r) => `Pago a la cuenta del proveedor por $${s(g(r, 'totalApplied'))}`,
-  'priceUpdates:apply': (_p, r) => `Actualización masiva de precios (${s(g(r, 'updatedCount') ?? g(r, 'count'))} artículos)`,
-  'priceUpdates:rollback': (p) => `Reversión de lote de precios (${s(g(p, 'batchId'))})`,
+  'priceUpdate:apply': (_p, r) => `Actualización masiva de precios (${s(g(r, 'updatedCount') ?? g(r, 'count'))} artículos)`,
+  'priceUpdate:rollback': (p) => `Reversión de lote de precios (${s(g(p, 'batchId'))})`,
   'inventory:adjustStock': (p) => `Ajuste de stock: artículo ${s(g(p, 'articleId'))} → ${s(g(p, 'newStock') ?? g(p, 'quantity'))}`,
   'users:create': (_p, r) => `Usuario creado: ${s(g(r, 'username'))} (${s(g(r, 'role'))})`,
   'users:update': (_p, r) => `Usuario modificado: ${s(g(r, 'username'))}`,

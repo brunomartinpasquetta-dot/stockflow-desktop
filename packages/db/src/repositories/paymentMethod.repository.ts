@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import {
   CreatePaymentMethodSchema,
   UpdatePaymentMethodSchema,
@@ -71,7 +71,8 @@ export class PaymentMethodRepository extends BaseRepository<
         .select()
         .from(paymentMethods)
         .where(and(eq(paymentMethods.type, 'cash'), eq(paymentMethods.isPhysicalCash, true)))
-        .orderBy(asc(paymentMethods.sortOrder))
+        // Efectivo ACTIVO primero; a igual orden, el más viejo (determinístico).
+        .orderBy(desc(paymentMethods.active), asc(paymentMethods.sortOrder), asc(paymentMethods.createdAt))
         .get();
       return row ?? null;
     } catch (err) {

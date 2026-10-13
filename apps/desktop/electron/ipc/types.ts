@@ -1911,6 +1911,10 @@ export interface FacturaEscaneadaEncabezadoDTO {
   importe: number | null;
   /** CAE. */
   codAut: string | null;
+  /** Moneda según el QR («PES», «DOL»…); null si el QR no la trae. */
+  moneda?: string | null;
+  /** Cotización informada en el QR. */
+  ctz?: number | null;
   qr: boolean;
   /** Tipo elegido en la revisión (el comprobante X no tiene letra). null = todavía no se eligió. */
   tipo?: 'A' | 'B' | 'C' | 'X' | null;
@@ -2539,7 +2543,7 @@ export interface ApiSurface {
     apply(payload: { filter: PriceUpdateFilterDTO; rule: PriceUpdateRuleDTO; description: string }): Res<PriceUpdateApplyResultDTO>;
     listBatches(payload: { from?: number; to?: number }): Res<PriceUpdateBatchDTO[]>;
     getBatchDetail(payload: { batchId: string }): Res<PriceUpdateBatchDetailDTO>;
-    rollback(payload: { batchId: string }): Res<{ entriesReverted: number }>;
+    rollback(payload: { batchId: string }): Res<{ entriesReverted: number; salteados: number }>;
     getArticleHistory(payload: { articleId: string; limit?: number }): Res<PriceUpdateEntryWithBatchDTO[]>;
   };
   accounts: {

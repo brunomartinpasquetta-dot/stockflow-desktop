@@ -258,20 +258,43 @@ export class PriceUpdateRepository {
    */
   async rollbackBatchAtomic(
     batchId: string,
-    restoreByArticle: Map<string, Partial<Record<string, string>>>,
-  ): Promise<void> {
+    restoreByArticle: Map<string, Record<string, { oldValue: string; newValue: string }>>,
+  ): Promise<{ revertidos: number; salteados: number }> {
     try {
-      this.db.transaction((tx) => {
+      return this.db.transaction((tx) => {
+        let revertidos = 0;
+        let salteados = 0;
         for (const [articleId, fields] of restoreByArticle) {
-          tx.update(articlesTable).set(fields).where(eq(articlesTable.id, articleId)).run();
+          const actual = tx.select().from(articlesTable).where(eq(articlesTable.id, articleId)).get() as
+            | Record<string, unknown>
+            | undefined;
+          if (!actual) {
+            salteados += Object.keys(fields).length;
+            continue;
+          }
+          const set: Record<string, string> = {};
+          for (const [campo, v] of Object.entries(fields)) {
+            // Sólo si el valor de hoy es el que dejó el lote (comparado como número:
+            // «100.0000» y «100» son lo mismo).
+            if (Number(actual[campo]) === Number(v.newValue)) {
+              set[campo] = v.oldValue;
+              revertidos++;
+            } else {
+              salteados++;
+            }
+          }
+          if (Object.keys(set).length > 0) {
+            tx.update(articlesTable).set({ ...set, updatedAt: Date.now() }).where(eq(articlesTable.id, articleId)).run();
+          }
         }
         tx.update(priceUpdateBatches)
           .set({ rolledBackAt: Date.now() })
           .where(eq(priceUpdateBatches.id, batchId))
           .run();
+        return { revertidos, salteados };
       });
     } catch (err) {
-      rethrowDbError(err);
+      return rethrowDbError(err);
     }
   }
 

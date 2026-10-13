@@ -669,7 +669,8 @@ async function main(): Promise<void> {
     check('accounting.getFinancialSummary: tiene assets.total > 0', Number(summary.assets.total) >= 0, `total=${summary.assets.total}`);
     check('accounting.getFinancialSummary: sales.count > 0', summary.sales.count > 0, `count=${summary.sales.count}`);
     check('accounting.getFinancialSummary: purchases registradas', summary.purchases.count >= 1);
-    check('accounting.getFinancialSummary: cmv.calculatedFromCurrent', summary.cmv.calculatedFromCurrent === true);
+    // Etapa 0 de dólares (13-oct-2026): el CMV usa el costo congelado al vender; con ventas nuevas no recurre al costo actual.
+    check('accounting.getFinancialSummary: cmv con costo congelado (calculatedFromCurrent = false)', summary.cmv.calculatedFromCurrent === false);
     // grossResult ≈ sales.total - cmv.total
     const expectedGross = (Number(summary.sales.total) - Number(summary.cmv.total)).toFixed(4);
     check('accounting.getFinancialSummary: grossResult = sales - cmv', summary.grossResult === expectedGross, `gross=${summary.grossResult} esperado=${expectedGross}`);

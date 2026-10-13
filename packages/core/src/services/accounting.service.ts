@@ -6,8 +6,11 @@
  *  - Libro IVA Ventas (alícuotas discriminadas por línea).
  *  - Libro IVA Compras (idem).
  *
- * Limitación conocida: el CMV se calcula con `articles.costPrice` actual (no
- * histórico). Se indica al consumidor con `cmv.calculatedFromCurrent = true`.
+ * CMV: con el costo CONGELADO al vender (`sale_lines.cost_at_sale`, migración
+ * 0024); sólo las ventas anteriores a eso usan el costo actual. Antes era
+ * siempre el costo actual y el resultado de meses ya cerrados cambiaba con cada
+ * aumento (con precios en dólares, con cada cotización). `calculatedFromCurrent`
+ * queda en true sólo si alguna línea del período no tenía costo congelado.
  */
 import {
   sumDecimals,
@@ -192,13 +195,19 @@ export class AccountingService {
     }
     const purchasesTotal = sumDecimals(purchasesCompleted.map((p) => p.total));
 
-    // 4) CMV (con costo ACTUAL — limitación documentada)
+    // 4) CMV con el costo congelado al vender; el actual sólo si la línea no lo tiene.
     const articleCostById = new Map(articles.map((a) => [a.id, a.costPrice]));
     let cmv = '0.0000';
+    let usoCostoActual = false;
     for (const l of salesLinesByCompleted) {
       // Artículo rápido: no está en el catálogo, así que no tiene costo cargado
       // y no suma al CMV. Su venta SÍ cuenta en la facturación.
-      const cost = l.articleId ? (articleCostById.get(l.articleId) ?? '0.0000') : '0.0000';
+      if (!l.articleId) continue;
+      let cost = l.costAtSale;
+      if (cost == null) {
+        cost = articleCostById.get(l.articleId) ?? '0.0000';
+        usoCostoActual = true;
+      }
       cmv = sumDecimals([cmv, mulDecimal(l.quantity, cost, 4)]);
     }
 
@@ -228,7 +237,7 @@ export class AccountingService {
       },
       sales: { total: salesTotal, count: salesCompleted.length, vatAmount: salesVat },
       purchases: { total: purchasesTotal, count: purchasesCompleted.length, vatAmount: purchasesVat },
-      cmv: { total: cmv, calculatedFromCurrent: true },
+      cmv: { total: cmv, calculatedFromCurrent: usoCostoActual },
       grossResult,
       grossMarginPct,
       financialCosts,

@@ -12,7 +12,7 @@
  * Ambas usan serie de numeración propia (DEV #N / DPC #N) calculada dentro de
  * la transacción.
  */
-import { and, desc, eq, inArray, max, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, max, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import {
   type PriceMode,
@@ -297,6 +297,7 @@ export class ReturnRepository extends BaseRepository<Return, NewReturn> {
             .select()
             .from(paymentMethods)
             .where(and(eq(paymentMethods.type, 'cash'), eq(paymentMethods.isPhysicalCash, true)))
+            .orderBy(desc(paymentMethods.active), asc(paymentMethods.sortOrder), asc(paymentMethods.createdAt))
             .get();
           tx
             .insert(cashMovements)
@@ -546,6 +547,7 @@ export class ReturnRepository extends BaseRepository<Return, NewReturn> {
             .select()
             .from(paymentMethods)
             .where(and(eq(paymentMethods.type, 'cash'), eq(paymentMethods.isPhysicalCash, true)))
+            .orderBy(desc(paymentMethods.active), asc(paymentMethods.sortOrder), asc(paymentMethods.createdAt))
             .get();
           tx
             .insert(cashMovements)

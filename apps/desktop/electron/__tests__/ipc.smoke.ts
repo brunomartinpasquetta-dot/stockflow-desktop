@@ -394,7 +394,7 @@ async function main(): Promise<void> {
   }>(handlers, 'accounting:getSummary', { from: 0, to: Date.now() + 86_400_000 });
   check(
     'accounting:getSummary devuelve resumen completo',
-    acctSummary.ok && typeof acctSummary.data.assets.total === 'string' && acctSummary.data.cmv.calculatedFromCurrent === true,
+    acctSummary.ok && typeof acctSummary.data.assets.total === 'string' && acctSummary.data.cmv.calculatedFromCurrent === false, // etapa 0 (13-oct-2026): ventas con costo congelado → no usa el costo actual
     acctSummary.ok ? `sales=${acctSummary.data.sales.count} gross=${acctSummary.data.grossResult}` : JSON.stringify(acctSummary),
   );
   const acctVatSales = await invoke<Array<{ saleId: string; vat21: string }>>(

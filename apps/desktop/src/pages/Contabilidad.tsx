@@ -167,7 +167,7 @@ export function Contabilidad() {
                   {formatCurrency(data.cmv.total)}
                 </div>
                 <div className="mt-2 text-xs text-muted-foreground">
-                  Costo de Mercadería Vendida — costos actuales (no históricos).
+                  Costo de Mercadería Vendida, al costo de cada artículo el día de la venta{data.cmv.calculatedFromCurrent ? ' (las ventas más viejas, al costo actual)' : ''}.
                 </div>
               </CardContent>
             </Card>

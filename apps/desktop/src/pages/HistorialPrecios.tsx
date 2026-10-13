@@ -116,7 +116,12 @@ export function HistorialPrecios() {
     setRolling(true)
     try {
       const res = await api.priceUpdate.rollback(rollbackId)
-      toast.success(`Lote revertido (${res.entriesReverted} cambios).`)
+      toast.success(
+        res.salteados > 0
+          ? `Lote revertido (${res.entriesReverted} cambios). ${res.salteados} no se tocaron porque se modificaron después del lote.`
+          : `Lote revertido (${res.entriesReverted} cambios).`,
+        { duration: 10_000 },
+      )
       await qc.invalidateQueries({ queryKey: ['priceUpdateBatches'] })
       await qc.invalidateQueries({ queryKey: ['articles'] })
       setRollbackId(null)

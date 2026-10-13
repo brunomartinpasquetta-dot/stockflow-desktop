@@ -509,7 +509,7 @@ export const api = {
       unwrap(sf().priceUpdate.listBatches({ from, to })),
     getBatchDetail: (batchId: string): Promise<PriceUpdateBatchDetailDTO> =>
       unwrap(sf().priceUpdate.getBatchDetail({ batchId })),
-    rollback: (batchId: string): Promise<{ entriesReverted: number }> =>
+    rollback: (batchId: string): Promise<{ entriesReverted: number; salteados: number }> =>
       unwrap(sf().priceUpdate.rollback({ batchId })),
     getArticleHistory: (articleId: string, limit?: number): Promise<PriceUpdateEntryWithBatchDTO[]> =>
       unwrap(sf().priceUpdate.getArticleHistory({ articleId, limit })),

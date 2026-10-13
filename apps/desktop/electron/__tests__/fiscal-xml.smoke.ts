@@ -85,6 +85,14 @@ async function main(): Promise<void> {
   check('va antes del detalle de IVA', posCond < ultimoXml.indexOf('<ar:Iva>'));
   check('aparece una sola vez', ultimoXml.split('<ar:CondicionIVAReceptorId>').length - 1 === 1);
 
+  // Moneda (etapa 0 de dólares, 13-oct-2026): la factura sale SIEMPRE en pesos,
+  // aunque el artículo tenga precio en dólares. Con MonId=DOL se autorizaría una
+  // factura por mil veces el valor; con CanMisMonExt informado en pesos ARCA
+  // rechaza todas las facturas (error 10241, manual v4.7).
+  check('la moneda es pesos (MonId = PES)', /<ar:MonId>PES<\/ar:MonId>/.test(ultimoXml));
+  check('la cotización es 1 (MonCotiz = 1)', /<ar:MonCotiz>1<\/ar:MonCotiz>/.test(ultimoXml));
+  check('no se informa CanMisMonExt', !ultimoXml.includes('CanMisMonExt'));
+
   console.log('\n[tabla de códigos de ARCA (manual WSFEv1 v4.7, pág. 203)]');
   const esperada: Record<number, string[]> = {
     1: ['A', 'C'],

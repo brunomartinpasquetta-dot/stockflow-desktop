@@ -99,6 +99,11 @@ export interface ApplyUpdateResult {
 
 export interface RollbackResult {
   entriesReverted: number;
+  /**
+   * Campos que NO se revirtieron porque se cambiaron después del lote (una
+   * compra, otro lote, la ficha): volverlos atrás pisaría ese cambio sin avisar.
+   */
+  salteados: number;
 }
 
 export interface BatchDetail {
@@ -375,17 +380,19 @@ export class PriceUpdateService {
     const entries = await repos.priceUpdates.findEntriesByBatch(batchId);
     if (entries.length === 0) {
       await repos.priceUpdates.markRolledBack(batchId, Date.now());
-      return { entriesReverted: 0 };
+      return { entriesReverted: 0, salteados: 0 };
     }
-    // Agrupar por artículo.
-    const restoreByArticle = new Map<string, Partial<Record<string, string>>>();
+    // Agrupar por artículo. Cada campo vuelve a su valor anterior SÓLO si
+    // todavía tiene el que dejó este lote (lo decide el repositorio, dentro de
+    // la transacción); si se cambió después, queda como está.
+    const restoreByArticle = new Map<string, Record<string, { oldValue: string; newValue: string }>>();
     for (const e of entries) {
       const cur = restoreByArticle.get(e.articleId) ?? {};
-      cur[e.field] = e.oldValue;
+      cur[e.field] = { oldValue: e.oldValue, newValue: e.newValue };
       restoreByArticle.set(e.articleId, cur);
     }
-    await repos.priceUpdates.rollbackBatchAtomic(batchId, restoreByArticle);
-    return { entriesReverted: entries.length };
+    const r = await repos.priceUpdates.rollbackBatchAtomic(batchId, restoreByArticle);
+    return { entriesReverted: r.revertidos, salteados: r.salteados };
   }
 
   async listBatches(input: {

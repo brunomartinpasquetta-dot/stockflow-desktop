@@ -72,6 +72,7 @@
     "test:anular-cobro": "tsx electron/__tests__/anular-cobro.smoke.ts",
     "test:anular-pago": "tsx electron/__tests__/anular-pago.smoke.ts",
     "test:deudas-precio-actual": "tsx electron/__tests__/deudas-precio-actual.smoke.ts",
+    "test:etapa0-dolares": "tsx electron/__tests__/etapa0-dolares.smoke.ts",
     "test:tema": "tsx electron/__tests__/tema.smoke.ts",
     "test:mp-qr-fijo": "tsx electron/__tests__/mp-qr-fijo.smoke.ts",
     "test:mp-qr-flujo": "tsx electron/__tests__/mp-qr-flujo.smoke.ts"

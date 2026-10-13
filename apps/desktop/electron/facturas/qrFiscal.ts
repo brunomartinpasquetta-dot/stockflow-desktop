@@ -29,6 +29,14 @@ export interface DatosQr {
   importe: number | null;
   /** CAE / CAEA. */
   codAut: string | null;
+  /**
+   * Moneda del comprobante según el QR («PES», «DOL», …). Antes se descartaba y
+   * una factura en dólares se precargaba como pesos: el costo y el crédito
+   * fiscal quedaban mil veces más bajos. null = el QR no la trae.
+   */
+  moneda?: string | null;
+  /** Cotización informada en el QR (1 en pesos). */
+  ctz?: number | null;
 }
 
 type Lector = (
@@ -103,6 +111,8 @@ export function decodificarUrlQr(url: string): DatosQr | null {
     nroCmp,
     importe: Number.isFinite(importe) ? Math.round(importe * 100) / 100 : null,
     codAut: codAut || null,
+    moneda: typeof j.moneda === 'string' && j.moneda.trim() ? j.moneda.trim().toUpperCase() : null,
+    ctz: typeof j.ctz === 'number' ? j.ctz : typeof j.ctz === 'string' && Number.isFinite(Number(j.ctz)) ? Number(j.ctz) : null,
   };
 }
 
