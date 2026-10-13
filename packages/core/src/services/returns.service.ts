@@ -56,6 +56,15 @@ export class ReturnsService {
     const { repos, currentUser } = this.ctx;
     requirePermission(currentUser, 'void_sale');
     if (!currentUser) throw new BusinessRuleError('no_session', 'Sesión requerida');
+    // «Deudas a precio actual» (0044): la deuda del cliente se lleva al precio
+    // de hoy ANTES de devolver, así lo devuelto se descuenta de lo que se le
+    // está cobrando hoy. Un error acá nunca impide devolver.
+    try {
+      const venta = await repos.sales.findById(input.saleId);
+      if (venta?.customerId) repos.deudasPrecioActual.sincronizar({ customerId: venta.customerId });
+    } catch (err) {
+      console.warn('[devoluciones] no se pudieron actualizar las deudas a precio actual:', err);
+    }
     const currentCashRegister = await this.cajaAbierta();
     if (input.refundMethod === 'cash') {
       if (!currentCashRegister) {

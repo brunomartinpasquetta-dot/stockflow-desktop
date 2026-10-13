@@ -520,8 +520,8 @@ export const api = {
       unwrap(sf().accounts.receivePaymentToCustomer(input)),
     anularCobro: (input: { paymentId: string; motivo: string }): Promise<{ anulados: number; total: string; customerId: string; cajaUsada: string }> =>
       unwrap(sf().accounts.anularCobro(input)),
-    getDeudasAPrecioActual: (): Promise<{ activa: boolean }> => unwrap(sf().accounts.getDeudasAPrecioActual()),
-    setDeudasAPrecioActual: (activa: boolean): Promise<{ activa: boolean; actualizadas: number; diferencia: string }> =>
+    getDeudasAPrecioActual: (): Promise<{ activa: boolean; cuentasTraidas: number }> => unwrap(sf().accounts.getDeudasAPrecioActual()),
+    setDeudasAPrecioActual: (activa: boolean): Promise<{ activa: boolean; actualizadas: number; diferencia: string; cuentasTraidas: number }> =>
       unwrap(sf().accounts.setDeudasAPrecioActual({ activa })),
     getStatement: (customerId: string): Promise<CustomerStatementDTO> => unwrap(sf().accounts.getStatement({ customerId })),
     getTotalReceivables: (): Promise<{ total: string }> => unwrap(sf().accounts.getTotalReceivables()),

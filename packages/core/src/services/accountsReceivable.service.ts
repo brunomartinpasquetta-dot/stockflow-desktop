@@ -286,8 +286,15 @@ export class AccountsReceivableService {
   }
 
   /** ¿Está activa la opción «Deudas a precio actual»? */
-  getDeudasAPrecioActual(): { activa: boolean } {
-    return { activa: this.ctx.repos.deudasPrecioActual.estaActiva() };
+  getDeudasAPrecioActual(): { activa: boolean; cuentasTraidas: number } {
+    const repo = this.ctx.repos.deudasPrecioActual;
+    let cuentasTraidas = 0;
+    try {
+      cuentasTraidas = repo.contarCuentasTraidas();
+    } catch (err) {
+      console.warn('[cuentas] no se pudieron contar las deudas traídas de otro sistema:', err);
+    }
+    return { activa: repo.estaActiva(), cuentasTraidas };
   }
 
   /**
@@ -295,13 +302,13 @@ export class AccountsReceivableService {
    * se llevan YA al precio de hoy y se informa cuántas cambiaron. Al apagarla,
    * quedan como están (no vuelven al precio de la venta).
    */
-  setDeudasAPrecioActual(activa: boolean): { activa: boolean; actualizadas: number; diferencia: string } {
+  setDeudasAPrecioActual(activa: boolean): { activa: boolean; actualizadas: number; diferencia: string; cuentasTraidas: number } {
     requirePermission(this.ctx.currentUser, 'manage_company');
     const repo = this.ctx.repos.deudasPrecioActual;
     repo.setActiva(activa);
-    if (!activa) return { activa: false, actualizadas: 0, diferencia: '0.0000' };
+    if (!activa) return { activa: false, actualizadas: 0, diferencia: '0.0000', cuentasTraidas: 0 };
     const r = repo.sincronizar({ forzar: true });
-    return { activa: true, actualizadas: r.actualizadas, diferencia: r.diferencia };
+    return { activa: true, actualizadas: r.actualizadas, diferencia: r.diferencia, cuentasTraidas: r.traidas ?? 0 };
   }
 
   /** Estado de cuenta cronológico de un cliente (ventas a cuenta + pagos). */
@@ -321,6 +328,30 @@ export class AccountsReceivableService {
       if (sale) salesById.set(ac.saleId, sale);
     }
     const pmById = await repos.paymentMethods.byId();
+
+    // «Deudas a precio actual» (0044): las actualizaciones que cambiaron el total
+    // de cada cuenta. El total ORIGINAL (total − actualizaciones) es el débito
+    // del comprobante: en una cuenta de StockFlow coincide con el de la venta;
+    // en una traída de otro sistema (una sola cuenta con varias ventas) es el
+    // total de toda la cuenta, y usar el de la venta rompía el saldo corrido
+    // aunque la opción estuviera apagada.
+    const ajustes = repos.deudasPrecioActual.ajustesDe(accounts.map((a) => a.id));
+    const ajustesDeTotal = new Map<string, Array<{ date: number; amount: string }>>();
+    for (const aj of ajustes) {
+      if (Math.abs(Number(aj.factorFrom) - Number(aj.factorTo)) <= 1e-12) continue;
+      const l = ajustesDeTotal.get(aj.accountId) ?? [];
+      l.push({ date: aj.date, amount: aj.amount });
+      ajustesDeTotal.set(aj.accountId, l);
+    }
+    const totalOriginalDe = (ac: { id: string; total: string }): string =>
+      subDecimal(ac.total, sumDecimals((ajustesDeTotal.get(ac.id) ?? []).map((a) => a.amount)), 4);
+    /** Total del comprobante a una fecha: el original más las actualizaciones hasta ese momento. */
+    const totalAl = (ac: { id: string; total: string }, fecha: number): string =>
+      addDecimal(
+        totalOriginalDe(ac),
+        sumDecimals((ajustesDeTotal.get(ac.id) ?? []).filter((a) => a.date <= fecha).map((a) => a.amount)),
+        4,
+      );
 
     type RawEntry = Omit<StatementEntry, 'runningBalance'>;
     const raw: RawEntry[] = [];
@@ -344,9 +375,9 @@ export class AccountsReceivableService {
         date: ac.createdAt,
         kind: 'sale',
         reference: sale ? `Venta ${sale.type} #${sale.number}` : `Cuenta ${ac.id}`,
-        // Total de la VENTA (no el de la cuenta, que ya incluye las
-        // actualizaciones a precio actual: ésas van como entradas propias).
-        debit: sale?.total ?? ac.total,
+        // Total ORIGINAL de la cuenta (sin las actualizaciones a precio actual,
+        // que van como entradas propias).
+        debit: totalOriginalDe(ac),
         credit: '0.0000',
         saleId: ac.saleId,
         saleType: sale?.type ?? null,
@@ -373,7 +404,8 @@ export class AccountsReceivableService {
           saleType: sale?.type ?? null,
           saleNumber: sale?.number ?? null,
           paymentMethodName: pmName,
-          comprobanteBalance: subDecimal(ac.total, paidSoFar, 4),
+          // Saldo del comprobante EN ESE MOMENTO: sin las actualizaciones posteriores.
+          comprobanteBalance: subDecimal(totalAl(ac, p.date), paidSoFar, 4),
           paymentId: p.id,
           voided: p.voidedAt != null,
         });
@@ -390,7 +422,7 @@ export class AccountsReceivableService {
             saleType: sale?.type ?? null,
             saleNumber: sale?.number ?? null,
             paymentMethodName: pmName,
-            comprobanteBalance: subDecimal(ac.total, paidSoFar, 4),
+            comprobanteBalance: subDecimal(totalAl(ac, p.voidedAt), paidSoFar, 4),
             paymentId: p.id,
             voided: false,
           });
@@ -399,7 +431,6 @@ export class AccountsReceivableService {
     }
 
     // «Deudas a precio actual» (0044): cada actualización es una entrada propia.
-    const ajustes = repos.deudasPrecioActual.ajustesDe(accounts.map((a) => a.id));
     const accountById = new Map(accounts.map((a) => [a.id, a]));
     for (const aj of ajustes) {
       const ac = accountById.get(aj.accountId);

@@ -32,6 +32,7 @@ export function DeudasPrecioActualSwitch() {
   const puede = tienePermiso && canWrite
   const q = useQuery({ queryKey: ['deudasPrecioActual'], queryFn: api.accounts.getDeudasAPrecioActual })
   const activa = q.data?.activa === true
+  const cuentasTraidas = q.data?.cuentasTraidas ?? 0
   const [confirmar, setConfirmar] = useState<null | boolean>(null)
   const [guardando, setGuardando] = useState(false)
 
@@ -42,10 +43,11 @@ export function DeudasPrecioActualSwitch() {
       const r = await api.accounts.setDeudasAPrecioActual(on)
       if (on) {
         const d = Number(r.diferencia)
+        const traidas = r.cuentasTraidas > 0 ? ` ${r.cuentasTraidas} deuda(s) traídas de otro sistema quedan como están.` : ''
         toast.success(
-          r.actualizadas === 0
+          (r.actualizadas === 0
             ? 'Activado: las deudas ya estaban a precio actual.'
-            : `Activado: ${r.actualizadas} deuda(s) actualizada(s) al precio de hoy (${d >= 0 ? 'suben' : 'bajan'} ${formatCurrency(Math.abs(d))} en total).`,
+            : `Activado: ${r.actualizadas} deuda(s) actualizada(s) al precio de hoy (${d >= 0 ? 'suben' : 'bajan'} ${formatCurrency(Math.abs(d))} en total).`) + traidas,
           { duration: 10_000 },
         )
       } else {
@@ -86,6 +88,11 @@ export function DeudasPrecioActualSwitch() {
               {confirmar
                 ? 'Lo que los clientes deben de ventas a cuenta va a seguir el precio de hoy de los artículos: si un artículo sube, la deuda sube; si baja, la deuda baja. Lo ya cobrado no cambia. Cada actualización queda como un renglón en el estado de cuenta del cliente. No se actualizan las ventas facturadas (requerirían una nota de débito) ni los artículos rápidos. Las deudas abiertas se actualizan ahora mismo.'
                 : 'Las deudas quedan con el importe que tienen hoy y dejan de seguir el precio de los artículos. No vuelven al precio del día de la venta.'}
+              {confirmar && cuentasTraidas > 0 && (
+                <span className="mt-2 block font-medium">
+                  {cuentasTraidas} deuda(s) traídas de otro sistema (su saldo reúne varias ventas) no se actualizan: quedan con el importe que tienen.
+                </span>
+              )}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

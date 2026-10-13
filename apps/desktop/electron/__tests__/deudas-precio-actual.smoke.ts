@@ -5,6 +5,20 @@
  * y saldo corrido), y los bordes: opción apagada, pago parcial, baja de precio,
  * factura (no se actualiza), artículo rápido, venta vieja sin precio de
  * referencia (usa el costo), devolución, anulación de la venta, apagar.
+ * Correcciones de la revisión (13-oct-2026), releyendo saldo y price_factor:
+ *  10. Devolución parcial de una venta de DOS artículos: se acredita lo que vale
+ *      HOY lo devuelto y lo que queda sigue sólo a lo que el cliente conserva
+ *      (lo ya devuelto no mueve más la deuda).
+ *  11. Cuenta traída de otro sistema (total ≠ total de la venta): el saldo
+ *      corrido cierra con el saldo (opción apagada y prendida) y la deuda NO
+ *      sigue el precio de los artículos de la última venta.
+ *  12. Límite de crédito, Antigüedad de la deuda y Flowy usan la deuda al precio de hoy.
+ *  13. Huella: abrir un cliente y volver un precio atrás, o dos cambios que se
+ *      compensan, no dejan la lista ni el total viejos.
+ *  14. Redondeo: idas y vueltas de precio no dejan centavos de más.
+ *  15. Anular un cobro después de una suba deja la misma deuda si el cobro fue
+ *      parcial o total.
+ *  16. El «saldo del comprobante» de un cobro viejo no cambia con una suba posterior.
  *   pnpm --filter @stockflow/desktop test:deudas-precio-actual
  */
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -12,7 +26,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { closeLocalDb, createRepositories, initLocalDb } from '@stockflow/db';
-import { AccountsReceivableService, CashService, ReturnsService, SalesService, type ServiceContext } from '@stockflow/core';
+import { AccountsReceivableService, AnalyticsService, CashService, ReturnsService, SalesService, type ServiceContext } from '@stockflow/core';
+
+import { responderConDatos } from '../assistant/consultas';
 
 const dir = mkdtempSync(join(tmpdir(), 'stockflow-deudas-precio-'));
 let fallas = 0;
@@ -119,10 +135,167 @@ async function main(): Promise<void> {
   await ventas.voidSale(va.sale.id, 'prueba');
   check((await saldo(c6.id)) === 0, 'anulada la venta, no debe nada');
 
+  const filaAr = (saleId: string) =>
+    db.$client.prepare('SELECT * FROM accounts_receivable WHERE sale_id = ?').get(saleId) as { id: string; total: string; balance: string; price_factor: string };
+  const cuadra = async (cli: string): Promise<[number, number]> => {
+    const stc = await cuentas.getCustomerStatement(cli);
+    return [Number(stc.entries[stc.entries.length - 1]?.runningBalance ?? 0), Number(stc.currentBalance)];
+  };
+  const devolver = (saleId: string, saleLineId: string, quantity: string) =>
+    devoluciones.createSaleReturn({ saleId, refundMethod: 'account', lines: [{ saleLineId, quantity }], notes: 'prueba' } as never);
+
+  // ── 10. Devolución parcial de una venta de DOS artículos
+  const a10 = await nuevoArt('DPA-10A', '100.0000', '60.0000');
+  const b10 = await nuevoArt('DPA-10B', '100.0000', '60.0000');
+  const c10 = await cliente('CLIENTE DOS ARTICULOS');
+  const v10 = await ventaACuenta(c10.id, [{ articleId: a10.id, quantity: '1.000' }, { articleId: b10.id, quantity: '1.000' }]);
+  await precio(a10.id, '200.0000');
+  check((await saldo(c10.id)) === 300, 'A 100→200 y B 100: debe 300', String(await saldo(c10.id)));
+  const l10 = await repos.saleLines.findBySale(v10.sale.id);
+  await devolver(v10.sale.id, l10.find((l) => l.articleId === a10.id)!.id, '1.000');
+  check((await saldo(c10.id)) === 100 && Number(filaAr(v10.sale.id).price_factor) === 1,
+    'devuelve A (hoy $200): se acreditan 200 y debe 100 por B (antes quedaba 150); price_factor 1', JSON.stringify(filaAr(v10.sale.id)));
+  await precio(a10.id, '400.0000');
+  check((await saldo(c10.id)) === 100, 'A, ya devuelto, sube a 400: la deuda por B sigue en 100 (antes 250)', String(await saldo(c10.id)));
+  await precio(b10.id, '150.0000');
+  check((await saldo(c10.id)) === 150, 'B, que el cliente conserva, sube a 150: debe 150', String(await saldo(c10.id)));
+  const [run10, bal10] = await cuadra(c10.id);
+  check(run10 === bal10, 'el estado de cuenta cuadra con el saldo', `${run10} vs ${bal10}`);
+  // Al revés: se devuelve el que NO subió.
+  const a10b = await nuevoArt('DPA-10C', '100.0000', '60.0000');
+  const b10b = await nuevoArt('DPA-10D', '100.0000', '60.0000');
+  const c10b = await cliente('CLIENTE DEVUELVE EL OTRO');
+  const v10b = await ventaACuenta(c10b.id, [{ articleId: a10b.id, quantity: '1.000' }, { articleId: b10b.id, quantity: '1.000' }]);
+  await precio(a10b.id, '200.0000');
+  check((await saldo(c10b.id)) === 300, 'C 100→200 y D 100: debe 300');
+  const l10b = await repos.saleLines.findBySale(v10b.sale.id);
+  await devolver(v10b.sale.id, l10b.find((l) => l.articleId === b10b.id)!.id, '1.000');
+  check((await saldo(c10b.id)) === 200 && Number(filaAr(v10b.sale.id).price_factor) === 2,
+    'devuelve D (hoy $100): se acreditan 100 y debe 200 por C (antes quedaba 150); price_factor 2', JSON.stringify(filaAr(v10b.sale.id)));
+  await precio(b10b.id, '300.0000');
+  check((await saldo(c10b.id)) === 200, 'D, ya devuelto, sube a 300: la deuda sigue en 200', String(await saldo(c10b.id)));
+  const [run10b, bal10b] = await cuadra(c10b.id);
+  check(run10b === bal10b, 'el estado de cuenta cuadra con el saldo (devolución del otro)', `${run10b} vs ${bal10b}`);
+
+  // ── 11. Cuenta traída de otro sistema (forma de migrar.py, rama «else»)
+  const yerba = await nuevoArt('DPA-11Y', '10000.0000', '6000.0000');
+  const enc = await nuevoArt('DPA-11E', '500.0000', '300.0000');
+  const c11 = await cliente('CLIENTE MIGRADO');
+  const vY = await ventaACuenta(c11.id, [{ articleId: yerba.id, quantity: '1.000' }]);
+  const vE = await ventaACuenta(c11.id, [{ articleId: enc.id, quantity: '1.000' }]);
+  // Una sola cuenta de $10.500, colgada de la última venta (el encendedor), sin ref_price.
+  db.$client.prepare('DELETE FROM accounts_receivable WHERE sale_id = ?').run(vY.sale.id);
+  db.$client.prepare("UPDATE accounts_receivable SET total = '10500.0000', balance = '10500.0000' WHERE sale_id = ?").run(vE.sale.id);
+  db.$client.prepare('UPDATE sale_lines SET ref_price = NULL WHERE sale_id IN (?, ?)').run(vY.sale.id, vE.sale.id);
+  const cMig = (await repos.accountsReceivable.findOpenByCustomer(c11.id))[0]!;
+  await cuentas.receivePayment({ accountId: cMig.id, payments: [{ paymentMethodId: efectivo.id, amount: '4000.0000' }], expectedAmount: '4000.0000' });
+  const [run11, bal11] = await cuadra(c11.id);
+  check(bal11 === 6500 && run11 === 6500, 'cuenta traída (opción prendida): debe 6.500 y el saldo corrido cierra en 6.500 (antes −3.500)', `${run11} vs ${bal11}`);
+  const st11 = await cuentas.getCustomerStatement(c11.id);
+  check(st11.entries.some((x) => x.kind === 'sale' && Number(x.debit) === 10500), 'el renglón de la cuenta muestra $10.500 (el total de la cuenta)', JSON.stringify(st11.entries.map((x) => [x.kind, x.debit, x.credit])));
+  check(cuentas.getDeudasAPrecioActual().cuentasTraidas >= 1, 'la opción informa las deudas traídas de otro sistema (para avisarlo al activar)', JSON.stringify(cuentas.getDeudasAPrecioActual()));
+  await precio(enc.id, '500.0000', '600.0000');
+  check((await saldo(c11.id)) === 6500, 'el costo del encendedor se duplica: la cuenta traída NO cambia (antes la deuda entera se duplicaba)', String(await saldo(c11.id)));
+
+  // ── 12. Límite de crédito, Antigüedad de la deuda y Flowy con la deuda de hoy
+  const a12 = await nuevoArt('DPA-12', '100.0000', '60.0000');
+  const c12 = await repos.customers.create({ lastName: 'CLIENTE CON LIMITE', category: 'CF', docType: 'DNI', docNumber: '31999888', creditLimit: '1000.0000' } as never);
+  await ventaACuenta(c12.id, [{ articleId: a12.id, quantity: '6.000' }]);
+  await precio(a12.id, '200.0000');
+  // Nadie abrió Cuentas Corrientes: la deuda guardada sigue en 600.
+  const guardada12 = (db.$client.prepare('SELECT SUM(CAST(balance AS REAL)) s FROM accounts_receivable WHERE customer_id = ?').get(c12.id) as { s: number }).s;
+  check(guardada12 === 600, 'releído: la deuda guardada sigue en 600 (nadie abrió Cuentas Corrientes)', String(guardada12));
+  let err12 = '';
+  try { await ventaACuenta(c12.id, [{ articleId: a12.id, quantity: '1.000' }]); } catch (e) { err12 = e instanceof Error ? e.message : String(e); }
+  check(/límite de crédito/i.test(err12), 'venta a cuenta de $200 con deuda real de $1.200 y límite $1.000 → rechazada (antes se aceptaba)', err12 || 'se aceptó');
+  check((await saldo(c12.id)) === 1200, 'el cliente debe 1.200 (sin la venta rechazada)', String(await saldo(c12.id)));
+  await precio(a12.id, '250.0000');
+  const antig = await new AnalyticsService(ctx).getAntiguedadDeuda();
+  const totalReal = Number((db.$client.prepare('SELECT SUM(CAST(balance AS REAL)) s FROM accounts_receivable WHERE CAST(balance AS REAL) > 0.005').get() as { s: number }).s);
+  check(Number(antig.total) === totalReal && Number(antig.total) > 0 && (await saldo(c12.id)) === 1500,
+    'Antigüedad de la deuda: ya incluye la suba (lo mismo que la base sincronizada; el cliente debe 1.500)', `${antig.total} vs ${totalReal}`);
+  await precio(a12.id, '300.0000');
+  const flowy = await responderConDatos({ repos, user: { role: 'admin' } } as never, 'quien me debe');
+  check(!!flowy && /CLIENTE CON LIMITE[^\n]*1\.800/.test(flowy), 'Flowy «quién me debe»: el cliente figura con $1.800 (al precio de hoy)', String(flowy));
+
+  // ── 13. Huella: volver un precio atrás después de abrir un cliente
+  const p13 = await nuevoArt('DPA-13', '100.0000', '60.0000');
+  const c13a = await cliente('CLIENTE HUELLA C');
+  const c13b = await cliente('CLIENTE HUELLA D');
+  await ventaACuenta(c13a.id, [{ articleId: p13.id, quantity: '1.000' }]);
+  await ventaACuenta(c13b.id, [{ articleId: p13.id, quantity: '1.000' }]);
+  await cuentas.getTotalReceivables();
+  await precio(p13.id, '200.0000');
+  check((await saldo(c13a.id)) === 200, 'abre el cliente C (sólo C se actualiza): debe 200');
+  await precio(p13.id, '100.0000');
+  const deudaDe = async (cli: string) => Number((await cuentas.listCustomerBalances()).find((b) => b.customerId === cli)?.totalDebt ?? -1);
+  check((await deudaDe(c13a.id)) === 100, 'el precio vuelve a 100: la lista de clientes muestra a C con 100 (antes 200)', String(await deudaDe(c13a.id)));
+  const tot13 = Number(await cuentas.getTotalReceivables());
+  repos.deudasPrecioActual.sincronizar({ forzar: true });
+  check(tot13 === Number(await cuentas.getTotalReceivables()), 'el total por cobrar ya estaba al día (igual que forzando la sincronización)', String(tot13));
+  // Dos cambios que se compensan (uno +50, otro −50).
+  const x13 = await nuevoArt('DPA-13X', '100.0000', '60.0000');
+  const y13 = await nuevoArt('DPA-13Y', '150.0000', '60.0000');
+  const c13c = await cliente('CLIENTE COMPENSA');
+  await ventaACuenta(c13c.id, [{ articleId: x13.id, quantity: '1.000' }]);
+  await cuentas.listCustomerBalances();
+  await repos.articles.update(x13.id, { listPrice1: '150.0000' });
+  await repos.articles.update(y13.id, { listPrice1: '100.0000' });
+  check((await deudaDe(c13c.id)) === 150, 'X 100→150 e Y 150→100 (la suma no cambia): la lista ya muestra 150', String(await deudaDe(c13c.id)));
+
+  // ── 14. Redondeo: idas y vueltas de precio
+  const p14 = await repos.articles.create({ barcode: 'DPA-14', description: 'Artículo DPA-14', listPrice1: '300.0000', costPrice: '100.0000', stock: '5000.000' } as never);
+  const c14 = await cliente('CLIENTE REDONDEO');
+  await ventaACuenta(c14.id, [{ articleId: p14.id, quantity: '1000.000' }]);
+  const recorrido: number[] = [];
+  for (let vuelta = 0; vuelta < 3; vuelta++) {
+    for (const pr of ['100.0000', '300.0000', '70.0000', '300.0000']) {
+      await precio(p14.id, pr);
+      recorrido.push(await saldo(c14.id));
+    }
+  }
+  check(recorrido[0] === 100000 && recorrido[2] === 70000 && recorrido.every((v, i) => i % 2 === 0 || v === 300000),
+    'deuda de 300.000: con el precio de vuelta en 300 queda EXACTO en 300.000 cada vez (antes 300.000,73 y subiendo)', JSON.stringify(recorrido));
+
+  // ── 15. Anular un cobro después de una suba: parcial o total, misma deuda
+  const a15 = await nuevoArt('DPA-15A', '100.0000', '60.0000');
+  const b15 = await nuevoArt('DPA-15B', '100.0000', '60.0000');
+  const c15a = await cliente('CLIENTE ANULA PARCIAL');
+  const c15b = await cliente('CLIENTE ANULA TOTAL');
+  await ventaACuenta(c15a.id, [{ articleId: a15.id, quantity: '1.000' }]);
+  await ventaACuenta(c15b.id, [{ articleId: b15.id, quantity: '1.000' }]);
+  const cuentaA = (await repos.accountsReceivable.findOpenByCustomer(c15a.id))[0]!;
+  const cuentaB = (await repos.accountsReceivable.findOpenByCustomer(c15b.id))[0]!;
+  const cobroA = await cuentas.receivePayment({ accountId: cuentaA.id, payments: [{ paymentMethodId: efectivo.id, amount: '50.0000' }], expectedAmount: '50.0000' });
+  const cobroB = await cuentas.receivePayment({ accountId: cuentaB.id, payments: [{ paymentMethodId: efectivo.id, amount: '100.0000' }], expectedAmount: '100.0000' });
+  await precio(a15.id, '200.0000');
+  await precio(b15.id, '200.0000');
+  check((await saldo(c15a.id)) === 100 && (await saldo(c15b.id)) === 0, 'antes de anular: el parcial debe 100, el total 0');
+  await cuentas.anularCobro({ paymentId: cobroA.payments[0]!.id, motivo: 'prueba parcial' });
+  await cuentas.anularCobro({ paymentId: cobroB.payments[0]!.id, motivo: 'prueba total' });
+  const sA = await saldo(c15a.id);
+  const sB = await saldo(c15b.id);
+  check(sA === 200 && sB === 200, 'anulados los cobros: los dos deben 200 (antes el parcial quedaba en 150)', `${sA} / ${sB}`);
+  const [run15, bal15] = await cuadra(c15a.id);
+  check(run15 === bal15, 'el estado de cuenta del parcial cuadra después de anular', `${run15} vs ${bal15}`);
+
+  // ── 16. Saldo del comprobante de un cobro viejo
+  const a16 = await nuevoArt('DPA-16', '100.0000', '60.0000');
+  const c16 = await cliente('CLIENTE COMPROBANTE');
+  await ventaACuenta(c16.id, [{ articleId: a16.id, quantity: '1.000' }]);
+  const cuenta16 = (await repos.accountsReceivable.findOpenByCustomer(c16.id))[0]!;
+  await cuentas.receivePayment({ accountId: cuenta16.id, payments: [{ paymentMethodId: efectivo.id, amount: '30.0000' }], expectedAmount: '30.0000' });
+  const comp = async () => Number((await cuentas.getCustomerStatement(c16.id)).entries.find((x) => x.kind === 'payment')?.comprobanteBalance ?? -1);
+  check((await comp()) === 70, 'cobro de 30 sobre 100: el saldo del comprobante en ese cobro es 70');
+  await precio(a16.id, '200.0000');
+  check((await saldo(c16.id)) === 140 && (await comp()) === 70, 'el artículo pasa a 200 (debe 140): el renglón del cobro sigue diciendo 70 (antes 140)', String(await comp()));
+
   // ── 9. Se APAGA: deja de seguir los precios
   cuentas.setDeudasAPrecioActual(false);
   await precio(d.id, '400.0000');
   check((await saldo(c3.id)) === 250, 'apagada otra vez: el producto sube y la deuda queda en 250', String(await saldo(c3.id)));
+  const [run11off, bal11off] = await cuadra(c11.id);
+  check(bal11off === 6500 && run11off === 6500, 'cuenta traída con la opción APAGADA: el saldo corrido cierra en 6.500 (antes −3.500)', `${run11off} vs ${bal11off}`);
 
   closeLocalDb(db);
 }

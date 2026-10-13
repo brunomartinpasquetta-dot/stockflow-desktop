@@ -132,6 +132,12 @@ const CONSULTAS: Consulta[] = [
       'clientes que me deben', 'cuentas corrientes pendientes', 'total por cobrar',
     ],
     async responder({ repos }) {
+      // «Deudas a precio actual»: los saldos, al precio de hoy (apagada, no hace nada).
+      try {
+        repos.deudasPrecioActual.sincronizar();
+      } catch {
+        /* se responde con lo guardado */
+      }
       const saldos = await repos.accountsReceivable.listBalances();
       const conDeuda = saldos.filter((s) => Number(s.totalDebt) > 0);
       if (conDeuda.length === 0) return 'No hay clientes con saldo pendiente. 👌';

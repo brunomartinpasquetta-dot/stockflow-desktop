@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, ne } from 'drizzle-orm';
+import { v7 as uuidv7 } from 'uuid';
 import {
   CreateAccountPaymentSchema,
   CreatePaymentSchema,
@@ -13,6 +14,7 @@ import { ConstraintError, NotFoundError, rethrowDbError } from '../errors';
 import type { LocalDatabase } from '../local/client';
 import {
   accountsReceivable,
+  arPriceAdjustments,
   cashMovements,
   cashRegisters,
   customers,
@@ -24,6 +26,7 @@ import {
 } from '../schema/local';
 import { BaseRepository } from './base.repository';
 import { exigirCajaAbiertaEnTx } from './cajaAbierta';
+import { FACTOR_DEC, factorEnFecha } from './deudasPrecioActual.repository';
 
 /** Resultado de una cobranza a nivel cuenta (distribuida entre comprobantes FIFO). */
 export interface AccountPaymentResult {
@@ -251,11 +254,50 @@ export class PaymentRepository extends BaseRepository<Payment, NewPayment> {
           // La deuda vuelve al comprobante.
           const ac = tx.select().from(accountsReceivable).where(eq(accountsReceivable.id, h.accountId)).get();
           if (!ac) throw new NotFoundError('Cuenta corriente', h.accountId);
-          const nuevoSaldo = sumDecimals([ac.balance, h.amount]);
+          // «Deudas a precio actual» (0044): el cobro canceló deuda valuada al
+          // factor de ESE momento; si hoy la cuenta está valuada a otro, vuelve
+          // lo que esa deuda vale hoy (cobro × factor de hoy ÷ factor del cobro).
+          // Así anular un cobro parcial o uno total deja la misma deuda. La
+          // diferencia queda como actualización (cambia el total de la cuenta).
+          // Sin actualizaciones (o con la opción siempre apagada), vuelve el
+          // importe cobrado, como siempre.
+          const fHoy = Number(ac.priceFactor) > 0 ? Number(ac.priceFactor) : 1;
+          const ajustesCuenta = tx
+            .select({ date: arPriceAdjustments.date, factorTo: arPriceAdjustments.factorTo })
+            .from(arPriceAdjustments)
+            .where(eq(arPriceAdjustments.accountId, ac.id))
+            .all();
+          const fCobro = factorEnFecha(ajustesCuenta, h.date);
+          let repuesto = h.amount;
+          let totalCuenta = ac.total;
+          if (Math.abs(fHoy - fCobro) > 1e-9) {
+            const escalado = (Math.round(Number(((Number(h.amount) * fHoy) / fCobro).toFixed(6)) * 100) / 100).toFixed(4);
+            const dif = subDecimal(escalado, h.amount, 4);
+            if (Math.abs(Number(dif)) >= 0.005) {
+              repuesto = escalado;
+              totalCuenta = sumDecimals([ac.total, dif]);
+              tx.insert(arPriceAdjustments)
+                .values({
+                  id: uuidv7(),
+                  accountId: ac.id,
+                  amount: dif,
+                  factorFrom: fCobro.toFixed(FACTOR_DEC),
+                  factorTo: fHoy.toFixed(FACTOR_DEC),
+                  date: now,
+                  createdAt: now,
+                })
+                .run();
+            }
+          }
+          const nuevoSaldo = sumDecimals([ac.balance, repuesto]);
           const estado =
-            cmpDecimal(nuevoSaldo, '0') === 0 ? 'paid' : cmpDecimal(nuevoSaldo, ac.total) >= 0 ? 'open' : 'partial';
+            cmpDecimal(nuevoSaldo, '0') === 0 ? 'paid' : cmpDecimal(nuevoSaldo, totalCuenta) >= 0 ? 'open' : 'partial';
           tx.update(accountsReceivable)
-            .set({ balance: cmpDecimal(nuevoSaldo, ac.total) > 0 ? ac.total : nuevoSaldo, status: estado })
+            .set({
+              balance: cmpDecimal(nuevoSaldo, totalCuenta) > 0 ? totalCuenta : nuevoSaldo,
+              total: totalCuenta,
+              status: estado,
+            })
             .where(eq(accountsReceivable.id, h.accountId))
             .run();
           // El dinero sale de la caja, con el mismo medio con que entró.

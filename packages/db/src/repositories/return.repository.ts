@@ -52,6 +52,7 @@ import {
 import type { LocalDatabase } from '../local/client';
 import { ConstraintError, NotFoundError, rethrowDbError } from '../errors';
 import { BaseRepository } from './base.repository';
+import { FACTOR_DEC, cuentaEsTraida, factorDeVentaConservada } from './deudasPrecioActual.repository';
 
 export interface ReturnLineDraft {
   saleLineId: string;
@@ -326,25 +327,57 @@ export class ReturnRepository extends BaseRepository<Return, NewReturn> {
               'Esta venta no fue a cuenta corriente: el reintegro debe ser en efectivo',
             );
           }
-          // «Deudas a precio actual» (0044): si la deuda quedó valuada a otro
-          // precio, lo devuelto vale lo mismo que se está cobrando hoy por eso.
-          // La diferencia queda como actualización, así el estado de cuenta cuadra.
+          // «Deudas a precio actual» (0044): lo que falta pagar está valuado a
+          // `price_factor` (el de TODA la venta). Lo devuelto sale de esa deuda a
+          // su precio de venta (la «base»), y lo que queda pasa a valer el factor
+          // de lo que el cliente CONSERVA. Con el factor promedio, devolver el
+          // artículo que subió cobraba de más lo que queda (y devolver el otro, de
+          // menos), y lo ya devuelto seguía moviendo la deuda.
+          //   base que queda = saldo ÷ factor − total devuelto (a precio de venta)
+          //   saldo nuevo    = base que queda × factor de lo que se conserva
+          // Con la opción apagada, o en una cuenta traída de otro sistema (que no
+          // sigue precios), el factor queda congelado (como estaba).
           const factor = Number(ar.priceFactor) > 0 ? Number(ar.priceFactor) : 1;
-          const credito = factor === 1 ? total : (Math.round(Number(total) * factor * 100) / 100).toFixed(4);
+          const opcion = tx.select({ on: companies.arFollowPrices }).from(companies).limit(1).get();
+          const devolviendo = new Map<string, number>();
+          for (const c of computed) devolviendo.set(c.saleLineId, (devolviendo.get(c.saleLineId) ?? 0) + Number(c.quantity));
+          const sigue = opcion?.on === true && sale.type === 'X' && !cuentaEsTraida(tx, ar, sale.total);
+          const factorQueQueda = sigue ? factorDeVentaConservada(tx, sale.id, devolviendo) : factor;
+          const mismoFactor = Math.abs(factorQueQueda - factor) < 1e-9;
+          let credito: string;
+          if (mismoFactor) {
+            // Mismo factor antes y después: lo devuelto vale lo mismo que se está
+            // cobrando hoy por eso (y con factor 1, exactamente lo de siempre).
+            credito = factor === 1 ? total : (Math.round(Number(total) * factor * 100) / 100).toFixed(4);
+          } else {
+            const baseQueQueda = Number(ar.balance) / factor - Number(total);
+            if (baseQueQueda < -0.005) {
+              throw new ConstraintError(
+                'RETURN_EXCEEDS_BALANCE',
+                `El crédito (${(Math.round(Number(total) * factor * 100) / 100).toFixed(4)}) supera el saldo pendiente del comprobante (${ar.balance}). Devuelva esa diferencia en efectivo.`,
+              );
+            }
+            const saldoQueQueda = baseQueQueda <= 0.005 ? 0 : Math.round(Number((baseQueQueda * factorQueQueda).toFixed(6)) * 100) / 100;
+            credito = subDecimal(ar.balance, saldoQueQueda.toFixed(4), 4);
+          }
           if (!gteDecimal(ar.balance, credito)) {
             throw new ConstraintError(
               'RETURN_EXCEEDS_BALANCE',
               `El crédito (${credito}) supera el saldo pendiente del comprobante (${ar.balance}). Devuelva esa diferencia en efectivo.`,
             );
           }
-          if (credito !== total) {
+          const factorTxt = mismoFactor ? ar.priceFactor : factorQueQueda.toFixed(FACTOR_DEC);
+          if (cmpDecimal(credito, total) !== 0) {
+            // factor_from = factor_to: este renglón NO cambia el total de la
+            // cuenta (ver deudasPrecioActual.repository); deja anotado el factor
+            // con que queda valuado lo que falta pagar.
             tx.insert(arPriceAdjustments)
               .values({
                 id: uuidv7(),
                 accountId: ar.id,
                 amount: subDecimal(total, credito, 4),
-                factorFrom: ar.priceFactor,
-                factorTo: ar.priceFactor,
+                factorFrom: factorTxt,
+                factorTo: factorTxt,
                 date: now,
                 createdAt: now,
               })
@@ -354,7 +387,7 @@ export class ReturnRepository extends BaseRepository<Return, NewReturn> {
           const newStatus = Number(newBalance) === 0 ? 'paid' : newBalance === ar.total ? 'open' : 'partial';
           tx
             .update(accountsReceivable)
-            .set({ balance: newBalance, status: newStatus })
+            .set({ balance: newBalance, status: newStatus, priceFactor: factorTxt })
             .where(eq(accountsReceivable.id, ar.id))
             .run();
         }
