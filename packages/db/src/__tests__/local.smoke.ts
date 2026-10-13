@@ -58,6 +58,8 @@ const EXPECTED_TABLES = [
   'sale_points',
   'article_supplier_codes',
   'scanned_invoices',
+  // Migración 0044: actualizaciones de «Deudas a precio actual».
+  'ar_price_adjustments',
 ];
 
 let failures = 0;
