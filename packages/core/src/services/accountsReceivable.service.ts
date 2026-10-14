@@ -432,7 +432,39 @@ export class AccountsReceivableService {
 
     // «Deudas a precio actual» (0044): cada actualización es una entrada propia.
     const accountById = new Map(accounts.map((a) => [a.id, a]));
+    // Devoluciones EN EFECTIVO que bajaron la deuda («Deudas a precio actual»:
+    // la parte no pagada de lo devuelto). Su renglón de ajuste (factor_from =
+    // factor_to, misma fecha) guarda lo devuelto − lo que bajó la deuda; se
+    // muestran como UNA entrada «Devolución DEV #N» por lo que bajó, y el
+    // renglón de ajuste no se repite como actualización.
+    const accountBySale = new Map(accounts.map((a) => [a.saleId, a]));
+    const ajustesUsados = new Set<string>();
+    for (const r of await repos.returns.findCashRefundsBySales([...salesById.keys()])) {
+      const ac = accountBySale.get(r.saleId);
+      if (!ac) continue;
+      const marca = ajustes.find(
+        (aj) => aj.accountId === ac.id && aj.date === r.date && !ajustesUsados.has(aj.id) && Math.abs(Number(aj.factorFrom) - Number(aj.factorTo)) <= 1e-12,
+      );
+      if (!marca) continue;
+      ajustesUsados.add(marca.id);
+      const bajo = subDecimal(r.total, marca.amount, 4);
+      if (Math.abs(Number(bajo)) < 0.005) continue;
+      const sale = salesById.get(r.saleId) ?? null;
+      raw.push({
+        date: r.date,
+        kind: 'return',
+        reference: `Devolución DEV #${r.number} (parte no pagada; lo pagado se reintegró en efectivo)`,
+        debit: Number(bajo) < 0 ? subDecimal('0', bajo, 4) : '0.0000',
+        credit: Number(bajo) > 0 ? bajo : '0.0000',
+        saleId: r.saleId,
+        saleType: sale?.type ?? null,
+        saleNumber: sale?.number ?? null,
+        paymentMethodName: null,
+        comprobanteBalance: null,
+      });
+    }
     for (const aj of ajustes) {
+      if (ajustesUsados.has(aj.id)) continue;
       const ac = accountById.get(aj.accountId);
       const sale = ac ? salesById.get(ac.saleId) ?? null : null;
       const sube = Number(aj.amount) > 0;

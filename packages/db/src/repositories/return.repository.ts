@@ -97,6 +97,12 @@ export interface SaleReturnPreview {
    * pagó de la cuenta (se reintegra hasta lo pagado). null si no hubo tope.
    */
   valorSinTope: string | null;
+  /**
+   * Cómo queda la deuda de esta venta después de la devolución, cuando la
+   * cuenta sigue el precio de hoy (en efectivo también puede bajar: la parte
+   * no pagada de lo devuelto). null si la devolución no la recalcula.
+   */
+  saldoQueQueda: string | null;
 }
 
 /** Redondeo a centavos de un importe (guardado con 4 decimales). */
@@ -230,18 +236,18 @@ export class ReturnRepository extends BaseRepository<Return, NewReturn> {
   }
 
   /**
-   * Cuánto se reintegra de verdad y, para el crédito en cuenta, cómo queda la
-   * deuda. No escribe nada: lo usan la vista previa y el registro.
+   * Cuánto se reintegra de verdad y cómo queda la deuda de la venta. No escribe
+   * nada: lo usan la vista previa y el registro.
    *
-   * EFECTIVO de una venta a cuenta:
-   *  - Sin «Deudas a precio actual» (o factor 1, factura, cuenta traída): como
-   *    siempre, lo devuelto a precio de venta, y sólo si el cliente ya pagó eso.
-   *  - Con la opción y la cuenta valuada a otro precio (Bruno, 13-oct-2026): el
-   *    VALOR ACTUALIZADO de lo devuelto (mismo criterio por renglón que el
-   *    crédito en cuenta), CON TOPE en lo que el cliente efectivamente pagó de
-   *    esa cuenta (cobros vigentes menos lo ya reintegrado en efectivo). Lo que
-   *    conserva tiene que seguir respaldando lo que debe: si no, una parte de lo
-   *    devuelto todavía no está pagada y va como crédito en cuenta.
+   * Sin «Deudas a precio actual» (o con todo a precio de venta, factura, cuenta
+   * traída): como siempre. Efectivo = lo devuelto a precio de venta, y sólo si
+   * el cliente ya pagó eso; crédito = lo devuelto (al factor congelado de la
+   * cuenta, si quedó actualizada y después se apagó la opción).
+   *
+   * Con la opción y la cuenta valuada a otro precio: ver `repartoActualizado`.
+   * Efectivo y crédito en cuenta usan el MISMO reparto, así el cliente termina
+   * pagando lo mismo por lo que conserva sea cual sea el medio (revisión
+   * 13-oct-2026: con $1.000 en juego la diferencia entre medios era de $500).
    */
   private calcularReintegro(
     tx: Tx,
@@ -251,21 +257,26 @@ export class ReturnRepository extends BaseRepository<Return, NewReturn> {
     const { sale, computed, total } = c;
     const devolviendo = new Map<string, number>();
     for (const x of computed) devolviendo.set(x.saleLineId, (devolviendo.get(x.saleLineId) ?? 0) + Number(x.quantity));
-    const opcion = tx.select({ on: companies.arFollowPrices }).from(companies).limit(1).get();
-    const opcionActiva = opcion?.on === true;
+
+    if (refundMethod === 'cash' && !sale.isAccountSale) {
+      return { kind: 'cash' as const, reintegro: total, actualizado: false, valorSinTope: null as string | null, saldoQueQueda: null as string | null, cuenta: null };
+    }
+    const ar = tx.select().from(accountsReceivable).where(eq(accountsReceivable.saleId, sale.id)).get();
+    if (refundMethod === 'account' && !ar) {
+      throw new ConstraintError(
+        'RETURN_NO_ACCOUNT',
+        'Esta venta no fue a cuenta corriente: el reintegro debe ser en efectivo',
+      );
+    }
+    const reparto = ar ? this.repartoActualizado(tx, c, ar, devolviendo) : null;
 
     if (refundMethod === 'cash') {
-      const sinCambios = { kind: 'cash' as const, reintegro: total, actualizado: false, valorSinTope: null as string | null };
-      if (!sale.isAccountSale) return sinCambios;
-      // AUDITORÍA sep-2026: no se devuelve EFECTIVO de una venta a cuenta
-      // corriente que el cliente todavía no pagó. Si se permitiera, el
-      // comercio entrega plata que nunca recibió, y al anular después la
-      // venta esa salida queda sin contrapartida. Corresponde acreditarlo en
-      // la cuenta del cliente ('account'), que es lo que baja su deuda.
-      const ar = tx.select().from(accountsReceivable).where(eq(accountsReceivable.saleId, sale.id)).get();
-      const factor = ar && Number(ar.priceFactor) > 0 ? Number(ar.priceFactor) : 1;
-      const sigue = !!ar && opcionActiva && sale.type === 'X' && Math.abs(factor - 1) > 1e-9 && !cuentaEsTraida(tx, ar, sale.total);
-      if (!ar || !sigue) {
+      if (!reparto) {
+        // AUDITORÍA sep-2026: no se devuelve EFECTIVO de una venta a cuenta
+        // corriente que el cliente todavía no pagó. Si se permitiera, el
+        // comercio entrega plata que nunca recibió, y al anular después la
+        // venta esa salida queda sin contrapartida. Corresponde acreditarlo en
+        // la cuenta del cliente ('account'), que es lo que baja su deuda.
         const pagado = ar ? Number(ar.total) - Number(ar.balance) : 0;
         if (pagado + 0.005 < Number(total)) {
           throw new ConstraintError(
@@ -274,97 +285,144 @@ export class ReturnRepository extends BaseRepository<Return, NewReturn> {
               'la devolución se acredita en su cuenta y le baja la deuda. El reintegro en efectivo es sólo para lo que ya cobró.',
           );
         }
-        return sinCambios;
+        return { kind: 'cash' as const, reintegro: total, actualizado: false, valorSinTope: null as string | null, saldoQueQueda: null as string | null, cuenta: null };
       }
-      // Lo que el cliente conserva (a precio de venta) tiene que cubrir lo que
-      // todavía debe (llevado a precio de venta con el factor de la cuenta).
-      const baseQueConserva = Number(sale.total) - Number(c.yaReintegrado) - Number(total);
-      const baseAdeudada = Number(ar.balance) / factor;
-      if (baseAdeudada > baseQueConserva + 0.01) {
+      if (!(Number(reparto.efectivo) > 0)) {
         throw new ConstraintError(
           'RETURN_ACCOUNT_NOT_PAID',
-          `Esta venta es a cuenta corriente y una parte de lo que se devuelve todavía no está pagada (el cliente debe ${Number(ar.balance).toFixed(2)}): ` +
-            'esa parte se acredita en su cuenta y le baja la deuda. El reintegro en efectivo es sólo para lo que ya cobró.',
+          reparto.enMano <= 0.005
+            ? 'Esta venta es a cuenta corriente y el cliente no tiene pagos disponibles para reintegrar en efectivo: ' +
+                'la devolución se acredita en su cuenta.'
+            : 'Esta venta es a cuenta corriente y lo que el cliente pagó de esta cuenta sigue cubriendo lo que conserva: ' +
+                'no hay importe para reintegrar en efectivo. La devolución se acredita en su cuenta y le baja la deuda.',
         );
       }
-      const valor = Number(total) * factorDeLoDevuelto(tx, sale.id, devolviendo);
-      const cobrado = tx
-        .select({ t: sql<number>`TOTAL(CAST(${payments.amount} AS REAL))` })
-        .from(payments)
-        .where(and(eq(payments.accountId, ar.id), isNull(payments.voidedAt)))
-        .get();
-      // Efectivo ya reintegrado por esta venta (egresos de caja ligados a ella:
-      // en una venta completada, sólo las devoluciones los generan).
-      const yaEnEfectivo = tx
-        .select({ t: sql<number>`TOTAL(CAST(${cashMovements.amount} AS REAL))` })
-        .from(cashMovements)
-        .where(and(eq(cashMovements.relatedSaleId, sale.id), eq(cashMovements.type, 'expense')))
-        .get();
-      const disponible = Math.max(0, Number(cobrado?.t ?? 0) - Number(yaEnEfectivo?.t ?? 0));
-      const conTope = valor > disponible + 0.005;
-      const reintegro = centavos(conTope ? disponible : valor);
-      if (!(Number(reintegro) > 0)) {
-        throw new ConstraintError(
-          'RETURN_ACCOUNT_NOT_PAID',
-          'Esta venta es a cuenta corriente y el cliente no tiene pagos disponibles para reintegrar en efectivo: ' +
-            'la devolución se acredita en su cuenta.',
-        );
-      }
-      return { kind: 'cash' as const, reintegro, actualizado: true, valorSinTope: conTope ? centavos(valor) : null };
+      return {
+        kind: 'cash' as const,
+        reintegro: reparto.efectivo,
+        actualizado: true,
+        valorSinTope: Number(reparto.efectivo) + 0.005 < Number(reparto.valor) ? reparto.valor : null,
+        saldoQueQueda: reparto.saldoEfectivo as string | null,
+        cuenta: { ar: ar!, saldo: reparto.saldoEfectivo, factorTxt: reparto.factorTxt },
+      };
     }
 
     // Crédito en cuenta corriente: baja el saldo de la AR de ESTA venta.
-    const ar = tx.select().from(accountsReceivable).where(eq(accountsReceivable.saleId, sale.id)).get();
-    if (!ar) {
-      throw new ConstraintError(
-        'RETURN_NO_ACCOUNT',
-        'Esta venta no fue a cuenta corriente: el reintegro debe ser en efectivo',
-      );
-    }
-    // «Deudas a precio actual» (0044): lo que falta pagar está valuado a
-    // `price_factor` (el de TODA la venta). Lo devuelto sale de esa deuda a
-    // su precio de venta (la «base»), y lo que queda pasa a valer el factor
-    // de lo que el cliente CONSERVA. Con el factor promedio, devolver el
-    // artículo que subió cobraba de más lo que queda (y devolver el otro, de
-    // menos), y lo ya devuelto seguía moviendo la deuda.
-    //   base que queda = saldo ÷ factor − total devuelto (a precio de venta)
-    //   saldo nuevo    = base que queda × factor de lo que se conserva
-    // Con la opción apagada, o en una cuenta traída de otro sistema (que no
-    // sigue precios), el factor queda congelado (como estaba).
-    const factor = Number(ar.priceFactor) > 0 ? Number(ar.priceFactor) : 1;
-    const sigue = opcionActiva && sale.type === 'X' && !cuentaEsTraida(tx, ar, sale.total);
-    const factorQueQueda = sigue ? factorDeVentaConservada(tx, sale.id, devolviendo) : factor;
-    const mismoFactor = Math.abs(factorQueQueda - factor) < 1e-9;
+    const cuenta = ar!;
     let credito: string;
-    if (mismoFactor) {
-      // Mismo factor antes y después: lo devuelto vale lo mismo que se está
-      // cobrando hoy por eso (y con factor 1, exactamente lo de siempre).
-      credito = factor === 1 ? total : (Math.round(Number(total) * factor * 100) / 100).toFixed(4);
-    } else {
-      const baseQueQueda = Number(ar.balance) / factor - Number(total);
-      if (baseQueQueda < -0.005) {
+    let factorTxt: string;
+    if (reparto) {
+      if (Number(reparto.saldoCuenta) < -0.005) {
         throw new ConstraintError(
           'RETURN_EXCEEDS_BALANCE',
-          `El crédito (${(Math.round(Number(total) * factor * 100) / 100).toFixed(4)}) supera el saldo pendiente del comprobante (${ar.balance}). Devuelva esa diferencia en efectivo.`,
+          `Lo que el cliente ya pagó de lo que devuelve supera lo que debe de este comprobante (${Number(cuenta.balance).toFixed(2)}). ` +
+            'Haga la devolución en efectivo: se reintegra lo pagado y se ajusta la deuda.',
         );
       }
-      const saldoQueQueda = baseQueQueda <= 0.005 ? 0 : Math.round(Number((baseQueQueda * factorQueQueda).toFixed(6)) * 100) / 100;
-      credito = subDecimal(ar.balance, saldoQueQueda.toFixed(4), 4);
+      credito = subDecimal(cuenta.balance, Math.max(0, reparto.saldoCuenta).toFixed(4), 4);
+      factorTxt = reparto.factorTxt;
+    } else {
+      // Sin actualización (o con la opción apagada después de actualizar): lo
+      // devuelto vale lo mismo que se está cobrando hoy por eso, al factor
+      // congelado de la cuenta (con factor 1, exactamente lo de siempre).
+      const factor = Number(cuenta.priceFactor) > 0 ? Number(cuenta.priceFactor) : 1;
+      credito = factor === 1 ? total : (Math.round(Number(total) * factor * 100) / 100).toFixed(4);
+      factorTxt = cuenta.priceFactor;
     }
-    if (!gteDecimal(ar.balance, credito)) {
+    if (!gteDecimal(cuenta.balance, credito)) {
       throw new ConstraintError(
         'RETURN_EXCEEDS_BALANCE',
-        `El crédito (${credito}) supera el saldo pendiente del comprobante (${ar.balance}). Devuelva esa diferencia en efectivo.`,
+        `El crédito (${credito}) supera el saldo pendiente del comprobante (${cuenta.balance}). Devuelva esa diferencia en efectivo.`,
       );
     }
-    const factorTxt = mismoFactor ? ar.priceFactor : factorQueQueda.toFixed(FACTOR_DEC);
     return {
       kind: 'account' as const,
       reintegro: credito,
       actualizado: cmpDecimal(credito, total) !== 0,
       valorSinTope: null as string | null,
-      ar,
+      saldoQueQueda: reparto ? subDecimal(cuenta.balance, credito, 4) : (null as string | null),
+      ar: cuenta,
       factorTxt,
+    };
+  }
+
+  /**
+   * «Deudas a precio actual»: reparto de una devolución de una venta a cuenta
+   * valuada a otro precio. null si no corresponde (opción apagada, factura,
+   * cuenta traída, o todo sigue a precio de venta): entonces va lo de siempre.
+   *
+   * Lo cobrado se reparte EN PROPORCIÓN entre lo devuelto y lo que se conserva
+   * (p = parte pagada de lo que queda de la venta, a precio de venta):
+   *   - lo que el cliente conserva queda debiendo su parte NO pagada, al factor
+   *     de hoy de lo que conserva:            debe = (1 − p) × K × fK
+   *   - de lo devuelto se reintegra su parte pagada al VALOR ACTUALIZADO
+   *     (decisión de Bruno, 13-oct-2026), con tope en lo cobrado que no tiene
+   *     que seguir cubriendo la parte pagada de lo que conserva:
+   *                                           r = min(p × T × fT, cobrado − p × K × fK)
+   *   - crédito en cuenta: la deuda queda en  debe − r   (si da negativo, lo ya
+   *     pagado de lo devuelto supera lo que debe: va en efectivo).
+   *   - efectivo: sale de la caja lo más posible —hasta el valor actualizado de
+   *     lo devuelto y lo cobrado— y la deuda queda en (debe − r) + efectivo, sin
+   *     subir nunca. El cliente termina pagando lo MISMO que con el crédito.
+   *
+   * En una cuenta SALDADA la deuda ya no sigue los precios (la sincronización
+   * no la toca): lo devuelto y lo conservado se valúan al factor con que se
+   * saldó, no a los precios de hoy. Antes, saldada a ×1,2 y con una suba
+   * posterior de lo devuelto, se reintegraba todo lo cobrado y el cliente se
+   * quedaba gratis con el resto.
+   */
+  private repartoActualizado(
+    tx: Tx,
+    c: { sale: typeof sales.$inferSelect; total: string; yaReintegrado: string },
+    ar: typeof accountsReceivable.$inferSelect,
+    devolviendo: ReadonlyMap<string, number>,
+  ) {
+    const { sale } = c;
+    const opcion = tx.select({ on: companies.arFollowPrices }).from(companies).limit(1).get();
+    if (opcion?.on !== true || sale.type !== 'X' || cuentaEsTraida(tx, ar, sale.total)) return null;
+
+    const f = Number(ar.priceFactor) > 0 ? Number(ar.priceFactor) : 1;
+    const saldo = Number(ar.balance);
+    const T = Number(c.total);
+    const queda = Math.max(0, Number(sale.total) - Number(c.yaReintegrado));
+    const K = Math.max(0, queda - T);
+    const saldada = saldo <= 0.005;
+    const fT = saldada ? f : factorDeLoDevuelto(tx, sale.id, devolviendo);
+    const fK = saldada ? f : factorDeVentaConservada(tx, sale.id, devolviendo);
+    const distinto = (x: number) => Math.abs(x - 1) > 1e-9;
+    // Todo a precio de venta: no hay nada que actualizar (va lo de siempre).
+    if (!distinto(f) && !distinto(fT) && !(K > 0.005 && distinto(fK))) return null;
+
+    // Parte pagada de lo que queda de la venta (a precio de venta).
+    const p = queda > 0 ? Math.min(1, Math.max(0, 1 - saldo / f / queda)) : 1;
+    const cobrado = tx
+      .select({ t: sql<number>`TOTAL(CAST(${payments.amount} AS REAL))` })
+      .from(payments)
+      .where(and(eq(payments.accountId, ar.id), isNull(payments.voidedAt)))
+      .get();
+    // Efectivo ya reintegrado por esta venta (egresos de caja ligados a ella:
+    // en una venta completada, sólo las devoluciones los generan).
+    const yaEnEfectivo = tx
+      .select({ t: sql<number>`TOTAL(CAST(${cashMovements.amount} AS REAL))` })
+      .from(cashMovements)
+      .where(and(eq(cashMovements.relatedSaleId, sale.id), eq(cashMovements.type, 'expense')))
+      .get();
+    const enMano = Math.max(0, Number(cobrado?.t ?? 0) - Number(yaEnEfectivo?.t ?? 0));
+
+    const valor = T * fT;
+    const debe = (1 - p) * K * fK;
+    const r = Math.max(0, Math.min(p * valor, enMano - p * K * fK));
+    const saldoCuenta = debe - r;
+    const minimo = Math.max(0, -saldoCuenta);
+    const efectivo = Math.max(minimo, Math.min(valor, enMano, saldo - saldoCuenta));
+    const saldoEfectivo = Math.min(saldo, Math.max(0, Number(centavos(saldoCuenta + efectivo))));
+    return {
+      enMano,
+      valor: centavos(valor),
+      saldoCuenta: Number(centavos(saldoCuenta)),
+      efectivo: centavos(efectivo),
+      saldoEfectivo: saldoEfectivo.toFixed(4),
+      factorTxt: saldada ? ar.priceFactor : fK.toFixed(FACTOR_DEC),
     };
   }
 
@@ -382,7 +440,7 @@ export class ReturnRepository extends BaseRepository<Return, NewReturn> {
       return this.db.transaction((tx) => {
         const c = this.computeSaleReturn(tx, input);
         const r = this.calcularReintegro(tx, c, input.refundMethod ?? 'cash');
-        return { total: c.total, reintegro: r.reintegro, actualizado: r.actualizado, valorSinTope: r.valorSinTope };
+        return { total: c.total, reintegro: r.reintegro, actualizado: r.actualizado, valorSinTope: r.valorSinTope, saldoQueQueda: r.saldoQueQueda };
       });
     } catch (err) {
       return rethrowDbError(err);
@@ -476,6 +534,36 @@ export class ReturnRepository extends BaseRepository<Return, NewReturn> {
             })
             .run();
           cashRegisterId = reg.id;
+          // «Deudas a precio actual»: la parte no pagada de lo devuelto sale de
+          // la deuda y lo que queda pasa al factor de lo que el cliente
+          // conserva (ver `repartoActualizado`). El renglón factor_from =
+          // factor_to no cambia el total: guarda el factor y, con su importe
+          // (lo devuelto − lo que bajó la deuda), el estado de cuenta muestra
+          // cuánto bajó la deuda esta devolución.
+          if (reintegro.kind === 'cash' && reintegro.cuenta) {
+            const { ar, saldo, factorTxt } = reintegro.cuenta;
+            const bajo = subDecimal(ar.balance, saldo, 4);
+            const cambiaFactor = Math.abs(Number(factorTxt) - Number(ar.priceFactor)) > 1e-12;
+            if (Math.abs(Number(bajo)) >= 0.005 || cambiaFactor) {
+              tx.insert(arPriceAdjustments)
+                .values({
+                  id: uuidv7(),
+                  accountId: ar.id,
+                  amount: subDecimal(total, bajo, 4),
+                  factorFrom: factorTxt,
+                  factorTo: factorTxt,
+                  date: now,
+                  createdAt: now,
+                })
+                .run();
+              const estado = Number(saldo) === 0 ? 'paid' : saldo === ar.total ? 'open' : 'partial';
+              tx
+                .update(accountsReceivable)
+                .set({ balance: saldo, status: estado, priceFactor: factorTxt })
+                .where(eq(accountsReceivable.id, ar.id))
+                .run();
+            }
+          }
         } else if (reintegro.kind === 'account') {
           const { ar, factorTxt, reintegro: credito } = reintegro;
           if (cmpDecimal(credito, total) !== 0) {
@@ -811,6 +899,20 @@ export class ReturnRepository extends BaseRepository<Return, NewReturn> {
       .select()
       .from(returns)
       .where(and(inArray(returns.saleId, saleIds), eq(returns.refundMethod, 'account')))
+      .all();
+  }
+
+  /**
+   * Devoluciones EN EFECTIVO de un conjunto de ventas. Con «Deudas a precio
+   * actual» también pueden bajar la deuda (la parte no pagada de lo devuelto):
+   * el estado de cuenta las muestra cuando tienen su renglón de ajuste.
+   */
+  async findCashRefundsBySales(saleIds: string[]): Promise<Return[]> {
+    if (saleIds.length === 0) return [];
+    return this.db
+      .select()
+      .from(returns)
+      .where(and(inArray(returns.saleId, saleIds), eq(returns.refundMethod, 'cash')))
       .all();
   }
 

@@ -18,6 +18,7 @@ import { useArticles, useCompany, useCurrentCash } from '@/lib/hooks'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { type PriceMode, vatBreakdown } from '@/lib/pricing'
 import { printNode } from '@/lib/printService'
+import { estadoTotalDevolucion } from '@/lib/totalDevolucion'
 import { FormalDocA4, type FormalDocData } from '@/print/FormalDocA4'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -217,8 +218,21 @@ export function ReturnSaleDialog({
     enabled: consultarServidor,
     retry: false,
   })
-  const preview = consultarServidor ? previewQ.data : undefined
-  const total = preview ? Number(preview.reintegro) : totalLocal
+  const preview = consultarServidor && !previewQ.isFetching ? previewQ.data : undefined
+  // Mientras no se sabe si la opción está prendida, o mientras el servidor
+  // calcula (o si falló), el importe a precio de venta puede no ser el que sale
+  // de la caja: no se muestra ni se deja confirmar (revisión 13-oct-2026).
+  const totalDev = estadoTotalDevolucion({
+    totalLocal,
+    ventaACuenta: open && !!sale?.isAccountSale,
+    opcionCargando: opcionQ.isLoading,
+    consultarServidor,
+    vistaPreviaEnCurso: previewQ.isFetching,
+    vistaPreviaFallo: previewQ.isError,
+    reintegroServidor: preview?.reintegro ?? null,
+    guardando: saving,
+  })
+  const total = totalDev.total
 
   async function confirm(): Promise<void> {
     const chosen = lines.filter((l) => Number(l.toReturn || '0') > 0)
@@ -342,16 +356,20 @@ export function ReturnSaleDialog({
             </div>
             <div className="flex items-center justify-between rounded-md border bg-muted/40 px-3 py-2">
               <span className="text-sm">Total a reintegrar</span>
-              <b className="text-lg tabular-nums">{formatCurrency(total)}</b>
+              <b className="text-lg tabular-nums">
+                {totalDev.estado === 'calculando' ? 'Calculando…' : totalDev.estado === 'error' ? '—' : formatCurrency(total)}
+              </b>
             </div>
             {preview?.actualizado && (
               <p className="text-xs text-muted-foreground">
                 Valor actualizado a precio de hoy (a precio de venta: {formatCurrency(preview.total)}).
                 {preview.valorSinTope &&
                   ` Lo devuelto vale hoy ${formatCurrency(preview.valorSinTope)}; se reintegra hasta lo que el cliente pagó de esta cuenta.`}
+                {preview.saldoQueQueda != null &&
+                  ` La deuda de esta venta queda en ${formatCurrency(preview.saldoQueQueda)}.`}
               </p>
             )}
-            {consultarServidor && previewQ.error && (
+            {totalDev.estado === 'error' && (
               <p className="text-xs text-destructive">
                 {previewQ.error instanceof ApiError ? previewQ.error.message : 'No se pudo calcular el reintegro'}
               </p>
@@ -363,7 +381,7 @@ export function ReturnSaleDialog({
           <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancelar
           </Button>
-          <Button onClick={() => void confirm()} disabled={saving || total <= 0}>
+          <Button onClick={() => void confirm()} disabled={!totalDev.puedeConfirmar}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Undo2 className="h-4 w-4" />}
             Confirmar devolución
           </Button>

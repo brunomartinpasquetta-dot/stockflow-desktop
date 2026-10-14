@@ -22,6 +22,9 @@
  *  17. Devolución EN EFECTIVO de una venta a cuenta actualizada: reintegra el
  *      valor actualizado (pagada entera), con tope en lo pagado (pagada en
  *      parte), y el precio original con la opción apagada; se relee el arqueo.
+ *      17e: cuenta saldada y suba posterior → se valúa al factor con que se
+ *      saldó (antes reintegraba todo lo cobrado). 17f: el mismo caso en
+ *      efectivo y con crédito deja al cliente pagando lo mismo por lo que conserva.
  *   pnpm --filter @stockflow/desktop test:deudas-precio-actual
  */
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -343,9 +346,11 @@ async function main(): Promise<void> {
   await precio(b17.id, '200.0000');
   check((await saldo(c17b.id)) === 200, 'efectivo 17b: pagó 100 de 200, el precio se duplica → debe 200');
   const l17b = (await repos.saleLines.findBySale(v17b.sale.id))[0]!;
-  let err17b = '';
-  try { await vistaPrevia(v17b.sale.id, [{ saleLineId: l17b.id, quantity: '2.000' }]); } catch (e) { err17b = e instanceof Error ? e.message : String(e); }
-  check(/todavía no está pagada/.test(err17b), 'devolver las DOS en efectivo se rechaza: parte de lo devuelto no está pagada (va a la cuenta)', err17b || 'se aceptó');
+  // Las DOS en efectivo (antes se rechazaba por los dos medios): sale lo
+  // pagado (100) y la parte no pagada (la mitad, hoy 200) sale de la deuda.
+  const pv17b2 = await vistaPrevia(v17b.sale.id, [{ saleLineId: l17b.id, quantity: '2.000' }]);
+  check(Number(pv17b2.reintegro) === 100 && Number(pv17b2.valorSinTope) === 400 && Number(pv17b2.saldoQueQueda) === 0,
+    'vista previa de las DOS en efectivo: valen hoy 400, se reintegran 100 (lo pagado) y la deuda queda en 0', JSON.stringify(pv17b2));
   const pv17b = await vistaPrevia(v17b.sale.id, [{ saleLineId: l17b.id, quantity: '1.000' }]);
   check(Number(pv17b.reintegro) === 100 && Number(pv17b.valorSinTope) === 200,
     'vista previa de una unidad: vale hoy 200, se reintegran 100 (tope: lo que pagó)', JSON.stringify(pv17b));
@@ -371,10 +376,88 @@ async function main(): Promise<void> {
   const antes17c = await efectivoEnCaja();
   const r17c = await devolverEfectivo(v17c.sale.id, [{ saleLineId: l17c.find((l) => l.articleId === x17.id)!.id, quantity: '1.000' }]);
   check(Number(r17c.reintegrado) === 100 && antes17c - (await efectivoEnCaja()) === 100, 'devuelve X (hoy 200) en efectivo: tope 100 (lo pagado)', String(r17c.reintegrado));
-  check((await saldo(c17c.id)) === 100 && Number(filaAr(v17c.sale.id).price_factor) === 1,
-    'queda debiendo 100 por Y (lo que conserva), con price_factor 1', JSON.stringify(filaAr(v17c.sale.id)));
+  check(Number(filaAr(v17c.sale.id).balance) === 100 && Number(filaAr(v17c.sale.id).price_factor) === 1,
+    'releída la cuenta: queda debiendo 100 por Y (lo que conserva), con price_factor 1, ya en la misma devolución', JSON.stringify(filaAr(v17c.sale.id)));
+  check((await saldo(c17c.id)) === 100, 'y sincronizar después no la mueve: sigue en 100', String(await saldo(c17c.id)));
   const [run17c, bal17c] = await cuadra(c17c.id);
   check(run17c === bal17c, 'el estado de cuenta cuadra después de la devolución en efectivo', `${run17c} vs ${bal17c}`);
+  const st17c = await cuentas.getCustomerStatement(c17c.id);
+  check(st17c.entries.some((x) => x.kind === 'return' && Number(x.credit) === 50),
+    'estado de cuenta: la devolución en efectivo figura por lo que bajó la deuda (50)', JSON.stringify(st17c.entries.map((x) => [x.kind, x.reference, x.debit, x.credit])));
+
+  // 17e. Pagada ENTERA a ×1,2 y DESPUÉS sube lo devuelto (revisión 13-oct-2026):
+  //      antes se reintegraba todo lo cobrado (240) y el cliente se quedaba
+  //      gratis con el otro artículo. Una cuenta saldada no sigue los precios:
+  //      se valúa al factor con que se saldó.
+  const a17e = await nuevoArt('DPA-17EA', '100.0000', '60.0000');
+  const b17e = await nuevoArt('DPA-17EB', '100.0000', '60.0000');
+  const c17e = await cliente('CLIENTE SALDADA SUBE');
+  const v17e = await ventaACuenta(c17e.id, [{ articleId: a17e.id, quantity: '1.000' }, { articleId: b17e.id, quantity: '1.000' }]);
+  await precio(a17e.id, '120.0000');
+  await precio(b17e.id, '120.0000');
+  check((await saldo(c17e.id)) === 240, 'efectivo 17e: A y B 100→120, debe 240', String(await saldo(c17e.id)));
+  const cta17e = (await repos.accountsReceivable.findOpenByCustomer(c17e.id))[0]!;
+  await cuentas.receivePayment({ accountId: cta17e.id, payments: [{ paymentMethodId: efectivo.id, amount: '240.0000' }], expectedAmount: '240.0000' });
+  await precio(a17e.id, '300.0000');
+  check((await saldo(c17e.id)) === 0, 'pagó 240 y A sube a 300: la cuenta saldada sigue en 0');
+  const l17e = await repos.saleLines.findBySale(v17e.sale.id);
+  const antes17e = await efectivoEnCaja();
+  const r17e = await devolverEfectivo(v17e.sale.id, [{ saleLineId: l17e.find((l) => l.articleId === a17e.id)!.id, quantity: '1.000' }]);
+  const salio17e = antes17e - (await efectivoEnCaja());
+  check(Number(r17e.reintegrado) === 120 && salio17e === 120 && Number(egresoDe(v17e.sale.id)[0]?.amount) === 120,
+    'devuelve A en efectivo: salen 120 (lo que pagó por A, al ×1,2 con que saldó), no 240 (releídos arqueo y egreso)', `${r17e.reintegrado} / ${salio17e}`);
+  check((await saldo(c17e.id)) === 0 && Number(filaAr(v17e.sale.id).price_factor) === 1.2,
+    'el saldo sigue en 0 y el factor congelado en 1,2: B queda pagado con los otros 120', JSON.stringify(filaAr(v17e.sale.id)));
+  // Saldada y sube lo que CONSERVA: igual se reintegra lo que pagó por lo devuelto.
+  const a17e2 = await nuevoArt('DPA-17EC', '100.0000', '60.0000');
+  const b17e2 = await nuevoArt('DPA-17ED', '100.0000', '60.0000');
+  const c17e2 = await cliente('CLIENTE SALDADA SUBE EL OTRO');
+  const v17e2 = await ventaACuenta(c17e2.id, [{ articleId: a17e2.id, quantity: '1.000' }, { articleId: b17e2.id, quantity: '1.000' }]);
+  await precio(a17e2.id, '120.0000');
+  await precio(b17e2.id, '120.0000');
+  const cta17e2 = (await repos.accountsReceivable.findOpenByCustomer(c17e2.id))[0]!;
+  await cuentas.receivePayment({ accountId: cta17e2.id, payments: [{ paymentMethodId: efectivo.id, amount: '240.0000' }], expectedAmount: '240.0000' });
+  await precio(b17e2.id, '300.0000');
+  const antes17e2 = await efectivoEnCaja();
+  const r17e2 = await devolverEfectivo(v17e2.sale.id, [{ saleLineId: (await repos.saleLines.findBySale(v17e2.sale.id)).find((l) => l.articleId === a17e2.id)!.id, quantity: '1.000' }]);
+  check(Number(r17e2.reintegrado) === 120 && antes17e2 - (await efectivoEnCaja()) === 120 && (await saldo(c17e2.id)) === 0,
+    'saldada y sube B (lo que conserva): devolver A reintegra igual 120 y el saldo sigue en 0', `${r17e2.reintegrado}`);
+
+  // 17f. El MISMO caso por los dos medios (revisión 13-oct-2026): A y B a 500,
+  //      A sube a 1.000 (debe 1.500), paga 750 y devuelve B. Antes el cliente
+  //      terminaba pagando por A 1.250 en efectivo y 750 con crédito.
+  const netoPorA: Record<string, number> = {};
+  for (const medio of ['cash', 'account'] as const) {
+    const a = await nuevoArt(`DPA-17F-A-${medio}`, '500.0000', '300.0000');
+    const b = await nuevoArt(`DPA-17F-B-${medio}`, '500.0000', '300.0000');
+    const cli = await cliente(`CLIENTE MEDIO ${medio}`);
+    const v = await ventaACuenta(cli.id, [{ articleId: a.id, quantity: '1.000' }, { articleId: b.id, quantity: '1.000' }]);
+    await precio(a.id, '1000.0000');
+    check((await saldo(cli.id)) === 1500, `17f ${medio}: A 500→1.000, debe 1.500`, String(await saldo(cli.id)));
+    const cta = (await repos.accountsReceivable.findOpenByCustomer(cli.id))[0]!;
+    await cuentas.receivePayment({ accountId: cta.id, payments: [{ paymentMethodId: efectivo.id, amount: '750.0000' }], expectedAmount: '750.0000' });
+    const lb = (await repos.saleLines.findBySale(v.sale.id)).find((l) => l.articleId === b.id)!;
+    const pv = await devoluciones.previewSaleReturn({ saleId: v.sale.id, refundMethod: medio, lines: [{ saleLineId: lb.id, quantity: '1.000' }] });
+    const antes = await efectivoEnCaja();
+    const r = await devoluciones.createSaleReturn({ saleId: v.sale.id, refundMethod: medio, lines: [{ saleLineId: lb.id, quantity: '1.000' }], notes: 'prueba medio' } as never);
+    const salio = antes - (await efectivoEnCaja());
+    const debe = await saldo(cli.id);
+    const fila = filaAr(v.sale.id);
+    netoPorA[medio] = 750 - salio + debe;
+    check(Number(pv.saldoQueQueda) === debe && Number(fila.balance) === debe && Number(fila.price_factor) === 2,
+      `17f ${medio}: la vista previa anticipa la deuda que queda (${debe}) y la cuenta releída queda así, al factor 2 (A)`, JSON.stringify([pv, fila]));
+    const [run, bal] = await cuadra(cli.id);
+    check(run === bal, `17f ${medio}: el estado de cuenta cuadra`, `${run} vs ${bal}`);
+    if (medio === 'cash') {
+      check(Number(r.reintegrado) === 500 && salio === 500 && debe === 750,
+        '17f efectivo: B vale hoy 500 y se reintegran 500 (valor actualizado, tope 750 pagados); la deuda queda en 750', `${r.reintegrado} / ${salio} / ${debe}`);
+    } else {
+      check(Number(r.reintegrado) === 500 && salio === 0 && debe === 250,
+        '17f crédito: se acreditan 500 y la deuda queda en 250', `${r.reintegrado} / ${salio} / ${debe}`);
+    }
+  }
+  check(netoPorA.cash === 1000 && netoPorA.account === 1000,
+    '17f: por A (hoy 1.000) el cliente termina pagando 1.000 por los dos medios (antes 1.250 en efectivo y 750 con crédito)', JSON.stringify(netoPorA));
 
   // 17d (se prepara con la opción prendida): actualizada y pagada entera; se devuelve con la opción APAGADA.
   const d17 = await nuevoArt('DPA-17D', '100.0000', '60.0000');

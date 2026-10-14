@@ -510,6 +510,8 @@ export interface SaleReturnPreviewDTO {
   actualizado: boolean;
   /** Efectivo: valor actualizado cuando supera lo que el cliente pagó (se reintegra hasta lo pagado). */
   valorSinTope: string | null;
+  /** Cómo queda la deuda de la venta cuando la devolución la recalcula (precio de hoy); null si no. */
+  saldoQueQueda: string | null;
 }
 
 export interface PurchaseReturnDTO {
