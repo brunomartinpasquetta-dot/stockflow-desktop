@@ -12,6 +12,7 @@ import type {
   CreatePurchaseReturnInput,
   CreateSaleReturnInput,
   PurchaseReturnResult,
+  SaleReturnPreview,
   SaleReturnResult,
 } from '@stockflow/db';
 
@@ -52,19 +53,38 @@ export class ReturnsService {
     return this.ctx.repos.cashRegisters.getCurrentOpen();
   }
 
+  /**
+   * «Deudas a precio actual» (0044): la deuda del cliente se lleva al precio
+   * de hoy, así lo devuelto se descuenta de lo que se le está cobrando hoy. Un
+   * error acá nunca impide devolver.
+   */
+  private async sincronizarCliente(saleId: string): Promise<void> {
+    try {
+      const venta = await this.ctx.repos.sales.findById(saleId);
+      if (venta?.customerId) this.ctx.repos.deudasPrecioActual.sincronizar({ customerId: venta.customerId });
+    } catch (err) {
+      console.warn('[devoluciones] no se pudieron actualizar las deudas a precio actual:', err);
+    }
+  }
+
+  /**
+   * Cuánto se reintegraría (sin registrar nada): el diálogo muestra el importe
+   * que REALMENTE sale de la caja o baja la deuda, que con «Deudas a precio
+   * actual» puede no ser lo devuelto a precio de venta.
+   */
+  async previewSaleReturn(input: Omit<SaleReturnDraft, 'notes'>): Promise<SaleReturnPreview> {
+    const { repos, currentUser } = this.ctx;
+    requirePermission(currentUser, 'void_sale');
+    await this.sincronizarCliente(input.saleId);
+    return repos.returns.previewSaleReturn({ saleId: input.saleId, lines: input.lines, refundMethod: input.refundMethod });
+  }
+
   async createSaleReturn(input: SaleReturnDraft): Promise<SaleReturnResult> {
     const { repos, currentUser } = this.ctx;
     requirePermission(currentUser, 'void_sale');
     if (!currentUser) throw new BusinessRuleError('no_session', 'Sesión requerida');
-    // «Deudas a precio actual» (0044): la deuda del cliente se lleva al precio
-    // de hoy ANTES de devolver, así lo devuelto se descuenta de lo que se le
-    // está cobrando hoy. Un error acá nunca impide devolver.
-    try {
-      const venta = await repos.sales.findById(input.saleId);
-      if (venta?.customerId) repos.deudasPrecioActual.sincronizar({ customerId: venta.customerId });
-    } catch (err) {
-      console.warn('[devoluciones] no se pudieron actualizar las deudas a precio actual:', err);
-    }
+    // ANTES de devolver (ver `sincronizarCliente`).
+    await this.sincronizarCliente(input.saleId);
     const currentCashRegister = await this.cajaAbierta();
     if (input.refundMethod === 'cash') {
       if (!currentCashRegister) {
@@ -77,8 +97,8 @@ export class ReturnsService {
       // que hay: una venta cobrada con débito y devuelta en efectivo dejaba
       // el arqueo en negativo (auditoría sep-2026). Misma regla que los
       // egresos manuales y las compras contado.
-      const total = await repos.returns.previewSaleReturn({ saleId: input.saleId, lines: input.lines });
-      await assertPhysicalCashAvailable(repos, currentCashRegister.id, total);
+      const { reintegro } = await repos.returns.previewSaleReturn({ saleId: input.saleId, lines: input.lines, refundMethod: 'cash' });
+      await assertPhysicalCashAvailable(repos, currentCashRegister.id, reintegro);
     }
     const payload: CreateSaleReturnInput = {
       saleId: input.saleId,
@@ -88,7 +108,11 @@ export class ReturnsService {
       notes: input.notes ?? null,
       lines: input.lines,
     };
-    return repos.returns.createSaleReturn(payload);
+    const result = await repos.returns.createSaleReturn(payload);
+    // Lo que el cliente conserva puede valer otro factor (devolvió lo que más
+    // subió, o todo en efectivo): la deuda queda al día ya mismo.
+    await this.sincronizarCliente(input.saleId);
+    return result;
   }
 
   async listBySale(saleId: string): Promise<SaleReturnResult[]> {

@@ -195,9 +195,30 @@ export function ReturnSaleDialog({
     setSeeded(true)
   }
 
-  const total = lines.reduce((acc, l) => acc + Number(l.toReturn || '0') * l.unitEff, 0)
+  const totalLocal = lines.reduce((acc, l) => acc + Number(l.toReturn || '0') * l.unitEff, 0)
   const sale = saleQ.data?.sale
   const prevReturns = returnsQ.data ?? []
+
+  // «Deudas a precio actual»: en una venta a cuenta, lo que realmente se
+  // reintegra (efectivo o crédito) puede seguir el precio de hoy. Lo calcula el
+  // servidor; con la opción apagada no se consulta nada y queda como siempre.
+  const opcionQ = useQuery({
+    queryKey: ['deudasPrecioActual'],
+    queryFn: api.accounts.getDeudasAPrecioActual,
+    enabled: open && !!sale?.isAccountSale,
+  })
+  const elegidas = lines
+    .filter((l) => Number(l.toReturn || '0') > 0 && Number(l.toReturn) <= l.sold - l.returned + 0.0005)
+    .map((l) => ({ saleLineId: l.lineId, quantity: Number(l.toReturn).toFixed(3) }))
+  const consultarServidor = open && !!sale?.isAccountSale && opcionQ.data?.activa === true && elegidas.length > 0
+  const previewQ = useQuery({
+    queryKey: ['returns', saleId, 'preview', method, elegidas],
+    queryFn: () => api.returns.previewForSale({ saleId, refundMethod: method, lines: elegidas }),
+    enabled: consultarServidor,
+    retry: false,
+  })
+  const preview = consultarServidor ? previewQ.data : undefined
+  const total = preview ? Number(preview.reintegro) : totalLocal
 
   async function confirm(): Promise<void> {
     const chosen = lines.filter((l) => Number(l.toReturn || '0') > 0)
@@ -222,7 +243,8 @@ export function ReturnSaleDialog({
         notes: notes.trim() || null,
         lines: chosen.map((l) => ({ saleLineId: l.lineId, quantity: Number(l.toReturn).toFixed(3) })),
       })
-      const aviso = `Devolución DEV #${result.ret.number} registrada — ${method === 'cash' ? `reintegro en efectivo por ${formatCurrency(result.ret.total)}` : `crédito en cuenta por ${formatCurrency(result.ret.total)}`}`
+      const reintegrado = result.reintegrado ?? result.ret.total
+      const aviso = `Devolución DEV #${result.ret.number} registrada — ${method === 'cash' ? `reintegro en efectivo por ${formatCurrency(reintegrado)}` : `crédito en cuenta por ${formatCurrency(reintegrado)}`}`
       void qc.invalidateQueries({ queryKey: ['articles'] })
       void qc.invalidateQueries({ queryKey: ['cash'] })
       void qc.invalidateQueries({ queryKey: ['customerBalances'] })
@@ -238,6 +260,9 @@ export function ReturnSaleDialog({
             { label: 'Fecha', value: formatDate(result.ret.date) },
             { label: 'Sobre', value: `Venta ${sale.type} #${sale.number}` },
             { label: 'Reintegro', value: method === 'cash' ? 'Efectivo' : 'Crédito en cuenta corriente' },
+            ...(Number(reintegrado) !== Number(result.ret.total)
+              ? [{ label: 'A precio de venta', value: formatCurrency(result.ret.total) }]
+              : []),
           ],
           customer: null,
           lines: chosen.map((l) => ({
@@ -246,7 +271,7 @@ export function ReturnSaleDialog({
             unitPrice: formatCurrency(l.unitEff),
             lineTotal: formatCurrency(Number(l.toReturn) * l.unitEff),
           })),
-          totals: { subtotal: result.ret.total, total: result.ret.total },
+          totals: { subtotal: result.ret.total, total: reintegrado },
           notes: notes.trim() || null,
           footerNote: 'Documento no fiscal — comprobante de devolución',
         }
@@ -289,7 +314,7 @@ export function ReturnSaleDialog({
             {prevReturns.length > 0 && (
               <div className="rounded-md border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                 Esta venta ya tiene {prevReturns.length} devolución(es):{' '}
-                {prevReturns.map((r) => `DEV #${r.ret.number} (${formatCurrency(r.ret.total)})`).join(', ')}
+                {prevReturns.map((r) => `DEV #${r.ret.number} (${formatCurrency(r.reintegrado ?? r.ret.total)})`).join(', ')}
               </div>
             )}
             {voucherQ.data?.cae && (
@@ -319,6 +344,18 @@ export function ReturnSaleDialog({
               <span className="text-sm">Total a reintegrar</span>
               <b className="text-lg tabular-nums">{formatCurrency(total)}</b>
             </div>
+            {preview?.actualizado && (
+              <p className="text-xs text-muted-foreground">
+                Valor actualizado a precio de hoy (a precio de venta: {formatCurrency(preview.total)}).
+                {preview.valorSinTope &&
+                  ` Lo devuelto vale hoy ${formatCurrency(preview.valorSinTope)}; se reintegra hasta lo que el cliente pagó de esta cuenta.`}
+              </p>
+            )}
+            {consultarServidor && previewQ.error && (
+              <p className="text-xs text-destructive">
+                {previewQ.error instanceof ApiError ? previewQ.error.message : 'No se pudo calcular el reintegro'}
+              </p>
+            )}
           </div>
         )}
 

@@ -83,6 +83,7 @@ import type {
   PromotionDTO,
   PromotionWritePayload,
   SaleReturnDraftDTO,
+  SaleReturnPreviewDTO,
   SaleReturnResultDTO,
   PurchaseReturnDraftDTO,
   PurchaseReturnResultDTO,
@@ -413,6 +414,8 @@ export const api = {
   returns: {
     createForSale: (input: SaleReturnDraftDTO): Promise<SaleReturnResultDTO> =>
       unwrap(sf().returns.createForSale(input)),
+    previewForSale: (input: SaleReturnDraftDTO): Promise<SaleReturnPreviewDTO> =>
+      unwrap(sf().returns.previewForSale(input)),
     listBySale: (saleId: string): Promise<SaleReturnResultDTO[]> =>
       unwrap(sf().returns.listBySale({ saleId })),
     createForPurchase: (input: PurchaseReturnDraftDTO): Promise<PurchaseReturnResultDTO> =>

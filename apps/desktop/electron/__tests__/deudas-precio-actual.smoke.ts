@@ -19,6 +19,9 @@
  *  15. Anular un cobro después de una suba deja la misma deuda si el cobro fue
  *      parcial o total.
  *  16. El «saldo del comprobante» de un cobro viejo no cambia con una suba posterior.
+ *  17. Devolución EN EFECTIVO de una venta a cuenta actualizada: reintegra el
+ *      valor actualizado (pagada entera), con tope en lo pagado (pagada en
+ *      parte), y el precio original con la opción apagada; se relee el arqueo.
  *   pnpm --filter @stockflow/desktop test:deudas-precio-actual
  */
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -290,12 +293,113 @@ async function main(): Promise<void> {
   await precio(a16.id, '200.0000');
   check((await saldo(c16.id)) === 140 && (await comp()) === 70, 'el artículo pasa a 200 (debe 140): el renglón del cobro sigue diciendo 70 (antes 140)', String(await comp()));
 
+  // ── 17. Devolución EN EFECTIVO de una venta a cuenta actualizada (Bruno,
+  //        13-oct-2026): se reintegra el valor actualizado, con tope en lo que
+  //        el cliente pagó. Se relee la caja (arqueo), el egreso y la devolución.
+  const caja = (await repos.cashRegisters.getCurrentOpen())!;
+  const efectivoEnCaja = async () => Number((await cash.getCashReport(caja.id)).expectedCash);
+  const devolverEfectivo = (saleId: string, lineas: Array<{ saleLineId: string; quantity: string }>) =>
+    devoluciones.createSaleReturn({ saleId, refundMethod: 'cash', lines: lineas, notes: 'prueba efectivo' } as never);
+  const vistaPrevia = (saleId: string, lineas: Array<{ saleLineId: string; quantity: string }>) =>
+    devoluciones.previewSaleReturn({ saleId, refundMethod: 'cash', lines: lineas });
+  const egresoDe = (saleId: string) =>
+    db.$client.prepare("SELECT amount FROM cash_movements WHERE related_sale_id = ? AND type = 'expense' ORDER BY date").all(saleId) as Array<{ amount: string }>;
+  const filaDev = (saleId: string) =>
+    db.$client.prepare('SELECT total, refund_method FROM returns WHERE sale_id = ? ORDER BY number').all(saleId) as Array<{ total: string; refund_method: string }>;
+
+  // 17a. Pagada ENTERA después de actualizarse: reintegra el valor actualizado.
+  const a17 = await nuevoArt('DPA-17A', '100.0000', '60.0000');
+  const c17a = await cliente('CLIENTE EFECTIVO PAGADA');
+  const v17a = await ventaACuenta(c17a.id, [{ articleId: a17.id, quantity: '2.000' }]);
+  await precio(a17.id, '200.0000');
+  check((await saldo(c17a.id)) === 400, 'efectivo 17a: dos unidades 100→200, debe 400', String(await saldo(c17a.id)));
+  const cta17a = (await repos.accountsReceivable.findOpenByCustomer(c17a.id))[0]!;
+  await cuentas.receivePayment({ accountId: cta17a.id, payments: [{ paymentMethodId: efectivo.id, amount: '400.0000' }], expectedAmount: '400.0000' });
+  const l17a = (await repos.saleLines.findBySale(v17a.sale.id))[0]!;
+  const pv17a = await vistaPrevia(v17a.sale.id, [{ saleLineId: l17a.id, quantity: '1.000' }]);
+  check(Number(pv17a.reintegro) === 200 && pv17a.actualizado && pv17a.valorSinTope === null && Number(pv17a.total) === 100,
+    'vista previa (lo que muestra el diálogo): reintegra 200 actualizado (a precio de venta 100), sin tope', JSON.stringify(pv17a));
+  const antes17a = await efectivoEnCaja();
+  const r17a = await devolverEfectivo(v17a.sale.id, [{ saleLineId: l17a.id, quantity: '1.000' }]);
+  const despues17a = await efectivoEnCaja();
+  check(Number(r17a.reintegrado) === 200 && antes17a - despues17a === 200,
+    'devuelve 1 unidad en efectivo: salen 200 de la caja (releído el arqueo; antes salían 100)', `${r17a.reintegrado} / ${antes17a} → ${despues17a}`);
+  check(Number(egresoDe(v17a.sale.id)[0]?.amount) === 200 && Number(filaDev(v17a.sale.id)[0]?.total) === 100,
+    'releído: egreso de caja 200 y la devolución guarda 100 (a precio de venta, para ventas netas)', JSON.stringify([egresoDe(v17a.sale.id), filaDev(v17a.sale.id)]));
+  const antes17a2 = await efectivoEnCaja();
+  await devolverEfectivo(v17a.sale.id, [{ saleLineId: l17a.id, quantity: '1.000' }]);
+  check(antes17a2 - (await efectivoEnCaja()) === 200 && (await saldo(c17a.id)) === 0,
+    'devuelve la otra unidad: salen otros 200 (total 400 = lo pagado) y no debe nada', String(antes17a2 - (await efectivoEnCaja())));
+  const hist17a = await devoluciones.listBySale(v17a.sale.id);
+  check(hist17a.length === 2 && hist17a.every((h) => Number(h.reintegrado) === 200),
+    'el historial de devoluciones muestra lo reintegrado (200 cada una), no el precio de venta', JSON.stringify(hist17a.map((h) => [h.ret.total, h.reintegrado])));
+
+  // 17b. Pagada EN PARTE (antes de la suba): tope en lo que pagó.
+  const b17 = await nuevoArt('DPA-17B', '100.0000', '60.0000');
+  const c17b = await cliente('CLIENTE EFECTIVO PARCIAL');
+  const v17b = await ventaACuenta(c17b.id, [{ articleId: b17.id, quantity: '2.000' }]);
+  const cta17b = (await repos.accountsReceivable.findOpenByCustomer(c17b.id))[0]!;
+  await cuentas.receivePayment({ accountId: cta17b.id, payments: [{ paymentMethodId: efectivo.id, amount: '100.0000' }], expectedAmount: '100.0000' });
+  await precio(b17.id, '200.0000');
+  check((await saldo(c17b.id)) === 200, 'efectivo 17b: pagó 100 de 200, el precio se duplica → debe 200');
+  const l17b = (await repos.saleLines.findBySale(v17b.sale.id))[0]!;
+  let err17b = '';
+  try { await vistaPrevia(v17b.sale.id, [{ saleLineId: l17b.id, quantity: '2.000' }]); } catch (e) { err17b = e instanceof Error ? e.message : String(e); }
+  check(/todavía no está pagada/.test(err17b), 'devolver las DOS en efectivo se rechaza: parte de lo devuelto no está pagada (va a la cuenta)', err17b || 'se aceptó');
+  const pv17b = await vistaPrevia(v17b.sale.id, [{ saleLineId: l17b.id, quantity: '1.000' }]);
+  check(Number(pv17b.reintegro) === 100 && Number(pv17b.valorSinTope) === 200,
+    'vista previa de una unidad: vale hoy 200, se reintegran 100 (tope: lo que pagó)', JSON.stringify(pv17b));
+  const antes17b = await efectivoEnCaja();
+  const r17b = await devolverEfectivo(v17b.sale.id, [{ saleLineId: l17b.id, quantity: '1.000' }]);
+  check(Number(r17b.reintegrado) === 100 && antes17b - (await efectivoEnCaja()) === 100 && Number(egresoDe(v17b.sale.id)[0]?.amount) === 100,
+    'devuelve 1 unidad: salen 100 de la caja (releído arqueo y egreso)', `${r17b.reintegrado} / ${antes17b - (await efectivoEnCaja())}`);
+  check((await saldo(c17b.id)) === 200, 'conserva 1 unidad (hoy 200) y sigue debiendo 200', String(await saldo(c17b.id)));
+  let err17b2 = '';
+  try { await vistaPrevia(v17b.sale.id, [{ saleLineId: l17b.id, quantity: '1.000' }]); } catch (e) { err17b2 = e instanceof Error ? e.message : String(e); }
+  check(/no está pagada|no tiene pagos disponibles/.test(err17b2), 'la otra unidad ya no se puede devolver en efectivo (lo pagado ya se reintegró)', err17b2 || 'se aceptó');
+
+  // 17c. Dos artículos, sube uno, pagó en parte: tope y la deuda queda por lo que conserva.
+  const x17 = await nuevoArt('DPA-17X', '100.0000', '60.0000');
+  const y17 = await nuevoArt('DPA-17Y', '100.0000', '60.0000');
+  const c17c = await cliente('CLIENTE EFECTIVO DOS');
+  const v17c = await ventaACuenta(c17c.id, [{ articleId: x17.id, quantity: '1.000' }, { articleId: y17.id, quantity: '1.000' }]);
+  const cta17c = (await repos.accountsReceivable.findOpenByCustomer(c17c.id))[0]!;
+  await cuentas.receivePayment({ accountId: cta17c.id, payments: [{ paymentMethodId: efectivo.id, amount: '100.0000' }], expectedAmount: '100.0000' });
+  await precio(x17.id, '200.0000');
+  check((await saldo(c17c.id)) === 150, 'efectivo 17c: X 100→200, Y 100, pagó 100 → debe 150');
+  const l17c = await repos.saleLines.findBySale(v17c.sale.id);
+  const antes17c = await efectivoEnCaja();
+  const r17c = await devolverEfectivo(v17c.sale.id, [{ saleLineId: l17c.find((l) => l.articleId === x17.id)!.id, quantity: '1.000' }]);
+  check(Number(r17c.reintegrado) === 100 && antes17c - (await efectivoEnCaja()) === 100, 'devuelve X (hoy 200) en efectivo: tope 100 (lo pagado)', String(r17c.reintegrado));
+  check((await saldo(c17c.id)) === 100 && Number(filaAr(v17c.sale.id).price_factor) === 1,
+    'queda debiendo 100 por Y (lo que conserva), con price_factor 1', JSON.stringify(filaAr(v17c.sale.id)));
+  const [run17c, bal17c] = await cuadra(c17c.id);
+  check(run17c === bal17c, 'el estado de cuenta cuadra después de la devolución en efectivo', `${run17c} vs ${bal17c}`);
+
+  // 17d (se prepara con la opción prendida): actualizada y pagada entera; se devuelve con la opción APAGADA.
+  const d17 = await nuevoArt('DPA-17D', '100.0000', '60.0000');
+  const c17d = await cliente('CLIENTE EFECTIVO APAGADA');
+  const v17d = await ventaACuenta(c17d.id, [{ articleId: d17.id, quantity: '1.000' }]);
+  await precio(d17.id, '200.0000');
+  check((await saldo(c17d.id)) === 200, 'efectivo 17d: 100→200, debe 200');
+  const cta17d = (await repos.accountsReceivable.findOpenByCustomer(c17d.id))[0]!;
+  await cuentas.receivePayment({ accountId: cta17d.id, payments: [{ paymentMethodId: efectivo.id, amount: '200.0000' }], expectedAmount: '200.0000' });
+
   // ── 9. Se APAGA: deja de seguir los precios
   cuentas.setDeudasAPrecioActual(false);
   await precio(d.id, '400.0000');
   check((await saldo(c3.id)) === 250, 'apagada otra vez: el producto sube y la deuda queda en 250', String(await saldo(c3.id)));
   const [run11off, bal11off] = await cuadra(c11.id);
   check(bal11off === 6500 && run11off === 6500, 'cuenta traída con la opción APAGADA: el saldo corrido cierra en 6.500 (antes −3.500)', `${run11off} vs ${bal11off}`);
+
+  // 17d. Opción apagada: la devolución en efectivo reintegra el precio original (como siempre).
+  const l17d = (await repos.saleLines.findBySale(v17d.sale.id))[0]!;
+  const pv17d = await vistaPrevia(v17d.sale.id, [{ saleLineId: l17d.id, quantity: '1.000' }]);
+  check(Number(pv17d.reintegro) === 100 && !pv17d.actualizado, 'apagada: la vista previa dice 100 (precio de venta)', JSON.stringify(pv17d));
+  const antes17d = await efectivoEnCaja();
+  const r17d = await devolverEfectivo(v17d.sale.id, [{ saleLineId: l17d.id, quantity: '1.000' }]);
+  check(Number(r17d.reintegrado) === 100 && Number(r17d.ret.total) === 100 && antes17d - (await efectivoEnCaja()) === 100 && Number(egresoDe(v17d.sale.id)[0]?.amount) === 100,
+    'apagada: salen 100 de la caja (releído arqueo y egreso), como hoy', `${r17d.reintegrado} / ${antes17d - (await efectivoEnCaja())}`);
 
   closeLocalDb(db);
 }

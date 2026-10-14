@@ -8,6 +8,7 @@ import type {
   PurchaseReturnDraftDTO,
   PurchaseReturnResultDTO,
   SaleReturnDraftDTO,
+  SaleReturnPreviewDTO,
   SaleReturnResultDTO,
 } from '../types';
 
@@ -17,6 +18,11 @@ export function buildReturnsHandlers(deps: HandlerDeps): HandlerMap {
       deps,
       (payload: SaleReturnDraftDTO, ctx): Promise<SaleReturnResultDTO> =>
         new ReturnsService(ctx).createSaleReturn(payload),
+    ),
+    'returns:previewForSale': withSession(
+      deps,
+      (payload: SaleReturnDraftDTO, ctx): Promise<SaleReturnPreviewDTO> =>
+        new ReturnsService(ctx).previewSaleReturn(payload),
     ),
     'returns:listBySale': withSession(
       deps,

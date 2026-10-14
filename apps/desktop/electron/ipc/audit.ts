@@ -77,7 +77,12 @@ const DESCRIBE: Record<string, Describe> = {
   'sales:void': (_p, r) => `Anulación de venta ${s(g(r, 'type'))} #${s(g(r, 'number'))} por $${s(g(r, 'total'))}`,
   'returns:createForSale': (_p, r) => {
     const ret = g(r, 'ret');
-    return `Devolución de venta DEV #${s(g(ret, 'number'))} por $${s(g(ret, 'total'))} (${s(g(ret, 'refundMethod')) === 'cash' ? 'efectivo' : 'crédito en cuenta'})`;
+    // Lo que realmente se reintegró (con «Deudas a precio actual» puede no ser
+    // lo devuelto a precio de venta).
+    const total = s(g(ret, 'total'));
+    const reintegrado = s(g(r, 'reintegrado')) || total;
+    const aPrecio = Number(reintegrado) !== Number(total) ? ` (a precio de venta: $${total})` : '';
+    return `Devolución de venta DEV #${s(g(ret, 'number'))} por $${reintegrado}${aPrecio} (${s(g(ret, 'refundMethod')) === 'cash' ? 'efectivo' : 'crédito en cuenta'})`;
   },
   'returns:createForPurchase': (_p, r) => {
     const ret = g(r, 'ret');

@@ -522,6 +522,7 @@ export function createApiBridge(
     },
     returns: {
       createForSale: (p) => c<never>('returns:createForSale', p),
+      previewForSale: (p) => c<never>('returns:previewForSale', p),
       listBySale: (p) => c<never>('returns:listBySale', p),
       createForPurchase: (p) => c<never>('returns:createForPurchase', p),
       listByPurchase: (p) => c<never>('returns:listByPurchase', p),

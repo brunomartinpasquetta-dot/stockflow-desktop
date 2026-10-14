@@ -493,6 +493,23 @@ export interface ReturnLineDTO {
 export interface SaleReturnResultDTO {
   ret: ReturnDTO;
   lines: ReturnLineDTO[];
+  /**
+   * Lo que realmente se reintegró (efectivo que salió de la caja o crédito que
+   * bajó la deuda). Igual a `ret.total` salvo con «Deudas a precio actual».
+   */
+  reintegrado?: string;
+}
+
+/** Vista previa de una devolución de venta (no registra nada). */
+export interface SaleReturnPreviewDTO {
+  /** Lo devuelto a precio de venta. */
+  total: string;
+  /** Lo que sale de la caja (efectivo) o se acredita en la cuenta. */
+  reintegro: string;
+  /** El reintegro sigue el precio de hoy («Deudas a precio actual»). */
+  actualizado: boolean;
+  /** Efectivo: valor actualizado cuando supera lo que el cliente pagó (se reintegra hasta lo pagado). */
+  valorSinTope: string | null;
 }
 
 export interface PurchaseReturnDTO {
@@ -2433,6 +2450,7 @@ export interface ApiSurface {
   };
   returns: {
     createForSale(payload: SaleReturnDraftDTO): Res<SaleReturnResultDTO>;
+    previewForSale(payload: SaleReturnDraftDTO): Res<SaleReturnPreviewDTO>;
     listBySale(payload: { saleId: string }): Res<SaleReturnResultDTO[]>;
     createForPurchase(payload: PurchaseReturnDraftDTO): Res<PurchaseReturnResultDTO>;
     listByPurchase(payload: { purchaseId: string }): Res<PurchaseReturnResultDTO[]>;

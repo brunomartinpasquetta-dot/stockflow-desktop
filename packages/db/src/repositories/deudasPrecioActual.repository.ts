@@ -29,6 +29,12 @@
  *    histórico; se reconocen porque su total original no coincide con el de la
  *    venta (ver `cuentasTraidas`).
  *
+ * Devolución EN EFECTIVO de una venta a cuenta valuada a otro precio (Bruno,
+ * 13-oct-2026): se reintegra el valor actualizado de lo devuelto (mismo
+ * criterio por renglón, `factorDeLoDevuelto`), con tope en lo que el cliente
+ * pagó de esa cuenta. `returns.total` sigue guardando lo devuelto a precio de
+ * venta (ventas netas y tope por venta); el egreso de caja lleva lo reintegrado.
+ *
  * Qué renglones de ar_price_adjustments cambian el TOTAL de la cuenta: los que
  * tienen factor_from ≠ factor_to (la sincronización y la anulación de un cobro
  * hecho a otro factor). Los de una devolución llevan factor_from = factor_to (el
@@ -63,6 +69,40 @@ export function ajusteCambiaTotal(aj: { factorFrom: string; factorTo: string }):
   return Math.abs(Number(aj.factorFrom) - Number(aj.factorTo)) > 1e-12;
 }
 
+type LineaVenta = typeof saleLines.$inferSelect;
+type PreciosArticulo = { listPrice1: string; costPrice: string };
+
+/**
+ * Cuánto cambió el precio de un renglón: lista 1 de hoy ÷ lista 1 al vender
+ * (ref_price) o, en ventas viejas sin referencia, costo de hoy ÷ costo al
+ * vender. Sin ninguna de las dos (o artículo rápido), 1.
+ */
+function razonDeRenglon(l: LineaVenta, a: PreciosArticulo | undefined): number {
+  if (!a) return 1;
+  const ref = Number(l.refPrice ?? 0);
+  const lista = Number(a.listPrice1);
+  const costoVenta = Number(l.costAtSale ?? 0);
+  const costoHoy = Number(a.costPrice);
+  if (ref > 0 && lista > 0) return lista / ref;
+  if (costoVenta > 0 && costoHoy > 0) return costoHoy / costoVenta;
+  return 1;
+}
+
+/** Renglones de una venta y los precios de hoy de sus artículos. */
+function renglonesConPrecios(tx: Tx | LocalDatabase, saleId: string) {
+  const lineas = tx.select().from(saleLines).where(eq(saleLines.saleId, saleId)).all();
+  const ids = [...new Set(lineas.map((l) => l.articleId).filter((x): x is string => !!x))];
+  const arts = ids.length
+    ? tx
+        .select({ id: articles.id, listPrice1: articles.listPrice1, costPrice: articles.costPrice })
+        .from(articles)
+        .where(inArray(articles.id, ids))
+        .all()
+    : [];
+  const artById = new Map<string, PreciosArticulo>(arts.map((a) => [a.id, a]));
+  return { lineas, artById };
+}
+
 /**
  * Factor de hoy de una venta (1 = sus precios no cambiaron), calculado SÓLO con
  * lo que el cliente conserva: de cada renglón se descuenta lo ya devuelto (las
@@ -74,7 +114,7 @@ export function factorDeVentaConservada(
   saleId: string,
   devolviendo?: ReadonlyMap<string, number>,
 ): number {
-  const lineas = tx.select().from(saleLines).where(eq(saleLines.saleId, saleId)).all();
+  const { lineas, artById } = renglonesConPrecios(tx, saleId);
   if (lineas.length === 0) return 1;
   const devueltoRows = tx
     .select({ saleLineId: returnLines.saleLineId, qty: sql<number>`TOTAL(CAST(${returnLines.quantity} AS REAL))` })
@@ -85,15 +125,6 @@ export function factorDeVentaConservada(
   const devuelto = new Map(devueltoRows.map((r) => [r.saleLineId, Number(r.qty)]));
   let base = 0;
   let hoy = 0;
-  const ids = [...new Set(lineas.map((l) => l.articleId).filter((x): x is string => !!x))];
-  const arts = ids.length
-    ? tx
-        .select({ id: articles.id, listPrice1: articles.listPrice1, costPrice: articles.costPrice })
-        .from(articles)
-        .where(inArray(articles.id, ids))
-        .all()
-    : [];
-  const artById = new Map(arts.map((a) => [a.id, a]));
   for (const l of lineas) {
     const cantidad = Number(l.quantity);
     const dev = (devuelto.get(l.id) ?? 0) + (devolviendo?.get(l.id) ?? 0);
@@ -101,17 +132,33 @@ export function factorDeVentaConservada(
     const total = Number(l.lineTotal) * conserva;
     if (!Number.isFinite(total) || Math.abs(total) < 1e-9) continue;
     base += total;
-    let r = 1;
-    const a = l.articleId ? artById.get(l.articleId) : undefined;
-    if (a) {
-      const ref = Number(l.refPrice ?? 0);
-      const lista = Number(a.listPrice1);
-      const costoVenta = Number(l.costAtSale ?? 0);
-      const costoHoy = Number(a.costPrice);
-      if (ref > 0 && lista > 0) r = lista / ref;
-      else if (costoVenta > 0 && costoHoy > 0) r = costoHoy / costoVenta;
-    }
-    hoy += total * r;
+    hoy += total * razonDeRenglon(l, l.articleId ? artById.get(l.articleId) : undefined);
+  }
+  return base > 0 ? redondearFactor(hoy / base) : 1;
+}
+
+/**
+ * Factor de hoy de LO QUE SE DEVUELVE (cantidad por renglón): el mismo
+ * criterio por renglón que el resto (lista 1 de hoy ÷ ref_price, o el costo),
+ * ponderado por lo que vale cada renglón a precio de venta. Lo usa el
+ * reintegro en efectivo de una venta a cuenta actualizada.
+ */
+export function factorDeLoDevuelto(
+  tx: Tx | LocalDatabase,
+  saleId: string,
+  devolviendo: ReadonlyMap<string, number>,
+): number {
+  const { lineas, artById } = renglonesConPrecios(tx, saleId);
+  let base = 0;
+  let hoy = 0;
+  for (const l of lineas) {
+    const cantidad = Number(l.quantity);
+    const qty = devolviendo.get(l.id) ?? 0;
+    if (!(cantidad > 0) || !(qty > 0)) continue;
+    const total = (Number(l.lineTotal) * Math.min(qty, cantidad)) / cantidad;
+    if (!Number.isFinite(total) || Math.abs(total) < 1e-9) continue;
+    base += total;
+    hoy += total * razonDeRenglon(l, l.articleId ? artById.get(l.articleId) : undefined);
   }
   return base > 0 ? redondearFactor(hoy / base) : 1;
 }
