@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Clock, Loader2, RefreshCw, XCircle } from 'lucide-react'
+import { toast } from 'sonner'
 
 import { api, ApiError } from '@/lib/api'
+import { avisoDeCobroAlCerrar, cancelarCobroPendiente } from '@/lib/cierreCobroQr'
 import { useBeep } from '@/lib/useBeep'
 import { useCountdown } from '@/lib/useCountdown'
 import { formatCurrency } from '@/lib/format'
@@ -36,6 +38,11 @@ function esSinRespuesta(err: unknown): boolean {
   return err instanceof ApiError && err.rule === 'mp_sin_respuesta'
 }
 
+/** Mercado Pago está revisando un pago de este cobro: no se vence ni se cancela. */
+function esPagoEnCurso(err: unknown): boolean {
+  return err instanceof ApiError && err.rule === 'mp_pago_en_curso'
+}
+
 function faseDeOrden(o: MpOrderDTO): Phase {
   switch (o.status) {
     case 'approved':
@@ -63,6 +70,15 @@ function faseDeOrden(o: MpOrderDTO): Phase {
  * servidor consulta el pago antes de vencer o cancelar: la pantalla muestra
  * lo que el servidor contestó, y si no hubo respuesta lo dice y deja el cobro
  * pendiente.
+ *
+ * CERRAR NO ES DESCARTAR (17-oct-2026). Escape o un clic afuera con el cobro
+ * pendiente cerraban la pantalla y cancelaban «a ciegas», tirando la
+ * respuesta: si el cliente había pagado un instante antes, el cobro quedaba
+ * aprobado sin venta y sin aviso. Ahora cerrar pasa por el mismo camino que
+ * «Cancelar» (sin la pregunta): la pantalla espera lo que contesta el
+ * servidor y sólo se cierra si el cobro quedó cancelado; si se pagó, sigue
+ * abierta y registra la venta. Si igual se desmonta con el cobro pendiente,
+ * lo que conteste el servidor se avisa en pantalla.
  */
 export function CobroQrModal({
   open,
@@ -81,6 +97,11 @@ export function CobroQrModal({
   /** Aviso bajo los botones (p. ej. «Verificar pago» sin respuesta). */
   const [aviso, setAviso] = useState<string | null>(null)
   const [verifying, setVerifying] = useState(false)
+  /** Cancelando: se espera la respuesta del servidor antes de cerrar. */
+  const [cerrando, setCerrando] = useState(false)
+  const cerrandoRef = useRef(false)
+  /** El cierre ya se resolvió con el servidor (cancelada): el desmontaje no vuelve a cancelar. */
+  const cierreResueltoRef = useRef(false)
 
   // Refs para que cleanup (al cerrar) tenga la última versión sin depender de re-render.
   const orderRef = useRef<MpOrderDTO | null>(null)
@@ -114,6 +135,7 @@ export function CobroQrModal({
     let cancelled = false
     const p = paramsRef.current
     avisadaRef.current = null
+    cierreResueltoRef.current = false
     void (async () => {
       setPhase('loading')
       setOrder(null)
@@ -126,8 +148,12 @@ export function CobroQrModal({
           api.mpQr.getQrForCashRegister(p.cashRegisterId),
         ])
         if (cancelled) {
-          // El modal se cerró antes de que MP contestara: la orden no debe quedar viva.
-          api.mpQr.cancelOrder(ord.id).catch(() => {})
+          // El modal se cerró antes de que MP contestara: la orden no debe quedar
+          // viva. Si el servidor la encuentra pagada, se avisa: nadie la mira.
+          void cancelarCobroPendiente(api.mpQr.cancelOrder, ord.id).then((r) => {
+            const aviso = avisoDeCobroAlCerrar(r, formatCurrency(ord.amount))
+            if (aviso) toast.warning(aviso, { duration: 30_000 })
+          })
           return
         }
         setOrder(ord)
@@ -157,7 +183,10 @@ export function CobroQrModal({
         aplicarOrden(await api.mpQr.verifyPayment(ord.id))
       } catch (err) {
         const vencida = ord.expiresAt <= Date.now()
-        if (esSinRespuesta(err)) {
+        if (esPagoEnCurso(err)) {
+          // Un pago en revisión retiene el cobro: sigue pendiente y se dice por qué.
+          setAviso(err instanceof Error ? err.message : 'Mercado Pago está revisando un pago de este cobro.')
+        } else if (esSinRespuesta(err)) {
           // Con tiempo por delante, se vuelve a intentar en el próximo tick sin
           // molestar; vencida, hay que decirlo: nadie sabe si se pagó.
           if (vencida) setPhase('unverified')
@@ -202,41 +231,66 @@ export function CobroQrModal({
     return () => clearTimeout(t)
   }, [phase, order, beep])
 
-  // 5) Cleanup: si el modal se desmonta o se cierra estando pending, cancelar en MP best-effort.
-  // (El servidor consulta el pago antes de cancelar; si está pagada, la aprueba.)
+  // 5) Cleanup: si el modal se desmonta estando pending sin haber pasado por
+  // «Cancelar» o «Cerrar» (que esperan al servidor), se cancela en MP. El
+  // servidor consulta el pago antes de cancelar; si está pagada la aprueba y
+  // acá ya no hay pantalla que registre la venta: se AVISA, no se descarta.
   // En «sin respuesta» no se intenta nada: la orden queda pendiente a propósito.
   useEffect(() => {
     return () => {
       const ord = orderRef.current
       const ph = phaseRef.current
-      if (ord && ph === 'pending') {
-        api.mpQr.cancelOrder(ord.id).catch(() => {})
+      if (ord && ph === 'pending' && !cierreResueltoRef.current) {
+        void cancelarCobroPendiente(api.mpQr.cancelOrder, ord.id).then((r) => {
+          const aviso = avisoDeCobroAlCerrar(r, formatCurrency(ord.amount))
+          if (aviso) toast.warning(aviso, { duration: 30_000 })
+        })
       }
     }
   }, [])
 
+  /**
+   * Cancela el cobro pendiente y recién cierra si el servidor confirmó la
+   * cancelación. Lo usan «Cancelar» (con pregunta) y Escape / clic afuera.
+   */
+  const cancelarYCerrar = useCallback(
+    async (opts: { avisarCancelado: boolean }) => {
+      const ord = orderRef.current
+      if (!ord || cerrandoRef.current) return
+      cerrandoRef.current = true
+      setCerrando(true)
+      try {
+        const r = await cancelarCobroPendiente(api.mpQr.cancelOrder, ord.id)
+        switch (r.tipo) {
+          case 'aprobada':
+            // Se pagó antes de cancelar: es una venta, sigue el camino de aprobada.
+            aplicarOrden(r.orden)
+            return
+          case 'en-curso':
+            setAviso(r.mensaje)
+            return
+          case 'sin-respuesta':
+            setAviso(SIN_RESPUESTA)
+            setPhase('unverified')
+            return
+          case 'cancelada':
+            cierreResueltoRef.current = true
+            if (opts.avisarCancelado) onCancelled()
+            onClose()
+            return
+        }
+      } finally {
+        cerrandoRef.current = false
+        setCerrando(false)
+      }
+    },
+    [aplicarOrden, onCancelled, onClose],
+  )
+
   const handleCancel = useCallback(async () => {
     if (!window.confirm('¿Cancelar este cobro?')) return
-    const ord = orderRef.current
-    if (ord) {
-      try {
-        const res = await api.mpQr.cancelOrder(ord.id)
-        if (res.status === 'approved') {
-          // Se pagó antes de cancelar: es una venta, sigue el camino de aprobada.
-          aplicarOrden(res)
-          return
-        }
-      } catch (err) {
-        if (esSinRespuesta(err)) {
-          setAviso(SIN_RESPUESTA)
-          setPhase('unverified')
-          return
-        }
-      }
-    }
-    onCancelled()
-    onClose()
-  }, [aplicarOrden, onCancelled, onClose])
+    await cancelarYCerrar({ avisarCancelado: true })
+  }, [cancelarYCerrar])
 
   const handleVerify = useCallback(async () => {
     if (!orderRef.current) return
@@ -258,9 +312,14 @@ export function CobroQrModal({
       onApprovedRef.current(ord.id, ord.mpPaymentId ?? null)
       return
     }
-    // Si está pending el cleanup del useEffect intentará cancelar.
+    // Cobro pendiente (Escape o clic afuera): se cancela esperando al servidor;
+    // si se pagó un instante antes, la pantalla sigue abierta y registra la venta.
+    if (phaseRef.current === 'pending' && ord) {
+      void cancelarYCerrar({ avisarCancelado: false })
+      return
+    }
     onClose()
-  }, [onClose])
+  }, [cancelarYCerrar, onClose])
 
   const isFinal =
     phase === 'approved' ||
@@ -374,10 +433,11 @@ export function CobroQrModal({
         <div className="flex justify-end gap-2 border-t pt-3">
           {phase === 'pending' ? (
             <>
-              <Button variant="ghost" onClick={handleCancel}>
-                Cancelar
+              <Button variant="ghost" onClick={handleCancel} disabled={cerrando}>
+                {cerrando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {cerrando ? 'Cancelando…' : 'Cancelar'}
               </Button>
-              <Button variant="outline" onClick={handleVerify} disabled={verifying}>
+              <Button variant="outline" onClick={handleVerify} disabled={verifying || cerrando}>
                 {verifying ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
                 Verificar pago
               </Button>

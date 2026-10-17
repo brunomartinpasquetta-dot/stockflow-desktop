@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, screen, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, Notification, screen, shell } from 'electron';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import os from 'node:os';
@@ -28,6 +28,7 @@ import { DEFAULT_LAN_PORT } from './lan/types';
 import { LicenseManager } from './license/LicenseManager';
 import { CLOUD_API_URL_DEFAULT, CLOUD_PUBLIC_KEY_PEM } from './license/cloud-public-key';
 import { setupLogger } from './logger';
+import { avisarCobrosSinVenta } from './mp/cobrosSinVenta';
 import { MpTokenStore } from './secure/MpTokenStore';
 import { MpQrService, createServiceContext } from '@stockflow/core';
 import { checkForOutdatedVersion, setupAutoUpdater, type UpdaterController } from './updater';
@@ -43,6 +44,8 @@ let dbHandle: DbHandle | null = null;
 let licenseManager: LicenseManager | null = null;
 let heartbeatTimer: NodeJS.Timeout | null = null;
 let mpCronTimer: NodeJS.Timeout | null = null;
+/** Cobros con QR sin venta ya avisados (se avisa una vez por cobro mientras la app siga abierta). */
+const mpCobrosSinVentaAvisados = new Set<string>();
 let catalogoTimer: NodeJS.Timeout | null = null;
 let hardwareManager: HardwareManager | null = null;
 let backupService: BackupService | null = null;
@@ -467,6 +470,12 @@ function bootstrap(): { lanArgs: string[] } {
         const mpSvc = new MpQrService(ctx, mpTokenStore);
         const res = await mpSvc.expireStaleOrders();
         if (res.expired > 0) console.info(`[mp] expiradas ${res.expired} órdenes pendientes`);
+        if (res.aprobadasTarde > 0) console.warn(`[mp] ${res.aprobadasTarde} pago(s) tardío(s) aprobado(s) sobre órdenes ya cerradas`);
+        // Cobros aprobados que ninguna pantalla registró como venta: la plata
+        // entró y nadie la mira; se avisa en el escritorio una vez por cobro.
+        await avisarCobrosSinVenta(mpSvc, mpCobrosSinVentaAvisados, (aviso) => {
+          if (Notification.isSupported()) new Notification({ title: aviso.titulo, body: aviso.cuerpo }).show();
+        });
       } catch (e) {
         console.error('[mp] expire cron falló:', e);
       }

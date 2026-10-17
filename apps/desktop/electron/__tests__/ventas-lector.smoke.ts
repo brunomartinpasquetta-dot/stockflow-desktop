@@ -113,6 +113,20 @@ const dc2 = dsc('07792798810639');
 check(dc2.tipo === 'codigo' && dc2.codigo === '7792798810639', 'con el 0 del descuento pegado adelante: se reconoce el código', JSON.stringify(dc2));
 const dc3 = dsc('77927988106390');
 check(dc3.tipo === 'codigo' && dc3.codigo === '7792798810639', 'con el 0 del descuento pegado atrás: se reconoce el código', JSON.stringify(dc3));
+// Comercios migrados: el padrón tiene códigos internos cortos que coinciden con los importes de todos los días.
+const padronConCortos = (v: string) => ['100', '250', '1500', '15', '124', '7790000000031'].includes(v)
+const pcorto = (texto: string, anterior = '1800') => decidirImporte(texto, anterior, padronConCortos)
+check(pcorto('1500').tipo === 'aceptar', 'precio 1500 con un artículo de código «1500» en el padrón: es un importe, se acepta', JSON.stringify(pcorto('1500')));
+check(pcorto('100').tipo === 'aceptar', 'precio 100 con un artículo de código «100»: se acepta', JSON.stringify(pcorto('100')));
+check(pcorto('250').tipo === 'aceptar', 'precio 250 con un artículo de código «250»: se acepta', JSON.stringify(pcorto('250')));
+check(pcorto('124').tipo === 'aceptar', 'precio 124 con un artículo de código «124»: se acepta', JSON.stringify(pcorto('124')));
+check(pcorto('15', '0').tipo === 'aceptar', 'descuento 15 con un artículo de código «15»: se acepta', JSON.stringify(pcorto('15', '0')));
+check(pcorto('100', '0').tipo === 'aceptar', 'descuento 100 con un artículo de código «100»: se acepta', JSON.stringify(pcorto('100', '0')));
+check(pcorto('1234567').tipo === 'aceptar', 'siete dígitos: sigue siendo un precio aunque haya códigos cortos en el padrón');
+const pcc = pcorto('7790000000031');
+check(pcc.tipo === 'codigo' && pcc.codigo === '7790000000031', 'con códigos cortos en el padrón, un código de barras largo sigue protegido', JSON.stringify(pcc));
+const pcc2 = pcorto('15007790000000031', '1500');
+check(pcc2.tipo === 'codigo' && pcc2.codigo === '7790000000031', 'con códigos cortos en el padrón, el código pegado al precio anterior se sigue reconociendo', JSON.stringify(pcc2));
 check(
   avisoImporteConCodigo('precio', 'Coca Cola 1,5 L') === 'El precio ingresado es el código de barras de «Coca Cola 1,5 L». Se mantuvo el precio anterior y el artículo se agregó a la venta.',
   'aviso de precio con artículo conocido',

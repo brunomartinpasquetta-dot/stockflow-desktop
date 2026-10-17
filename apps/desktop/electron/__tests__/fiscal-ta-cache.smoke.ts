@@ -1,8 +1,13 @@
 /**
- * «Guardar configuración» de Facturación Electrónica NO tira los tickets de
- * acceso (TA) de ARCA si no cambió nada que los invalide. ARCA no entrega otro
- * TA mientras el anterior siga vigente («El CEE ya posee un TA valido», hasta
- * 12 horas): borrarlo en cada guardado dejaba al comercio sin poder facturar.
+ * «Guardar configuración» de Facturación Electrónica NO borra ningún ticket de
+ * acceso (TA) de ARCA. ARCA no entrega otro TA mientras el anterior siga
+ * vigente («El CEE ya posee un TA valido», hasta 12 horas): borrarlo dejaba al
+ * comercio sin poder facturar. Primero se borraba en cada guardado; después
+ * sólo al cambiar entorno, CUIT o certificado, y eso rompía la ida y vuelta
+ * (producción → homologación → producción dentro de las 12 horas borraba el TA
+ * de producción). El nombre del archivo de cache ya lleva servicio, CUIT,
+ * entorno y huella del certificado: un TA viejo nunca sirve para otra
+ * configuración y no hace falta tirarlo.
  * Se usa el handler real sobre una base temporal y se RELEE la carpeta de
  * cache del disco antes y después de cada guardado.
  *   pnpm --filter @stockflow/desktop test:fiscal-ta-cache
@@ -15,9 +20,9 @@ import { closeLocalDb, createRepositories, initLocalDb } from '@stockflow/db';
 
 import { BackupService } from '../backup/BackupService';
 import { ArcaGatewayImpl } from '../fiscal/ArcaGatewayImpl';
+import { WsaaClient } from '../fiscal/WsaaClient';
 import { HardwareManager } from '../hardware/HardwareManager';
 import { ExcelImportService } from '../import/ExcelImportService';
-import { cambianLasCredencialesArca } from '../ipc/handlers/fiscal.handlers';
 import { buildAllHandlers } from '../ipc/index';
 import { LicenseManager } from '../license/LicenseManager';
 import { SessionStore } from '../ipc/session-store';
@@ -134,45 +139,43 @@ async function main(): Promise<void> {
   const r5b = await guardar({ ...base, certPath: resguardo });
   check(r5b.ok && tickets() === TA_HOMO, 'guardar con la ruta del resguardo tampoco', tickets());
 
-  console.log('\n[4] Cambios que SÍ lo invalidan');
+  console.log('\n[4] Cambiar entorno, CUIT o certificado tampoco borra nada');
   const r6 = await guardar({ ...base, certPath: resguardo, environment: 'produccion' });
   check(r6.ok && releer()?.environment === 'produccion', 'entorno guardado');
-  check(tickets() === '', 'cambio de entorno: el cache queda vacío', tickets());
+  check(tickets() === TA_HOMO, 'cambio de entorno: el ticket de homologación sigue en el cache', tickets());
 
   dejarTicket(TA_PROD);
+  const dosTickets = [TA_HOMO, TA_PROD].sort().join(',');
+  check(tickets() === dosTickets, 'quedan los dos (cada entorno tiene el suyo)', tickets());
   const r7 = await guardar({ ...base, certPath: resguardo, environment: 'produccion', cuit: '27222222223' });
   check(r7.ok && releer()?.cuit === '27222222223', 'CUIT guardado');
-  check(tickets() === '', 'cambio de CUIT: el cache queda vacío', tickets());
+  check(tickets() === dosTickets, 'cambio de CUIT: no se borra ninguno', tickets());
 
-  // Caso real: la ruta guardada es el resguardo (lo normal después de un
-  // update) y se elige un certificado NUEVO. El resguardo se pisa con el
-  // nuevo al guardar: la comparación tiene que hacerse antes.
   dejarTicket('ta-wsfe-27222222223-produccion-abcdef123456.json');
   const r8 = await guardar({ ...base, environment: 'produccion', cuit: '27222222223', certPath: certB });
   check(r8.ok && releer()?.certPath === certB, 'certificado nuevo guardado');
-  check(tickets() === '', 'cambio de certificado (desde el resguardo): el cache queda vacío', tickets());
+  const tresTickets = [TA_HOMO, TA_PROD, 'ta-wsfe-27222222223-produccion-abcdef123456.json'].sort().join(',');
+  check(tickets() === tresTickets, 'cambio de certificado: no se borra ninguno', tickets());
 
-  dejarTicket('ta-wsfe-27222222223-produccion-fedcba654321.json');
-  const r9 = await guardar({ ...base, environment: 'produccion', cuit: '27222222223', certPath: certB });
-  check(r9.ok && tickets() === 'ta-wsfe-27222222223-produccion-fedcba654321.json', 'y volver a guardar igual lo conserva', tickets());
+  console.log('\n[5] La ida y vuelta (el caso que rompía): producción → homologación → producción');
+  rmSync(cacheDir, { recursive: true, force: true });
+  dejarTicket(TA_PROD);
+  const ida1 = await guardar({ ...base, certPath: certA, environment: 'produccion' });
+  const ida2 = await guardar({ ...base, certPath: certA, environment: 'homologacion' });
+  check(ida1.ok && ida2.ok && releer()?.environment === 'homologacion', 'se pasó a homologación para probar');
+  check(tickets() === TA_PROD, 'el ticket de producción, todavía vigente, sigue ahí', tickets());
+  const vuelta = await guardar({ ...base, certPath: certA, environment: 'produccion' });
+  check(vuelta.ok && releer()?.environment === 'produccion', 'se volvió a producción');
+  check(tickets() === TA_PROD, 'al volver, el ticket vigente de producción está intacto (no hay que pedir otro a ARCA)', tickets());
 
-  console.log('\n[5] La regla, sola');
-  const huella = (p: string | null | undefined) => (p == null ? null : p.endsWith('b.crt') ? 'HUELLA-B' : 'HUELLA-A');
-  const cfg = (x: Partial<{ environment: string; cuit: string; certPath: string | null }> = {}) => ({
-    environment: 'homologacion',
-    cuit: '20111111112',
-    certPath: '/arca/a.crt',
-    ...x,
-  });
-  check(!cambianLasCredencialesArca(null, cfg()), 'sin configuración previa: no');
-  check(!cambianLasCredencialesArca(cfg(), cfg(), huella), 'todo igual: no');
-  check(!cambianLasCredencialesArca(cfg(), cfg({ cuit: '20-11111111-2' }), huella), 'mismo CUIT con guiones: no');
-  check(cambianLasCredencialesArca(cfg(), cfg({ environment: 'produccion' }), huella), 'otro entorno: sí');
-  check(cambianLasCredencialesArca(cfg(), cfg({ cuit: '27222222223' }), huella), 'otro CUIT: sí');
-  check(!cambianLasCredencialesArca(cfg(), cfg({ certPath: '/pendrive/a.crt' }), huella), 'otra ruta, misma huella: no');
-  check(cambianLasCredencialesArca(cfg(), cfg({ certPath: '/arca/b.crt' }), huella), 'otra huella: sí');
-  check(!cambianLasCredencialesArca(cfg(), cfg({ certPath: '/arca/b.crt' }), () => null), 'si no se puede leer alguno de los dos: en la duda, no');
-  check(!cambianLasCredencialesArca(cfg({ certPath: null }), cfg({ certPath: null }), huella), 'sin certificado antes ni ahora: no');
+  console.log('\n[6] El nombre del cache aísla cada configuración (por eso no hace falta borrar)');
+  const nombre = (o: { environment: 'homologacion' | 'produccion'; cuit: string; certPath: string }) =>
+    (new WsaaClient({ ...o, keyPath: o.certPath.replace(/\.crt$/, '.key'), wsaaUrl: 'http://localhost:1', cacheDir }) as unknown as { cacheFile: string }).cacheFile;
+  const nA = nombre({ environment: 'homologacion', cuit: '20111111112', certPath: certA });
+  check(nA !== nombre({ environment: 'produccion', cuit: '20111111112', certPath: certA }), 'otro entorno: otro archivo');
+  check(nA !== nombre({ environment: 'homologacion', cuit: '27222222223', certPath: certA }), 'otro CUIT: otro archivo');
+  check(nA !== nombre({ environment: 'homologacion', cuit: '20111111112', certPath: certB }), 'otro certificado: otro archivo');
+  check(nA === nombre({ environment: 'homologacion', cuit: '20-11111111-2', certPath: certAOtraCarpeta }), 'el mismo certificado desde otra carpeta: el mismo archivo');
 
   closeLocalDb(db);
 }

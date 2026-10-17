@@ -82,6 +82,7 @@
     "test:mp-qr-fijo": "tsx electron/__tests__/mp-qr-fijo.smoke.ts",
     "test:mp-qr-flujo": "tsx electron/__tests__/mp-qr-flujo.smoke.ts",
     "test:mp-qr-rehacer": "tsx electron/__tests__/mp-qr-rehacer.smoke.ts",
+    "test:cobro-qr-cierre": "tsx electron/__tests__/cobro-qr-cierre.smoke.ts",
     "test:bajas": "tsx electron/__tests__/bajas.smoke.ts"
   },
   "dependencies": {

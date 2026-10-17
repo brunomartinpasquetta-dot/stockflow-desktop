@@ -131,10 +131,14 @@ export type DecisionImporte = { tipo: 'aceptar' } | { tipo: 'codigo'; codigo: st
 
 /**
  * Qué hacer con el PRECIO o el DESCUENTO de un renglón al terminar de
- * editarlo. Misma protección que la cantidad: lo que tiene forma de código de
- * barras (sólo dígitos, ocho o más, o el código de un artículo del padrón) no
- * es un importe. No se acepta: vuelve el valor anterior y, si el código es de
- * un artículo, ese artículo se carga en la venta. Un importe alto NO se
+ * editarlo. Misma protección que la cantidad, con una diferencia: sólo es
+ * código lo que tiene forma de código de barras de verdad (sólo dígitos, ocho
+ * o más: EAN-8 para arriba). NO se compara con los códigos cortos del padrón:
+ * los comercios migrados tienen códigos internos como «100» o «1500» que
+ * coinciden con los importes de todos los días, y un precio o un descuento
+ * tipeado se descartaba y agregaba un artículo que nadie pidió. No se acepta
+ * lo que parece código: vuelve el valor anterior y, si el código es de un
+ * artículo, ese artículo se carga en la venta. Un importe alto NO se
  * pregunta: $12.000 es un precio normal, y lo tipeado con coma o punto
  * (1234,50) nunca es un código.
  *
@@ -148,7 +152,8 @@ export function decidirImporte(
 ): DecisionImporte {
   const t = String(texto ?? '').trim()
   if (t === String(anterior ?? '').trim()) return { tipo: 'aceptar' }
-  if (cantidadSospechosa(t, esCodigoConocido) !== 'parece-codigo') return { tipo: 'aceptar' }
+  // Sólo ocho dígitos o más: un código corto del padrón (100, 1500) es un importe.
+  if (!/^\d{8,}$/.test(t) || cantidadSospechosa(t) !== 'parece-codigo') return { tipo: 'aceptar' }
   return { tipo: 'codigo', codigo: codigoDentroDeLaCantidad(t, anterior, esCodigoConocido) }
 }
 
