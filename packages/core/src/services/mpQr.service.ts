@@ -27,7 +27,7 @@ import {
 import { requirePermission } from '../auth/permissions';
 import type { ServiceContext } from '../context';
 import { BusinessRuleError, NotFoundError } from '../errors';
-import { MpApiClient } from '../lib/mpApi';
+import { MpApiClient, type MpPaymentSearchResult } from '../lib/mpApi';
 
 export interface MpTokenStoreLike {
   encrypt(plain: string): string;
@@ -59,6 +59,36 @@ export interface MpWebhookContext {
 }
 
 const ORDER_TTL_MS = 5 * 60_000;
+
+/**
+ * SÓLO LETRAS Y NÚMEROS: Mercado Pago rechaza la identificación con guiones
+ * («external_id must be alphanumeric»; la guía «Crear sucursal y caja» pide un
+ * valor alfanumérico único de hasta 40 caracteres). Se armaba como
+ * `CAJA-xxxxxxxx-XXXX`, así que la creación del punto de cobro FALLABA SIEMPRE
+ * y el comercio se quedaba sin QR (Denver, 8-oct-2026).
+ */
+function nuevaIdentificacionExterna(cashRegisterId: string): string {
+  return `CAJA${cashRegisterId.replace(/[^A-Za-z0-9]/g, '').slice(0, 8)}${Math.random()
+    .toString(36)
+    .replace(/[^a-z0-9]/g, '')
+    .slice(0, 4)
+    .toUpperCase()}`;
+}
+
+/** Un pago de la búsqueda de Mercado Pago (`GET /v1/payments/search`). */
+type PagoMp = NonNullable<MpPaymentSearchResult['results']>[number];
+
+/**
+ * De los pagos que Mercado Pago tiene para la referencia de la orden, el que
+ * cuenta: el APROBADO si lo hay. La orden QR admite varios intentos —la guía
+ * de migración de Instore Orders dice textual que la orden queda «opened (sin
+ * pago o con pago rechazado)»—, así que puede haber un rechazo seguido de un
+ * pago bueno; quedarse con el primero de la lista (como antes) daba la orden
+ * por rechazada con la plata ya cobrada.
+ */
+function pagoAprobado(resultado: MpPaymentSearchResult): PagoMp | null {
+  return (resultado.results ?? []).find((p) => p.status === 'approved') ?? null;
+}
 
 /**
  * ¿El punto de cobro acepta el importe que manda la caja?
@@ -298,17 +328,7 @@ export class MpQrService {
     const existing = await this.getPosDeviceByCashRegister(input.cashRegisterId);
     if (existing) return existing;
 
-    /**
-     * SÓLO LETRAS Y NÚMEROS: Mercado Pago rechaza la identificación con
-     * guiones («external_id must be alphanumeric»). Se armaba como
-     * `CAJA-xxxxxxxx-XXXX`, así que la creación del punto de cobro FALLABA
-     * SIEMPRE y el comercio se quedaba sin QR (Denver, 8-oct-2026).
-     */
-    const externalPosId = `CAJA${input.cashRegisterId.replace(/[^A-Za-z0-9]/g, '').slice(0, 8)}${Math.random()
-      .toString(36)
-      .replace(/[^a-z0-9]/g, '')
-      .slice(0, 4)
-      .toUpperCase()}`;
+    const externalPosId = nuevaIdentificacionExterna(input.cashRegisterId);
 
     const client = await this.client();
 
@@ -371,32 +391,7 @@ export class MpQrService {
       }
     }
 
-    let qrUrl = '';
-    // Un punto de cobro que ya existía suele traer su propio QR: se usa ese, que
-    // es el cartel que el comercio ya tiene pegado en el mostrador.
-    const qrDelPos = (pos as { qr?: { template_image?: string; image?: string } }).qr;
-    if (qrDelPos) qrUrl = String(qrDelPos.template_image ?? qrDelPos.image ?? '');
-    if (!qrUrl) {
-      try {
-        const qr = await client.getQr(cfg.mpUserId, externalUsado);
-        qrUrl = String(qr.qr_template_url ?? qr.qr_template_image ?? '');
-      } catch (err) {
-        console.warn('[mpQr] getQr falló:', err);
-      }
-    }
-
-    let qrImageBase64: string | null = null;
-    if (qrUrl) {
-      try {
-        const res = await (globalThis.fetch as typeof fetch)(qrUrl);
-        if (res.ok) {
-          const buf = Buffer.from(await res.arrayBuffer());
-          qrImageBase64 = buf.toString('base64');
-        }
-      } catch (err) {
-        console.warn('[mpQr] no se pudo descargar la imagen del QR:', err);
-      }
-    }
+    const { qrUrl, qrImageBase64 } = await this.cartelDelPunto(client, cfg.mpUserId, pos, externalUsado);
 
     const now = Date.now();
     const id = randomUUID();
@@ -421,7 +416,47 @@ export class MpQrService {
   }
 
   /**
-   * Rehace el QR de la caja creando un punto de cobro NUEVO en modo atendido.
+   * La imagen del cartel de un punto de cobro: la que trae el propio punto (si
+   * ya existía, es el cartel que el comercio tiene pegado) o la que devuelve
+   * Mercado Pago para su identificación externa; se descarga para imprimirla
+   * sin depender de internet después.
+   */
+  private async cartelDelPunto(
+    client: MpApiClient,
+    mpUserId: string,
+    pos: unknown,
+    externalPosId: string,
+  ): Promise<{ qrUrl: string; qrImageBase64: string | null }> {
+    let qrUrl = '';
+    const qrDelPos = (pos as { qr?: { template_image?: string; image?: string } }).qr;
+    if (qrDelPos) qrUrl = String(qrDelPos.template_image ?? qrDelPos.image ?? '');
+    if (!qrUrl) {
+      try {
+        const qr = await client.getQr(mpUserId, externalPosId);
+        qrUrl = String(qr.qr_template_url ?? qr.qr_template_image ?? '');
+      } catch (err) {
+        console.warn('[mpQr] getQr falló:', err);
+      }
+    }
+
+    let qrImageBase64: string | null = null;
+    if (qrUrl) {
+      try {
+        const res = await (globalThis.fetch as typeof fetch)(qrUrl);
+        if (res.ok) {
+          const buf = Buffer.from(await res.arrayBuffer());
+          qrImageBase64 = buf.toString('base64');
+        }
+      } catch (err) {
+        console.warn('[mpQr] no se pudo descargar la imagen del QR:', err);
+      }
+    }
+    return { qrUrl, qrImageBase64 };
+  }
+
+  /**
+   * Rehace el QR de la instalación creando un punto de cobro NUEVO en modo
+   * atendido, con identificación externa nueva.
    *
    * Para cuando la caja quedó enganchada a un punto que no acepta el importe
    * del sistema —por ejemplo uno hecho desde la app de Mercado Pago, o uno
@@ -429,20 +464,67 @@ export class MpQrService {
    * cambio de modo sobre el punto viejo no siempre lo deja hacer Mercado Pago,
    * así que se hace uno nuevo. **El QR cambia: hay que imprimir el cartel otra
    * vez**, por eso no pasa solo y hay un botón.
+   *
+   * EL REGISTRO LOCAL SE ACTUALIZA EN EL LUGAR, NO SE BORRA (17-oct-2026).
+   * La versión anterior borraba la fila de `mp_pos_devices` y creaba otra.
+   * En cuanto el punto había tenido UN cobro, SQLite no dejaba borrarla
+   * (`mp_orders.mp_pos_device_id` la referencia y las claves foráneas están
+   * activas): «FOREIGN KEY constraint failed» y el botón no servía justo en
+   * el comercio que ya venía cobrando. No era Mercado Pago. Como además la
+   * tabla admite una sola fila por caja diaria, la salida sin migración es
+   * conservar la fila (mismo id → las órdenes y su historial siguen colgando
+   * de ella) y cambiarle el punto de cobro: identificación externa, id en
+   * Mercado Pago y cartel. El punto viejo queda en la cuenta de Mercado Pago
+   * sin usar; la referencia oficial no documenta una forma de desactivarlo
+   * por API (sólo describe el estado `inactive`), y borrarlo de la cuenta del
+   * comercio sin pedirlo no corresponde: lo puede eliminar desde su app.
+   *
+   * No se adopta ningún punto existente: «rehacer» promete uno nuevo. Si
+   * Mercado Pago no deja crearlo, no se toca nada y el QR anterior sigue.
    */
   async recrearPosDevice(input: { cashRegisterId: string }): Promise<MpPosDevice> {
     requirePermission(this.ctx.currentUser, 'manage_mp_qr');
-    const existing = await this.getPosDeviceByCashRegister(input.cashRegisterId);
-    if (existing) {
-      this.ctx.db.delete(mpPosDevices).where(eq(mpPosDevices.id, existing.id)).run();
+    const cfg = await this.getConfigRow();
+    if (!cfg || !cfg.storeId) {
+      throw new BusinessRuleError('mp_not_configured', 'Configure MercadoPago antes de asignar QR a cajas.');
     }
+    const existing = this.dispositivoDeLaInstalacion();
+    if (!existing) return this.createPosDevice(input);
+
+    const client = await this.client();
+    const externalPosId = nuevaIdentificacionExterna(input.cashRegisterId);
+    let pos: Awaited<ReturnType<typeof client.createPos>>;
     try {
-      return await this.createPosDevice(input);
+      pos = await client.createPos({
+        name: `StockFlow ${externalPosId}`,
+        external_id: externalPosId,
+        store_id: cfg.storeId,
+      });
     } catch (err) {
-      // Si no se pudo crear el nuevo, se deja la caja como estaba.
-      if (existing) this.ctx.db.insert(mpPosDevices).values(existing).run();
-      throw err;
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new BusinessRuleError(
+        'mp_pos_create_failed',
+        `No se pudo crear el punto de cobro nuevo en MercadoPago: ${msg}. El QR actual sigue vigente.`,
+      );
     }
+    const { qrUrl, qrImageBase64 } = await this.cartelDelPunto(client, cfg.mpUserId, pos, externalPosId);
+
+    console.info(
+      `[mpQr] QR rehecho: punto de cobro ${existing.externalPosId} (MP ${existing.mpPosId}) → ${externalPosId} (MP ${String(pos.id)})`,
+    );
+    this.ctx.db
+      .update(mpPosDevices)
+      .set({
+        externalPosId,
+        mpPosId: String(pos.id),
+        qrUrl,
+        qrImageBase64,
+        active: 1,
+        updatedAt: Date.now(),
+      })
+      .where(eq(mpPosDevices.id, existing.id))
+      .run();
+    return this.ctx.db.select().from(mpPosDevices).where(eq(mpPosDevices.id, existing.id)).get()!;
   }
 
   /**
@@ -605,71 +687,123 @@ export class MpQrService {
     return this.ctx.db.select().from(mpOrders).where(eq(mpOrders.id, id)).get()!;
   }
 
-  async cancelOrder(orderId: string): Promise<MpOrder> {
-    requirePermission(this.ctx.currentUser, 'manage_mp_qr');
-    const order = this.ctx.db.select().from(mpOrders).where(eq(mpOrders.id, orderId)).get();
-    if (!order) throw new NotFoundError('Orden MP', orderId);
-    if (order.status !== 'pending') return order;
+  /* ------------------- ciclo de vida de la orden ------------------- */
 
+  /**
+   * NINGUNA ORDEN SE DA POR CANCELADA NI VENCIDA SIN PREGUNTARLE A MERCADO
+   * PAGO SI SE PAGÓ (17-oct-2026).
+   *
+   * Antes, «Cancelar», el vencimiento del temporizador y la expiración de
+   * fondo marcaban la orden y borraban el pedido en Mercado Pago sin mirar:
+   * si el cliente había pagado un segundo antes, la plata entraba y el
+   * sistema decía «cancelado» o «vencido», sin venta. Ahora el orden es:
+   * consultar el pago por la referencia de la orden; si está aprobado, la
+   * orden pasa a aprobada (ése es el cobro); si no hay pago aprobado, recién
+   * ahí se borra el pedido en Mercado Pago y se marca; si la consulta NO
+   * contesta, la orden queda PENDIENTE y se avisa: la expiración de fondo la
+   * vuelve a consultar cada minuto hasta saber. Nunca se marca sin saber.
+   *
+   * La consulta es `GET /v1/payments/search?external_reference=…`, que es
+   * cómo venía funcionando (Denver, 9-oct-2026); la guía oficial de las
+   * órdenes QR legacy dice que el estado se conocía por `payments` y
+   * `merchant_orders`.
+   */
+  private async consultarPagoAprobado(order: MpOrder): Promise<PagoMp | null> {
+    const client = await this.client();
+    return pagoAprobado(await client.searchPayments(order.externalReference));
+  }
+
+  private sinRespuesta(que: string, err: unknown): BusinessRuleError {
+    console.warn(`[mpQr] sin respuesta de Mercado Pago al ${que}:`, err);
+    return new BusinessRuleError(
+      'mp_sin_respuesta',
+      `Sin respuesta de Mercado Pago: no se pudo saber si el cobro se pagó. ` +
+        `El cobro queda pendiente y el sistema lo volverá a consultar; no cobre de otra forma sin verificarlo.`,
+    );
+  }
+
+  private marcarAprobada(orderId: string, pago: PagoMp): void {
+    this.ctx.db
+      .update(mpOrders)
+      .set({ status: 'approved', mpPaymentId: String(pago.id), paidAt: Date.now() })
+      .where(eq(mpOrders.id, orderId))
+      .run();
+  }
+
+  /** Borra el pedido del punto de cobro en Mercado Pago (best-effort). */
+  private async borrarPedidoEnMp(order: MpOrder, motivo: string): Promise<void> {
     const cfg = await this.getConfigRow();
     const device = this.ctx.db
       .select()
       .from(mpPosDevices)
       .where(eq(mpPosDevices.id, order.mpPosDeviceId))
       .get();
-    if (cfg && device) {
-      try {
-        const client = await this.client();
-        await client.deleteOrder(cfg.mpUserId, device.externalPosId);
-      } catch (err) {
-        console.warn('[mpQr] DELETE order en MP falló (igual marcamos cancelled local):', err);
-      }
+    if (!cfg || !device) return;
+    try {
+      const client = await this.client();
+      await client.deleteOrder(cfg.mpUserId, device.externalPosId);
+    } catch (err) {
+      console.warn(`[mpQr] DELETE del pedido en MP falló al ${motivo} (igual se marca local):`, err);
     }
+  }
 
-    this.ctx.db
-      .update(mpOrders)
-      .set({ status: 'cancelled' })
-      .where(eq(mpOrders.id, orderId))
-      .run();
+  private ordenFresca(orderId: string): MpOrder {
     return this.ctx.db.select().from(mpOrders).where(eq(mpOrders.id, orderId)).get()!;
   }
 
+  async cancelOrder(orderId: string): Promise<MpOrder> {
+    requirePermission(this.ctx.currentUser, 'manage_mp_qr');
+    const order = this.ctx.db.select().from(mpOrders).where(eq(mpOrders.id, orderId)).get();
+    if (!order) throw new NotFoundError('Orden MP', orderId);
+    if (order.status !== 'pending') return order;
+
+    let pago: PagoMp | null;
+    try {
+      pago = await this.consultarPagoAprobado(order);
+    } catch (err) {
+      throw this.sinRespuesta('cancelar', err);
+    }
+    if (pago) {
+      // Se pagó antes de que llegara la cancelación: es un cobro, no se borra.
+      this.marcarAprobada(orderId, pago);
+      return this.ordenFresca(orderId);
+    }
+
+    await this.borrarPedidoEnMp(order, 'cancelar');
+    this.ctx.db.update(mpOrders).set({ status: 'cancelled' }).where(eq(mpOrders.id, orderId)).run();
+    return this.ordenFresca(orderId);
+  }
+
+  /**
+   * Consulta el pago de una orden pendiente. Si se pagó, la aprueba. Si ya
+   * pasó su tiempo y no se pagó, la vence (y borra el pedido en Mercado
+   * Pago). Si Mercado Pago no contesta, tira `mp_sin_respuesta` y la orden
+   * queda como está: pendiente.
+   *
+   * Un pago RECHAZADO no cierra la orden: la guía oficial dice que la orden
+   * sigue «opened (sin pago o con pago rechazado)» y el cliente puede volver a
+   * intentar mientras dure; se la deja pendiente hasta que se pague o venza.
+   */
   async verifyPayment(orderId: string): Promise<MpOrder> {
     const order = this.ctx.db.select().from(mpOrders).where(eq(mpOrders.id, orderId)).get();
     if (!order) throw new NotFoundError('Orden MP', orderId);
     if (order.status !== 'pending') return order;
 
-    let result;
+    let pago: PagoMp | null;
     try {
-      const client = await this.client();
-      result = await client.searchPayments(order.externalReference);
+      pago = await this.consultarPagoAprobado(order);
     } catch (err) {
-      console.warn('[mpQr] verifyPayment search falló:', err);
-      return order;
+      throw this.sinRespuesta('verificar', err);
     }
-
-    const payment = result.results?.[0];
-    if (!payment) return order;
-
-    const now = Date.now();
-    if (payment.status === 'approved') {
-      this.ctx.db
-        .update(mpOrders)
-        .set({
-          status: 'approved',
-          mpPaymentId: String(payment.id),
-          paidAt: now,
-        })
-        .where(eq(mpOrders.id, orderId))
-        .run();
-    } else if (payment.status === 'rejected' || payment.status === 'cancelled') {
-      this.ctx.db
-        .update(mpOrders)
-        .set({ status: payment.status, mpPaymentId: String(payment.id) })
-        .where(eq(mpOrders.id, orderId))
-        .run();
+    if (pago) {
+      this.marcarAprobada(orderId, pago);
+      return this.ordenFresca(orderId);
     }
-    return this.ctx.db.select().from(mpOrders).where(eq(mpOrders.id, orderId)).get()!;
+    if (order.expiresAt <= Date.now()) {
+      await this.borrarPedidoEnMp(order, 'vencer');
+      this.ctx.db.update(mpOrders).set({ status: 'expired' }).where(eq(mpOrders.id, orderId)).run();
+    }
+    return this.ordenFresca(orderId);
   }
 
   async handleWebhook(
@@ -703,55 +837,52 @@ export class MpQrService {
       .from(mpOrders)
       .where(eq(mpOrders.externalReference, payment.external_reference))
       .get();
-    if (!order) return { processed: false };
+    if (!order || order.status !== 'pending') return { processed: false, orderId: order?.id };
 
-    const now = Date.now();
+    // Sólo el pago aprobado cambia la orden. Un rechazo no la cierra (el
+    // cliente puede reintentar): queda pendiente hasta pagarse o vencer.
     if (payment.status === 'approved') {
-      this.ctx.db
-        .update(mpOrders)
-        .set({ status: 'approved', mpPaymentId, paidAt: now })
-        .where(eq(mpOrders.id, order.id))
-        .run();
-    } else if (payment.status === 'rejected' || payment.status === 'cancelled') {
-      this.ctx.db
-        .update(mpOrders)
-        .set({ status: payment.status, mpPaymentId })
-        .where(eq(mpOrders.id, order.id))
-        .run();
+      this.marcarAprobada(order.id, { id: mpPaymentId, status: payment.status });
+      return { processed: true, orderId: order.id };
     }
-
-    return { processed: true, orderId: order.id };
+    return { processed: false, orderId: order.id };
   }
 
-  async expireStaleOrders(): Promise<{ expired: number }> {
+  /**
+   * Expiración de fondo (cada minuto, desde main.ts). Por cada orden pendiente
+   * con el tiempo cumplido: si se pagó, se aprueba; si no, se borra el pedido
+   * en Mercado Pago y se vence; si Mercado Pago no contesta, se la deja
+   * pendiente para el próximo paso.
+   */
+  async expireStaleOrders(): Promise<{ expired: number; approved: number; sinRespuesta: number }> {
     const now = Date.now();
     const stale = this.ctx.db
       .select()
       .from(mpOrders)
       .where(and(eq(mpOrders.status, 'pending'), lt(mpOrders.expiresAt, now)))
       .all();
-    if (stale.length === 0) return { expired: 0 };
+    const resumen = { expired: 0, approved: 0, sinRespuesta: 0 };
+    if (stale.length === 0) return resumen;
 
-    const cfg = await this.getConfigRow();
     for (const order of stale) {
-      if (cfg) {
-        const device = this.ctx.db
-          .select()
-          .from(mpPosDevices)
-          .where(eq(mpPosDevices.id, order.mpPosDeviceId))
-          .get();
-        if (device) {
-          try {
-            const client = await this.client();
-            await client.deleteOrder(cfg.mpUserId, device.externalPosId);
-          } catch (err) {
-            console.warn('[mpQr] expire deleteOrder falló para', order.id, err);
-          }
-        }
+      let pago: PagoMp | null;
+      try {
+        pago = await this.consultarPagoAprobado(order);
+      } catch (err) {
+        console.warn('[mpQr] expirar: sin respuesta de Mercado Pago para', order.id, err);
+        resumen.sinRespuesta++;
+        continue;
       }
+      if (pago) {
+        this.marcarAprobada(order.id, pago);
+        resumen.approved++;
+        continue;
+      }
+      await this.borrarPedidoEnMp(order, 'vencer');
       this.ctx.db.update(mpOrders).set({ status: 'expired' }).where(eq(mpOrders.id, order.id)).run();
+      resumen.expired++;
     }
-    return { expired: stale.length };
+    return resumen;
   }
 
   async linkOrderToSale(orderId: string, saleId: string): Promise<void> {

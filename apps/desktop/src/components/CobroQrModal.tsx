@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Clock, Loader2, RefreshCw, XCircle } from 'lucide-react'
 
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import { useBeep } from '@/lib/useBeep'
 import { useCountdown } from '@/lib/useCountdown'
 import { formatCurrency } from '@/lib/format'
@@ -10,7 +10,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { QrDisplay } from '@/components/QrDisplay'
 import type { MpOrderDTO } from '@/types/api'
 
-type Phase = 'loading' | 'pending' | 'approved' | 'rejected' | 'cancelled' | 'expired' | 'error'
+/**
+ * `unverified`: Mercado Pago no contestó cuando hacía falta saber (al vencer
+ * el tiempo o al cancelar). La orden queda PENDIENTE en el sistema: no se
+ * marca nada sin saber si el cliente pagó.
+ */
+type Phase = 'loading' | 'pending' | 'approved' | 'rejected' | 'cancelled' | 'expired' | 'unverified' | 'error'
 
 export interface CobroQrModalProps {
   open: boolean
@@ -24,10 +29,40 @@ export interface CobroQrModalProps {
   onCloseAutoFocus?: (e: Event) => void
 }
 
+const SIN_RESPUESTA =
+  'No se pudo confirmar con Mercado Pago si el cobro se pagó. El cobro queda pendiente y el sistema lo seguirá consultando.'
+
+function esSinRespuesta(err: unknown): boolean {
+  return err instanceof ApiError && err.rule === 'mp_sin_respuesta'
+}
+
+function faseDeOrden(o: MpOrderDTO): Phase {
+  switch (o.status) {
+    case 'approved':
+      return 'approved'
+    case 'rejected':
+      return 'rejected'
+    case 'cancelled':
+      return 'cancelled'
+    case 'expired':
+      return 'expired'
+    default:
+      return 'pending'
+  }
+}
+
 /**
  * Modal de cobro MercadoPago QR Atendido.
  * Crea una orden, muestra el QR, hace polling cada 3s, beep al aprobar
  * y auto-cancela en MP al cerrarse sin confirmar.
+ *
+ * NADA SE DA POR VENCIDO NI CANCELADO SIN PREGUNTAR (17-oct-2026). Antes, al
+ * llegar el contador a 0:00 la pantalla decía «Tiempo agotado» por su cuenta
+ * y el sondeo se cortaba; «Cancelar» borraba el pedido sin mirar. Si el
+ * cliente pagaba en ese instante, la plata entraba y la venta no. Ahora el
+ * servidor consulta el pago antes de vencer o cancelar: la pantalla muestra
+ * lo que el servidor contestó, y si no hubo respuesta lo dice y deja el cobro
+ * pendiente.
  */
 export function CobroQrModal({
   open,
@@ -43,6 +78,8 @@ export function CobroQrModal({
   const [order, setOrder] = useState<MpOrderDTO | null>(null)
   const [qr, setQr] = useState<{ qrUrl: string; qrImageBase64: string | null } | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  /** Aviso bajo los botones (p. ej. «Verificar pago» sin respuesta). */
+  const [aviso, setAviso] = useState<string | null>(null)
   const [verifying, setVerifying] = useState(false)
 
   // Refs para que cleanup (al cerrar) tenga la última versión sin depender de re-render.
@@ -63,6 +100,13 @@ export function CobroQrModal({
   // porque el padre re-renderizó y cambió la identidad del callback.
   const avisadaRef = useRef<string | null>(null)
 
+  /** Lo que contestó el servidor manda: orden y fase salen de ahí. */
+  const aplicarOrden = useCallback((o: MpOrderDTO) => {
+    setOrder(o)
+    setPhase(faseDeOrden(o))
+    if (o.status !== 'pending') setAviso(null)
+  }, [])
+
   // 1) Crear orden + cargar QR al abrir. Reset y fetch siempre dentro de microtask para
   // evitar setState síncrono en el cuerpo del effect.
   useEffect(() => {
@@ -75,6 +119,7 @@ export function CobroQrModal({
       setOrder(null)
       setQr(null)
       setErrorMsg(null)
+      setAviso(null)
       try {
         const [ord, qrData] = await Promise.all([
           api.mpQr.createOrder({ cashRegisterId: p.cashRegisterId, amount: p.amount, description: p.description }),
@@ -99,29 +144,48 @@ export function CobroQrModal({
     }
   }, [open])
 
-  // 2) Polling cada 3s mientras está pending y no expiró.
-  useEffect(() => {
-    if (phase !== 'pending' || !order) return
-    if (order.expiresAt <= Date.now()) return
-    const id = setInterval(async () => {
-      try {
-        const updated = await api.mpQr.verifyPayment(order.id)
-        setOrder(updated)
-        if (updated.status === 'approved') setPhase('approved')
-        else if (updated.status === 'rejected') setPhase('rejected')
-        else if (updated.status === 'cancelled') setPhase('cancelled')
-        else if (updated.status === 'expired') setPhase('expired')
-      } catch {
-        // silent — reintenta en el próximo tick
-      }
-    }, 3000)
-    return () => clearInterval(id)
-  }, [phase, order])
-
-  // 3) Countdown sobre expiresAt. Si expira mientras está pending, mostramos el estado expirado
-  // como valor derivado (sin setState en effect) — el polling de fondo igual deja de hacer sentido.
+  // 3) Countdown sobre expiresAt: es informativo. Quién vence la orden es el
+  // servidor, después de consultar el pago.
   const { minutes, seconds, expired } = useCountdown(order?.expiresAt ?? null)
-  const effectivePhase: Phase = phase === 'pending' && expired ? 'expired' : phase
+
+  /** Una consulta al servidor; el resultado (o la falta de respuesta) decide la fase. */
+  const consultar = useCallback(
+    async (opts: { mostrarAviso: boolean }) => {
+      const ord = orderRef.current
+      if (!ord) return
+      try {
+        aplicarOrden(await api.mpQr.verifyPayment(ord.id))
+      } catch (err) {
+        const vencida = ord.expiresAt <= Date.now()
+        if (esSinRespuesta(err)) {
+          // Con tiempo por delante, se vuelve a intentar en el próximo tick sin
+          // molestar; vencida, hay que decirlo: nadie sabe si se pagó.
+          if (vencida) setPhase('unverified')
+          if (vencida || opts.mostrarAviso) setAviso(SIN_RESPUESTA)
+        } else if (opts.mostrarAviso) {
+          setAviso(err instanceof Error ? err.message : 'No se pudo verificar el pago')
+        }
+      }
+    },
+    [aplicarOrden],
+  )
+
+  // 2) Polling cada 3s mientras el servidor diga «pendiente» (también sin
+  // respuesta: cuando vuelva la conexión se resuelve solo si el modal sigue abierto).
+  useEffect(() => {
+    if ((phase !== 'pending' && phase !== 'unverified') || !order) return
+    const id = setInterval(() => void consultar({ mostrarAviso: false }), 3000)
+    return () => clearInterval(id)
+  }, [phase, order, consultar])
+
+  // 3b) Al llegar a 0:00, una consulta inmediata: aprobada, vencida o sin respuesta.
+  const vencimientoConsultadoRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (phase !== 'pending' || !order || !expired) return
+    if (vencimientoConsultadoRef.current === order.id) return
+    vencimientoConsultadoRef.current = order.id
+    void consultar({ mostrarAviso: false })
+  }, [phase, order, expired, consultar])
 
   // 4) Beep + auto-callback al aprobar.
   const onApprovedRef = useRef(onApproved)
@@ -139,6 +203,8 @@ export function CobroQrModal({
   }, [phase, order, beep])
 
   // 5) Cleanup: si el modal se desmonta o se cierra estando pending, cancelar en MP best-effort.
+  // (El servidor consulta el pago antes de cancelar; si está pagada, la aprueba.)
+  // En «sin respuesta» no se intenta nada: la orden queda pendiente a propósito.
   useEffect(() => {
     return () => {
       const ord = orderRef.current
@@ -154,31 +220,34 @@ export function CobroQrModal({
     const ord = orderRef.current
     if (ord) {
       try {
-        await api.mpQr.cancelOrder(ord.id)
-      } catch {
-        // silent
+        const res = await api.mpQr.cancelOrder(ord.id)
+        if (res.status === 'approved') {
+          // Se pagó antes de cancelar: es una venta, sigue el camino de aprobada.
+          aplicarOrden(res)
+          return
+        }
+      } catch (err) {
+        if (esSinRespuesta(err)) {
+          setAviso(SIN_RESPUESTA)
+          setPhase('unverified')
+          return
+        }
       }
     }
     onCancelled()
     onClose()
-  }, [onCancelled, onClose])
+  }, [aplicarOrden, onCancelled, onClose])
 
   const handleVerify = useCallback(async () => {
-    if (!order) return
+    if (!orderRef.current) return
     setVerifying(true)
+    setAviso(null)
     try {
-      const updated = await api.mpQr.verifyPayment(order.id)
-      setOrder(updated)
-      if (updated.status === 'approved') setPhase('approved')
-      else if (updated.status === 'rejected') setPhase('rejected')
-      else if (updated.status === 'cancelled') setPhase('cancelled')
-      else if (updated.status === 'expired') setPhase('expired')
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'No se pudo verificar el pago')
+      await consultar({ mostrarAviso: true })
     } finally {
       setVerifying(false)
     }
-  }, [order])
+  }, [consultar])
 
   const handleClose = useCallback(() => {
     // Pago YA aprobado y todavía no avisado (Escape o clic afuera durante el
@@ -194,11 +263,12 @@ export function CobroQrModal({
   }, [onClose])
 
   const isFinal =
-    effectivePhase === 'approved' ||
-    effectivePhase === 'rejected' ||
-    effectivePhase === 'cancelled' ||
-    effectivePhase === 'expired' ||
-    effectivePhase === 'error'
+    phase === 'approved' ||
+    phase === 'rejected' ||
+    phase === 'cancelled' ||
+    phase === 'expired' ||
+    phase === 'unverified' ||
+    phase === 'error'
 
   return (
     <Dialog
@@ -213,14 +283,14 @@ export function CobroQrModal({
         </DialogHeader>
 
         <div className="flex flex-col items-center gap-4 py-2">
-          {effectivePhase === 'loading' && (
+          {phase === 'loading' && (
             <div className="flex flex-col items-center gap-3 py-10 text-muted-foreground">
               <Loader2 className="h-8 w-8 animate-spin" />
               <p className="text-sm">Generando orden de cobro…</p>
             </div>
           )}
 
-          {effectivePhase === 'pending' && (
+          {phase === 'pending' && (
             <>
               <div className="text-3xl font-bold tabular-nums">{formatCurrency(amount)}</div>
               <QrDisplay qrBase64={qr?.qrImageBase64} qrUrl={qr?.qrUrl} />
@@ -232,7 +302,7 @@ export function CobroQrModal({
               </div>
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                <span>Esperando pago…</span>
+                <span>{expired ? 'Confirmando con Mercado Pago…' : 'Esperando pago…'}</span>
               </div>
               <p className="text-center text-xs text-muted-foreground">
                 Escanear con la app de MercadoPago, MODO o del banco.
@@ -240,7 +310,7 @@ export function CobroQrModal({
             </>
           )}
 
-          {effectivePhase === 'approved' && (
+          {phase === 'approved' && (
             <div className="flex flex-col items-center gap-3 py-6">
               <CheckCircle2 className="h-16 w-16 text-emerald-500" />
               <p className="text-lg font-semibold">Pago aprobado</p>
@@ -249,29 +319,44 @@ export function CobroQrModal({
             </div>
           )}
 
-          {effectivePhase === 'cancelled' && (
+          {phase === 'cancelled' && (
             <div className="flex flex-col items-center gap-3 py-6">
               <XCircle className="h-16 w-16 text-destructive" />
               <p className="text-lg font-semibold">Cobro cancelado</p>
             </div>
           )}
 
-          {effectivePhase === 'expired' && (
+          {phase === 'expired' && (
             <div className="flex flex-col items-center gap-3 py-6">
               <Clock className="h-16 w-16 text-amber-500" />
               <p className="text-lg font-semibold">Tiempo agotado</p>
-              <p className="text-sm text-muted-foreground">El cobro expiró sin recibir pago.</p>
+              <p className="text-sm text-muted-foreground">
+                Mercado Pago confirmó que el cobro no se pagó.
+              </p>
             </div>
           )}
 
-          {effectivePhase === 'rejected' && (
+          {phase === 'unverified' && (
+            <div className="flex flex-col items-center gap-3 py-6">
+              <AlertTriangle className="h-16 w-16 text-amber-500" />
+              <p className="text-lg font-semibold">Sin respuesta de Mercado Pago</p>
+              <p className="text-2xl font-bold tabular-nums">{formatCurrency(order?.amount ?? amount)}</p>
+              <p className="text-center text-sm text-muted-foreground">
+                No se pudo confirmar si el cobro se pagó. El cobro queda pendiente y el sistema lo
+                seguirá consultando. Si el cliente muestra el pago aprobado en su teléfono, use
+                «Verificar pago» antes de cobrar de otra forma.
+              </p>
+            </div>
+          )}
+
+          {phase === 'rejected' && (
             <div className="flex flex-col items-center gap-3 py-6">
               <XCircle className="h-16 w-16 text-destructive" />
               <p className="text-lg font-semibold">Pago rechazado</p>
             </div>
           )}
 
-          {effectivePhase === 'error' && (
+          {phase === 'error' && (
             <div className="flex flex-col items-center gap-3 py-6">
               <AlertTriangle className="h-16 w-16 text-destructive" />
               <p className="text-lg font-semibold">No se pudo generar el cobro</p>
@@ -280,8 +365,14 @@ export function CobroQrModal({
           )}
         </div>
 
+        {aviso && phase === 'pending' && (
+          <p className="text-center text-xs text-amber-600" role="status">
+            {aviso}
+          </p>
+        )}
+
         <div className="flex justify-end gap-2 border-t pt-3">
-          {effectivePhase === 'pending' ? (
+          {phase === 'pending' ? (
             <>
               <Button variant="ghost" onClick={handleCancel}>
                 Cancelar
@@ -291,7 +382,17 @@ export function CobroQrModal({
                 Verificar pago
               </Button>
             </>
-          ) : isFinal && effectivePhase !== 'approved' ? (
+          ) : phase === 'unverified' ? (
+            <>
+              <Button variant="outline" onClick={handleClose}>
+                Cerrar
+              </Button>
+              <Button onClick={handleVerify} disabled={verifying}>
+                {verifying ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+                Verificar pago
+              </Button>
+            </>
+          ) : isFinal && phase !== 'approved' ? (
             <Button variant="outline" onClick={handleClose}>
               Cerrar
             </Button>

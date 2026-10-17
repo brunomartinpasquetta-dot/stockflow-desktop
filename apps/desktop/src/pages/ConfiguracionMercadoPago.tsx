@@ -5,10 +5,10 @@ import { Loader2, QrCode, CheckCircle2, AlertCircle } from 'lucide-react'
 
 import { api, ApiError } from '@/lib/api'
 import { qrDeLaInstalacion } from '@/lib/mpQr'
-import { useLicense } from '@/contexts/LicenseContext'
 import { usePrintQrCartel } from '@/lib/usePrint'
 import { descargarImagen, nombreDeArchivo } from '@/lib/descargarArchivo'
-import type { MpPosDeviceDTO } from '@/types/api'
+import { formatCurrency, formatDateTime } from '@/lib/format'
+import type { MpOrderDTO, MpPosDeviceDTO } from '@/types/api'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -87,12 +87,6 @@ export function ConfiguracionMercadoPago() {
   })
 
   const config = configQuery.data
-  const { state: licenseState } = useLicense()
-  const licenseActive = licenseState?.status === 'active'
-  const tenantId = licenseActive ? licenseState?.tenantId ?? 'OWNER' : null
-  const webhookUrl = tenantId
-    ? `https://stockflow.bpsgsistemas.com/api/mp/webhook/${tenantId}`
-    : null
 
   return (
     <div className="space-y-4 p-4">
@@ -112,42 +106,14 @@ export function ConfiguracionMercadoPago() {
               </div>
               <div>Cuenta de Mercado Pago: <code className="bg-muted px-1 rounded">{config.mpUserId}</code></div>
               <div>Store ID: <code className="bg-muted px-1 rounded">{config.storeId}</code></div>
-              <div className="break-all">
-                Webhook secret:{' '}
-                <code className="bg-muted px-1 rounded">{config.webhookSecret}</code>{' '}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    void navigator.clipboard.writeText(config.webhookSecret ?? '')
-                    toast.success('Copiado')
-                  }}
-                >
-                  Copiar
-                </Button>
-              </div>
-              <div className="break-all">
-                URL del webhook (pegar en panel MP):{' '}
-                {webhookUrl ? (
-                  <>
-                    <code className="bg-muted px-1 rounded">{webhookUrl}</code>{' '}
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        void navigator.clipboard.writeText(webhookUrl)
-                        toast.success('Copiado')
-                      }}
-                    >
-                      Copiar
-                    </Button>
-                  </>
-                ) : (
-                  <span className="text-amber-600">
-                    Active la licencia primero para obtener el endpoint del webhook.
-                  </span>
-                )}
-              </div>
+              {/* Acá se mostraba una «URL del webhook» en stockflow.bpsgsistemas.com
+                  que el servidor no implementa: el comercio la pegaba en Mercado
+                  Pago y no pasaba nada. El cobro se confirma por consulta. */}
+              <p className="text-muted-foreground">
+                El sistema consulta a Mercado Pago el estado de cada cobro mientras el QR está en
+                pantalla y, si hizo falta, después. No hay que configurar notificaciones (webhook)
+                en el panel de Mercado Pago.
+              </p>
               <Button onClick={() => testMutation.mutate()} disabled={testMutation.isPending}>
                 {testMutation.isPending && <Loader2 className="mr-2 animate-spin" size={14} />}
                 Probar conexión
@@ -192,7 +158,7 @@ export function ConfiguracionMercadoPago() {
         </CardHeader>
         <CardContent>
           {!config?.configured ? (
-            <p className="text-sm text-muted-foreground">Primero configurá MercadoPago.</p>
+            <p className="text-sm text-muted-foreground">Configure MercadoPago primero.</p>
           ) : (
             <div className="space-y-2">
               <p className="text-sm text-muted-foreground">
@@ -275,6 +241,8 @@ export function ConfiguracionMercadoPago() {
         </CardContent>
       </Card>
 
+      {config?.configured ? <CobrosRecientes /> : null}
+
       <QrDialog datos={verQr} onClose={() => setVerQr(null)} />
 
       <Dialog open={!!confirmarRehacer} onOpenChange={(a) => !a && setConfirmarRehacer(null)}>
@@ -307,6 +275,80 @@ export function ConfiguracionMercadoPago() {
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+const ESTADO_ORDEN: Record<MpOrderDTO['status'], string> = {
+  pending: 'Pendiente',
+  approved: 'Aprobado',
+  rejected: 'Rechazado',
+  cancelled: 'Cancelado',
+  expired: 'Vencido',
+}
+
+const SIETE_DIAS_MS = 7 * 24 * 60 * 60_000
+
+/**
+ * Los cobros con QR de la última semana, con su estado y si tienen venta.
+ *
+ * Existe porque un cobro puede aprobarse DESPUÉS de que el cajero cerró la
+ * pantalla (Mercado Pago no contestaba y el cobro quedó pendiente; la consulta
+ * de fondo lo aprobó un rato más tarde). Ese cobro tiene la plata entrada y
+ * ninguna venta: acá se ve «Aprobado · Sin venta» y el comercio puede
+ * registrarla. Sin esta lista no lo veía nadie.
+ */
+function CobrosRecientes() {
+  const [desde] = useState(() => Date.now() - SIETE_DIAS_MS)
+  const ordenesQuery = useQuery({
+    queryKey: ['mpQr', 'orders', desde],
+    queryFn: () => api.mpQr.listOrders(desde, Date.now() + 60_000),
+    refetchInterval: 60_000,
+  })
+  const ordenes = ordenesQuery.data ?? []
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Cobros con QR (últimos 7 días)</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {ordenesQuery.isLoading ? (
+          <Loader2 className="animate-spin" />
+        ) : ordenes.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Sin cobros con QR en la última semana.</p>
+        ) : (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left border-b">
+                <th className="py-2">Fecha</th>
+                <th className="text-right">Importe</th>
+                <th className="pl-4">Estado</th>
+                <th className="pl-4">Venta</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ordenes.map((o) => (
+                <tr key={o.id} className="border-b">
+                  <td className="py-1.5 tabular-nums">{formatDateTime(o.createdAt)}</td>
+                  <td className="text-right tabular-nums">{formatCurrency(o.amount)}</td>
+                  <td className="pl-4">{ESTADO_ORDEN[o.status] ?? o.status}</td>
+                  <td className="pl-4">
+                    {o.status === 'approved' ? (
+                      o.saleId ? (
+                        'Registrada'
+                      ) : (
+                        <span className="text-amber-600">Sin registrar</span>
+                      )
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 

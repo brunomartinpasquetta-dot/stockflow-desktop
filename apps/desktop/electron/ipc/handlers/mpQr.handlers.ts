@@ -83,7 +83,9 @@ export function buildMpQrHandlers(deps: HandlerDeps): HandlerMap {
     'mpQr:recrearPosDevice': withSession(
       deps,
       async (payload: { cashRegisterId: string }, ctx): Promise<MpPosDeviceDTO> => {
-        return svc(deps, ctx).recrearPosDevice(payload);
+        // Antes devolvía la fila cruda (active: 1 en vez de true), fuera del contrato.
+        const d = await svc(deps, ctx).recrearPosDevice(payload);
+        return toDevice(d);
       },
     ),
     'mpQr:getQrForCashRegister': withSession(
