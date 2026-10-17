@@ -3,16 +3,31 @@
  *
  * - Caja general es una "caja fuerte" lógica: nunca se cierra, sólo acumula
  *   movimientos (ingresos / egresos / transferencias desde caja diaria).
- * - `view_reports` para leer; `manage_cash_general` para registrar
- *   ingresos/egresos manuales; `close_cash` para transferir desde caja diaria.
+ * - `view_cash_general` (o `view_reports`) para leer; `manage_cash_general`
+ *   para registrar ingresos/egresos manuales y ajustar el reparto;
+ *   `close_cash` para transferir desde caja diaria.
  */
-import { addDecimal, subDecimal } from '@stockflow/shared';
+import { addDecimal, subDecimal, type UserRole } from '@stockflow/shared';
 import type { CashGeneralCategory, CashGeneralMovementType } from '@stockflow/db';
 import { CashRegisterRepository } from '@stockflow/db';
 
-import { requirePermission } from '../auth/permissions';
+import { hasPermission, requirePermission } from '../auth/permissions';
 import type { ServiceContext } from '../context';
-import { NotFoundError, ValidationError } from '../errors';
+import { NotFoundError, PermissionDeniedError, ValidationError } from '../errors';
+
+/**
+ * Lectura de Caja General. La pantalla, el menú (F8) y Flowy la gatean con
+ * `view_cash_general` (área Caja), pero el servicio exigía `view_reports`
+ * (área Reportes): un rol con Caja y sin Reportes veía la pantalla con error
+ * y, peor, podía registrar movimientos (`manage_cash_general`, también del
+ * área Caja) sin poder leerlos. Se admite cualquiera de los dos permisos para
+ * no quitarle el acceso a nadie que hoy lo tenga por Reportes (el saldo se
+ * muestra también al pagar a un proveedor desde Caja General).
+ */
+function requireCashGeneralRead(user: { role: UserRole }): void {
+  if (hasPermission(user.role, 'view_cash_general') || hasPermission(user.role, 'view_reports')) return;
+  throw new PermissionDeniedError('view_cash_general', user.role);
+}
 
 export interface CashGeneralMovementDTO {
   id: string;
@@ -78,14 +93,14 @@ export class CashGeneralService {
 
   async getBalance(): Promise<string> {
     const { currentUser, repos } = this.ctx;
-    requirePermission(currentUser, 'view_reports');
+    requireCashGeneralRead(currentUser);
     return repos.cashGeneral.getBalance();
   }
 
   /** Saldo discriminado efectivo/electrónico/total. */
   async getBalanceBreakdown(): Promise<CashGeneralBalanceDTO> {
     const { currentUser, repos } = this.ctx;
-    requirePermission(currentUser, 'view_reports');
+    requireCashGeneralRead(currentUser);
     return repos.cashGeneral.getBalanceBreakdown();
   }
 
@@ -107,7 +122,7 @@ export class CashGeneralService {
 
   async listMovements(input: ListCashGeneralMovementsInput = {}): Promise<CashGeneralMovementDTO[]> {
     const { currentUser, repos } = this.ctx;
-    requirePermission(currentUser, 'view_reports');
+    requireCashGeneralRead(currentUser);
     const rows = await repos.cashGeneral.findMovements(input);
     return rows.map((r) => this.toDTO(r));
   }

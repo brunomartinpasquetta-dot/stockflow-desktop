@@ -27,7 +27,13 @@ import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { CurrencyInput } from '@/components/ui/currency-input'
-import type { CashGeneralCategoryDTO, CashGeneralMovementDTO } from '@/types/api'
+import type { CashGeneralCategoryDTO } from '@/types/api'
+import {
+  CATEGORIAS_CAJA_GENERAL,
+  CATEGORIAS_CAJA_GENERAL_MANUALES,
+  etiquetaCategoriaCajaGeneral,
+  etiquetaTipoCajaGeneral,
+} from '@/lib/etiquetaCajaGeneral'
 import { SinPermiso } from '@/components/SinPermiso'
 import { HistorialCajas } from './HistorialCajas'
 
@@ -44,27 +50,10 @@ export function CajaGeneral() {
   )
 }
 
-const CASH_GENERAL_CATEGORIES: { value: CashGeneralCategoryDTO; label: string }[] = [
-  { value: 'deposit', label: 'Depósito' },
-  { value: 'withdrawal', label: 'Retiro' },
-  { value: 'service', label: 'Servicios' },
-  { value: 'salary', label: 'Sueldos' },
-  { value: 'other', label: 'Otros' },
-]
-
-function cashGeneralCategoryLabel(c: CashGeneralCategoryDTO | null): string {
-  if (!c) return '—'
-  // 'close_deposit' no está en CASH_GENERAL_CATEGORIES porque no es elegible
-  // a mano: la genera el flujo automático de cierre de caja.
-  if (c === 'close_deposit') return 'Cierre de caja'
-  return CASH_GENERAL_CATEGORIES.find((x) => x.value === c)?.label ?? c
-}
-
-function cashGeneralTypeLabel(t: CashGeneralMovementDTO['type']): string {
-  if (t === 'income') return 'Ingreso'
-  if (t === 'expense') return 'Egreso'
-  return 'Desde caja diaria'
-}
+// Las categorías y los tipos se traducen en UN solo lugar
+// (`@/lib/etiquetaCajaGeneral`): la grilla y el Excel leen de ahí. Antes la
+// pantalla traducía sólo las elegibles a mano y «supplier_payment» salía crudo
+// en el Excel (Peverelli, oct-2026).
 
 function CashGeneralMovementDialog({
   mode,
@@ -98,7 +87,7 @@ function CashGeneralMovementDialog({
       if (Number(amount) > disponible + 0.005) {
         const nombre = medio === 'cash' ? 'efectivo' : 'electrónico'
         const ok = window.confirm(
-          `En Caja General hay ${formatCurrency(disponible)} en ${nombre} y estás sacando ${formatCurrency(amount)}.\n\n` +
+          `En Caja General hay ${formatCurrency(disponible)} en ${nombre} y el egreso es de ${formatCurrency(amount)}.\n\n` +
           `El saldo ${nombre} quedaría en ${formatCurrency((disponible - Number(amount)).toFixed(2))}.\n\n¿Registrar igual?`,
         )
         if (!ok) return
@@ -146,8 +135,8 @@ function CashGeneralMovementDialog({
             <Label>Categoría</Label>
             <Select value={category} onChange={(e) => setCategory(e.target.value as CashGeneralCategoryDTO | '')}>
               <option value="">(Sin categoría)</option>
-              {CASH_GENERAL_CATEGORIES.map((c) => (
-                <option key={c.value} value={c.value}>{c.label}</option>
+              {CATEGORIAS_CAJA_GENERAL_MANUALES.map((c) => (
+                <option key={c} value={c}>{CATEGORIAS_CAJA_GENERAL[c]}</option>
               ))}
             </Select>
           </div>
@@ -390,9 +379,9 @@ function CajaGeneralFullList() {
       const XLSX = await import('xlsx')
       const data = rows.map((m) => ({
         Fecha: formatDateTime(m.createdAt),
-        Tipo: cashGeneralTypeLabel(m.type),
+        Tipo: etiquetaTipoCajaGeneral(m.type),
         Concepto: m.description,
-        Categoría: cashGeneralCategoryLabel(m.category),
+        Categoría: etiquetaCategoriaCajaGeneral(m.category),
         Medio: m.isCash ? 'Efectivo' : 'Electrónico',
         Monto: Number(m.amount),
         'Saldo efectivo': Number(m.balanceAfterCash),
@@ -490,9 +479,9 @@ function CajaGeneralFullList() {
             ) : movsFiltrados.map((m) => (
               <TableRow key={m.id}>
                 <TableCell className="text-xs text-muted-foreground whitespace-nowrap">{formatDateTime(m.createdAt)}</TableCell>
-                <TableCell className="text-xs">{cashGeneralTypeLabel(m.type)}</TableCell>
+                <TableCell className="text-xs">{etiquetaTipoCajaGeneral(m.type)}</TableCell>
                 <TableCell className="text-xs">{m.description}</TableCell>
-                <TableCell className="text-xs text-muted-foreground">{cashGeneralCategoryLabel(m.category)}</TableCell>
+                <TableCell className="text-xs text-muted-foreground">{etiquetaCategoriaCajaGeneral(m.category)}</TableCell>
                 <TableCell className="text-xs">
                   <span className={cn(
                     'rounded px-1.5 py-0.5 text-[11px]',
