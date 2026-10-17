@@ -145,6 +145,18 @@ precios usan al vender.
 6. ARCA: el punto de venta tiene que ser del sistema "RECE para aplicativo y
    web services" (ver memoria `arca-punto-de-venta-webservices`).
 
+**`ARTICULO.OBSERVA` → `articles.notes`** se migra desde el 17-oct-2026 (antes
+se leía y no se escribía: El Paranacito llegó con 1.119 notas afuera, entre
+ellas los costos en dólares de la armería). Para una base migrada ANTES de esa
+fecha está `tools/migracion/completar-notas.py`: `exportar` saca las notas del
+Firebird con el mismo código que `migrar.py` le dio a cada artículo, `simular`
+/ `aplicar` las cargan en una base StockFlow sin pisar lo escrito después (si
+la casilla tiene otra cosa, la nota se agrega debajo), con respaldo y renglón
+en Auditoría, sin tocar `updated_at`; `paquete` arma la carpeta para la PC
+servidor del cliente, que corre con el propio `StockFlow.exe` como Node
+(`ELECTRON_RUN_AS_NODE=1`, carga `better-sqlite3` desde su `app.asar`), sin
+instalar nada.
+
 Lo que NO se migra: contraseñas del `admin` de StockFlow (queda `admin`, es la
 puerta de soporte), configuraciones propias de StockFácil, el certificado
 ARCA (es un archivo, no está en la base), las **notas de crédito y presupuestos**

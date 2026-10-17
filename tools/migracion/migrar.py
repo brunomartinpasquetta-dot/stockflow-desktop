@@ -792,16 +792,22 @@ def _migrar_cuerpo(con, hay: set, sq: sqlite3.Connection, rep: "Reporte", ahora:
             c, p = float(dec(costo)), float(dec(precio))
             return f"{(p / c - 1) * 100:.2f}" if c > 0 and p > 0 else None
         aid = uuid7()
+        # OBSERVA → notes. Se leía y no se escribía: en El Paranacito (10-oct-2026)
+        # 1.119 artículos tenían ahí el costo en dólares y el código del
+        # proveedor, y llegaron con la casilla «Notas» vacía (se corrigió
+        # después con completar-notas.py). La migración es un espejo.
+        nota = "\n".join(ln.strip() for ln in txt(r["OBSERVA"]).replace("\r\n", "\n")
+                         .replace("\r", "\n").split("\n")).strip() or None
         fila_art = [aid, barcode[:40], desc[:120], txt(r["MARCA"])[:40] or None,
                     fam_id.get(txt(r["FAMILIA"]) or txt(r["CLASIFICACION"])),
                     prov_id.get(r["PROVEEDOR"]), iva,
                     dec(costo), dec(venta), dec(lista2), dec(lista3), dec(mayor),
                     margen(venta), margen(lista2), margen(lista3),
-                    dec(stock, 3), dec(r["STOCKMIN"] or 0, 3), activo, ahora, ahora]
+                    dec(stock, 3), dec(r["STOCKMIN"] or 0, 3), nota, activo, ahora, ahora]
         sql_art = ("INSERT INTO articles (id,barcode,description,brand,family_id,supplier_id,vat_rate,"
                    "cost_price,list_price1,list_price2,list_price3,wholesale_price,"
-                   "margin1,margin2,margin3,stock,min_stock,active,created_at,updated_at) "
-                   "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+                   "margin1,margin2,margin3,stock,min_stock,notes,active,created_at,updated_at) "
+                   "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
         try:
             sq.execute(sql_art, fila_art)
             art_id[r["IDARTICULO"]] = aid
