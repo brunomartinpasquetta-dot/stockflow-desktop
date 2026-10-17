@@ -8,7 +8,7 @@
     {
      "heading": "Cómo ingresar a StockFlow",
      "paragraphs": [
-      "Al abrir la aplicación verás una pantalla de login limpia donde debés ingresar tu usuario y contraseña. En entorno de desarrollo, el usuario es 'admin' con contraseña 'admin'.",
+      "Al abrir la aplicación verás una pantalla de login limpia donde debés ingresar tu usuario y contraseña. El usuario inicial es 'admin'; la contraseña es la que se entrega al instalar el sistema (conviene cambiarla desde la Guía de primeros pasos o en Configuración → Usuarios).",
       "Una vez validado, accedés a la ventana principal de StockFlow. Esta es la base desde donde se abren todas las demás pantallas del sistema."
      ],
      "steps": [
@@ -2868,19 +2868,21 @@
     {
      "heading": "Actualizaciones automáticas",
      "paragraphs": [
-      "StockFlow verifica automáticamente si hay nuevas versiones disponibles. Podés **desactivar esta verificación** si lo preferís. También podés **buscar actualizaciones ahora** manualmente.",
-      "Cuando hay una actualización lista, el sistema te avisa y te ofrece el botón **\"Reiniciar e instalar\"**. Se cierra StockFlow, instala la nueva versión y reabre automáticamente."
+      "StockFlow verifica automáticamente si hay nuevas versiones disponibles (al abrir y luego cada 30 minutos). Podés **desactivar esta verificación** si lo preferís. También podés **buscar actualizaciones ahora** manualmente.",
+      "Cuando hay una actualización lista, aparece el recuadro verde **\"Versión X lista para instalar\"** con el botón **\"Cerrar e instalar\"**. StockFlow se cierra e instala la nueva versión sin mostrar ventanas; cuando termina, se abre desde el ícono del escritorio, como siempre."
      ],
      "steps": [
       "Andá a Configuración > Actualizaciones",
       "Marcá o desmarcá \"Verificar actualizaciones automáticamente\" según tu preferencia",
       "Hacé clic en \"Buscar actualizaciones ahora\" para verificar manualmente",
-      "Si hay actualización lista, hacé clic en \"Reiniciar e instalar\""
+      "Si hay una actualización lista, hacé clic en \"Cerrar e instalar\"",
+      "Esperá a que termine (menos de un minuto) y abrí StockFlow desde el ícono del escritorio"
      ],
      "tips": [
       "Es recomendable mantener la verificación automática activada para tener siempre las versiones más recientes con correcciones de seguridad.",
       "Si una actualización cae justo cuando estás en una venta, podés terminar primero y actualizar después.",
-      "La descarga ocurre en background; el reinicio es cuando vos decidís."
+      "La descarga ocurre en segundo plano; el momento de instalar lo decidís vos.",
+      "StockFlow no se vuelve a abrir solo después de instalar: abrilo desde el ícono con tu usuario de Windows de siempre. Así la licencia y los datos quedan donde estaban."
      ]
     },
     {
@@ -3323,21 +3325,21 @@
     {
      "heading": "Actualizaciones automáticas del sistema",
      "paragraphs": [
-      "StockFlow se actualiza automáticamente en segundo plano: chequea si hay una versión más nueva cada vez que abrís la app (y luego cada 4 horas).",
-      "Cuando hay una actualización disponible, aparece un banner de aviso en la ventana principal. Podés descargar e instalar con un clic."
+      "StockFlow se actualiza automáticamente en segundo plano: chequea si hay una versión más nueva cada vez que abrís la app y luego cada 30 minutos.",
+      "Cuando hay una actualización lista, aparece una franja verde arriba de la ventana principal (y el mismo aviso en Configuración → Actualizaciones). Se instala con un clic."
      ],
      "steps": [
-      "StockFlow detecta automáticamente que hay una nueva versión",
-      "Aparece un banner informativo en la parte superior de la ventana",
-      "Apretá en el banner para descargar la actualización",
-      "Una vez descargada, aparece un botón 'Reiniciar e instalar'",
-      "Apretá el botón: StockFlow se cierra, instala la actualización y se reabre automáticamente",
-      "Listo — usás la versión nueva"
+      "StockFlow detecta que hay una nueva versión y la descarga solo, sin interrumpirte",
+      "Cuando terminó de descargar, aparece la franja verde con el botón 'Cerrar e instalar'",
+      "Apretá el botón cuando no estés en medio de una venta: StockFlow se cierra e instala la versión nueva sin mostrar ventanas",
+      "Cuando termine (menos de un minuto), abrí StockFlow desde el ícono del escritorio con tu usuario de Windows de siempre",
+      "Listo — usás la versión nueva; tus datos y tu licencia quedan donde estaban"
      ],
      "tips": [
-      "Las actualizaciones son gratuitas y nunca interrumpen tu trabajo: descargá cuando te convenga.",
-      "Si no querés que chequee automáticamente, podés desactivar ese toggle en Ayuda → Acerca de → Actualizaciones.",
+      "Las actualizaciones son gratuitas y nunca interrumpen tu trabajo: instalá cuando te convenga.",
+      "Si no querés que chequee automáticamente, desmarcá 'Verificar actualizaciones automáticamente' en Configuración → Actualizaciones.",
       "Podés chequear manualmente en cualquier momento con el botón 'Verificar actualización ahora' de la pantalla Acerca de.",
+      "Si en vez de la franja verde aparece una amarilla ('Hay una versión más nueva disponible'), la descarga automática no pudo: apretá 'Bajar instalador' y ejecutá el archivo como la primera vez.",
       "En versiones de desarrollo o sin firma oficial, el chequeo manual sigue funcionando: StockFlow te avisa si hay una versión nueva en el sitio de descargas."
      ]
     },
@@ -3373,7 +3375,7 @@
     },
     {
      "id": "acerca-de-actualizaciones",
-     "caption": "Sección Actualizaciones: chequea si hay nuevas versiones disponibles. Muestra que la app verifica automáticamente cada 4 horas.",
+     "caption": "Sección Actualizaciones: chequea si hay nuevas versiones disponibles. Muestra que la app verifica automáticamente al iniciar y cada 30 minutos.",
      "howToOpen": "Menú Ayuda → Acerca de StockFlow (scroll hacia abajo)"
     },
     {
@@ -3383,7 +3385,7 @@
     },
     {
      "id": "banner-actualizacion",
-     "caption": "Banner de aviso de actualización: aparece en la ventana principal cuando hay una versión nueva disponible. Apretá para descargar.",
+     "caption": "Franja de aviso de actualización: aparece arriba de la ventana principal cuando hay una versión lista. Apretá 'Cerrar e instalar' y, cuando termine, abrí StockFlow desde el ícono.",
      "howToOpen": "Aparece automáticamente cuando una actualización está lista. Si no ves, chequea manual en Ayuda → Acerca de → Verificar actualización ahora"
     }
    ]

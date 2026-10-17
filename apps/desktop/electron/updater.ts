@@ -2,10 +2,15 @@
  * Wrapper sobre `electron-updater`. Activa SÓLO en producción
  * (`app.isPackaged && NODE_ENV !== 'development'`); en dev no hace nada.
  *
- * - Chequea actualizaciones 5 segundos después de iniciar y cada 4 horas.
- * - Emite eventos `updater:available` y `updater:downloaded` al renderer
- *   para mostrar un dialog/toast.
+ * - Chequea actualizaciones 5 segundos después de iniciar y cada 30 minutos
+ *   (`MEDIA_HORA_MS`). Si se cambia ese valor hay que cambiar también los textos
+ *   de Acerca de, el manual y la base de Flowy, que lo dicen en palabras.
+ * - Emite eventos `updater:available` y `updater:downloaded` a TODAS las
+ *   ventanas (Configuración y Acerca de son BrowserWindows aparte de la
+ *   principal) para mostrar el aviso.
  * - Persiste el toggle "verificar automáticamente" en `{userData}/updater.json`.
+ * - Al instalar NO relanza la app (ver `PARAMETROS_INSTALACION`): el usuario la
+ *   abre desde el ícono cuando termina el instalador.
  *
  * Detección manual (v0.1.13): en macOS sin firma, Squirrel.Mac no puede
  * reemplazar el `.app` y el auto-update falla silenciosamente. Para que el
@@ -44,6 +49,74 @@ const MEDIA_HORA_MS = 30 * 60 * 1000;
  */
 const isMac = process.platform === 'darwin';
 const FIVE_SECONDS_MS = 5_000;
+
+/**
+ * Cómo se llama a `autoUpdater.quitAndInstall(isSilent, isForceRunAfter)`
+ * (electron-updater 6.x, `BaseUpdater.quitAndInstall`).
+ *
+ * NO SE RELANZA LA APP. Antes era `quitAndInstall(false, true)`: el instalador
+ * asistido de Windows terminaba con la casilla «Ejecutar StockFlow» tildada y
+ * la abría él. Si StockFlow estaba instalado «para todos los usuarios» y el
+ * permiso de administrador lo dio OTRA cuenta (el dueño le pone la clave al
+ * empleado), la app arrancaba con el perfil de esa cuenta: sin licencia y sin
+ * base, como si fuera una PC nueva (susto de Nemesis, oct-2026). Con esto el
+ * instalador corre en silencio, no abre nada, y el usuario abre StockFlow desde
+ * el ícono con SU usuario de Windows.
+ *
+ * Detalle que importa: con `isSilent=false`, electron-updater IGNORA
+ * `isForceRunAfter` y usa `autoRunAppAfterInstall`; y el instalador asistido en
+ * modo normal muestra igual la casilla «Ejecutar». Por eso silencioso + sin
+ * relanzar (y `autoRunAppAfterInstall=false` por las dudas).
+ */
+export const PARAMETROS_INSTALACION = { isSilent: true, isForceRunAfter: false } as const;
+
+/**
+ * Quién relanzaría la app al terminar el instalador, según los parámetros con
+ * que se llama a `quitAndInstall` y `autoRunAppAfterInstall`. Es la regla de
+ * electron-updater 6.8 (`BaseUpdater.quitAndInstall`) más la del instalador
+ * NSIS asistido de electron-builder 24 (`installSection.nsh`: con `--force-run`
+ * sólo arranca la app si además corre en silencio; sin silencio, la última
+ * página del asistente ofrece «Ejecutar StockFlow» tildado). Pura, para poder
+ * probarla sin Windows.
+ */
+export function quienRelanzaLaApp(p: {
+  isSilent: boolean;
+  isForceRunAfter: boolean;
+  autoRunAppAfterInstall: boolean;
+}): 'nadie' | 'el instalador (--force-run)' | 'la última página del instalador (casilla Ejecutar)' {
+  const forceRun = p.isSilent ? p.isForceRunAfter : p.autoRunAppAfterInstall;
+  if (!p.isSilent) return 'la última página del instalador (casilla Ejecutar)';
+  return forceRun ? 'el instalador (--force-run)' : 'nadie';
+}
+
+/** Lo mínimo que hace falta de una ventana para mandarle un aviso. */
+export interface VentanaAvisable {
+  isDestroyed(): boolean;
+  webContents: { send(channel: string, ...args: unknown[]): void };
+}
+
+/**
+ * A qué ventanas va un aviso del updater: la principal MÁS todas las demás
+ * (Configuración, Acerca de, cada módulo abre su propia BrowserWindow), sin
+ * repetir y sin las ya cerradas. Antes iba sólo a la principal y la pestaña
+ * Actualizaciones de Configuración nunca veía «lista para instalar».
+ */
+export function destinatariosDelAviso<T extends VentanaAvisable>(
+  principal: T | null | undefined,
+  todas: readonly T[] | null | undefined,
+): T[] {
+  const salida: T[] = [];
+  for (const w of [principal, ...(todas ?? [])]) {
+    if (!w || salida.includes(w)) continue;
+    try {
+      if (w.isDestroyed()) continue;
+    } catch {
+      continue;
+    }
+    salida.push(w);
+  }
+  return salida;
+}
 
 function readPrefs(userDataDir: string): UpdaterPrefs {
   const fp = path.join(userDataDir, FILE_NAME);
@@ -265,10 +338,34 @@ export interface UpdaterController {
 export interface UpdaterContext {
   userDataDir: string;
   getWindow: () => BrowserWindow | null;
+  /**
+   * Todas las ventanas abiertas, para que el aviso llegue también a
+   * Configuración y Acerca de. Si no se pasa, se le pide a Electron
+   * (`BrowserWindow.getAllWindows`); si eso tampoco está (pruebas), va sólo a
+   * la principal.
+   */
+  getAllWindows?: () => BrowserWindow[];
   isPackaged: boolean;
   isDev: boolean;
   /** Versión instalada, para el chequeo manual de "nueva versión disponible". */
   appVersion: string;
+  /**
+   * Cómo obtener el `autoUpdater` de electron-updater. Por defecto se carga
+   * con `require` (perezoso: en prod puede no estar empaquetado). Las pruebas
+   * pasan uno falso para verificar la lógica sin Windows.
+   */
+  cargarAutoUpdater?: () => unknown;
+}
+
+/** Ventanas de Electron, si el módulo está a mano (en pruebas no lo está). */
+function ventanasDeElectron(): BrowserWindow[] | null {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const electron = require('electron') as { BrowserWindow?: { getAllWindows?: () => BrowserWindow[] } };
+    return electron.BrowserWindow?.getAllWindows?.() ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -277,6 +374,21 @@ export interface UpdaterContext {
  */
 export function setupAutoUpdater(ctx: UpdaterContext): UpdaterController {
   let prefs = readPrefs(ctx.userDataDir);
+
+  // Un aviso va a TODAS las ventanas, no sólo a la principal: Configuración
+  // (pestaña Actualizaciones) y Acerca de son BrowserWindows aparte y antes
+  // nunca se enteraban de que había una versión lista para instalar.
+  function avisar(canal: string, payload: unknown): void {
+    const principal = ctx.getWindow();
+    const todas = ctx.getAllWindows ? ctx.getAllWindows() : ventanasDeElectron();
+    for (const w of destinatariosDelAviso(principal, todas)) {
+      try {
+        w.webContents.send(canal, payload);
+      } catch {
+        /* ventana cerrándose: no hay a quién avisarle */
+      }
+    }
+  }
 
   // Chequeo manual contra GitHub Releases. Funciona SIEMPRE: NO depende de
   // electron-updater (que está en devDependencies y NO se empaqueta → en prod el
@@ -293,7 +405,7 @@ export function setupAutoUpdater(ctx: UpdaterContext): UpdaterController {
         // que sí funciona.
         onOutdated: (info) => {
           if (!isMac) return;
-          ctx.getWindow()?.webContents.send('updater:outdated', info);
+          avisar('updater:outdated', info);
         },
         channel: prefs.channel,
       });
@@ -330,8 +442,11 @@ export function setupAutoUpdater(ctx: UpdaterContext): UpdaterController {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let autoUpdater: any = null;
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    autoUpdater = require('electron-updater').autoUpdater;
+    autoUpdater = ctx.cargarAutoUpdater
+      ? ctx.cargarAutoUpdater()
+      : // eslint-disable-next-line @typescript-eslint/no-require-imports
+        require('electron-updater').autoUpdater;
+    if (!autoUpdater) throw new Error('electron-updater sin autoUpdater');
   } catch {
     // electron-updater no empaquetado (caso real en prod): igual ofrecemos el
     // chequeo manual → el botón "Verificar" muestra el banner si hay versión nueva.
@@ -352,31 +467,33 @@ export function setupAutoUpdater(ctx: UpdaterContext): UpdaterController {
   }
 
   // En macOS sin firma/notarización, Squirrel.Mac NO puede reemplazar el .app:
-  // `quitAndInstall` falla y el banner "Reiniciar e instalar" no hace nada. Por eso
+  // `quitAndInstall` falla y el banner "Cerrar e instalar" no hace nada. Por eso
   // en mac NO auto-descargamos (no se dispara `updater:downloaded`) y dejamos sólo
   // el aviso manual (`updater:outdated` → banner "Bajar instalador" → .dmg, que sí
   // funciona). En Windows el auto-update de un clic queda intacto.
   autoUpdater.autoDownload = !isMac;
   autoUpdater.autoInstallOnAppQuit = false;
+  // Nunca relanzar la app desde el instalador (ver PARAMETROS_INSTALACION).
+  autoUpdater.autoRunAppAfterInstall = false;
   // Solo el canal 'beta' baja prereleases; en 'stable' electron-updater las ignora.
   autoUpdater.allowPrerelease = prefs.channel === 'beta';
 
-  autoUpdater.on('update-available', (info: { version: string }) => {
-    ctx.getWindow()?.webContents.send('updater:available', { version: info.version });
-  });
   // Se RECUERDA la última descarga lista: el evento puede llegar antes de que
   // la pantalla esté montada (o perderse si se recarga la ventana), y entonces
-  // el aviso no aparecía nunca hasta el chequeo siguiente — 4 horas después.
-  // Con esto la UI puede preguntar "¿hay algo listo?" al abrir.
+  // el aviso no aparecía nunca hasta el chequeo siguiente — media hora después.
+  // Con esto la UI puede preguntar "¿hay algo listo?" al abrir (updater:getPending).
+  let descargada: { version: string } | null = null;
+
+  autoUpdater.on('update-available', (info: { version: string }) => {
+    avisar('updater:available', { version: info.version });
+  });
   autoUpdater.on('update-downloaded', (info: { version: string }) => {
     descargada = { version: info.version };
-    ctx.getWindow()?.webContents.send('updater:downloaded', { version: info.version });
+    avisar('updater:downloaded', { version: info.version });
   });
   autoUpdater.on('error', (err: Error) => {
     console.warn('[updater] error silencioso:', err?.message ?? err);
   });
-
-  let descargada: { version: string } | null = null;
 
   function checkInternal(): void {
     if (isMac) return; // en mac sólo vale el chequeo manual (updater:outdated)
@@ -418,7 +535,9 @@ export function setupAutoUpdater(ctx: UpdaterContext): UpdaterController {
       return r;
     },
     getPending: () => descargada,
-    quitAndInstall: () => autoUpdater.quitAndInstall(false, true),
+    // Silencioso y SIN relanzar: el usuario abre StockFlow desde el ícono.
+    quitAndInstall: () =>
+      autoUpdater.quitAndInstall(PARAMETROS_INSTALACION.isSilent, PARAMETROS_INSTALACION.isForceRunAfter),
     getAutoCheck: () => prefs.autoCheck,
     setAutoCheck: (v: boolean) => {
       prefs = { ...prefs, autoCheck: v };

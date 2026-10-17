@@ -3,9 +3,11 @@
  *
  * 1) AUTO-UPDATE LISTO (`updater:downloaded`): en Windows el auto-updater
  *    (electron-updater, `autoDownload=true`) descarga el `.exe` solo en segundo
- *    plano. Cuando termina, mostramos "Reiniciar e instalar" → `quitAndInstall`
+ *    plano. Cuando termina, mostramos "Cerrar e instalar" → `quitAndInstall`
  *    instala el `.exe` con 1 clic, sin navegador ni manejar archivos. Este es el
- *    camino feliz para la PC del cliente (Windows).
+ *    camino feliz para la PC del cliente (Windows). La app NO se relanza sola
+ *    (ver `electron/updater.ts → PARAMETROS_INSTALACION`): el usuario la abre
+ *    desde el ícono, con SU usuario de Windows.
  *
  * 2) DESCARGA MANUAL (`updater:outdated`): fallback cuando el auto-update no
  *    puede aplicarse (macOS sin firma, o si el auto-update falla). Abre el asset
@@ -32,8 +34,8 @@ export function OutdatedBanner() {
   useEffect(() => {
     // El evento puede haber llegado ANTES de que este banner existiera (la
     // descarga arranca a los 5 s de abrir el programa) o perderse si se recarga
-    // la ventana: sin esto el aviso no aparecía hasta el chequeo siguiente, 4
-    // horas después. Por eso además se PREGUNTA si ya hay algo descargado.
+    // la ventana: sin esto el aviso no aparecía hasta el chequeo siguiente,
+    // media hora después. Por eso además se PREGUNTA si ya hay algo descargado.
     void api.updater
       .getPending()
       .then((p) => {
@@ -71,15 +73,15 @@ export function OutdatedBanner() {
       >
         <RefreshCw className="h-3.5 w-3.5 shrink-0" />
         <span className="flex-1">
-          Se descargó la actualización (<span className="font-mono">v{downloadedVersion}</span>). Está
-          lista para instalarse.
+          Se descargó la actualización (<span className="font-mono">v{downloadedVersion}</span>). Al
+          instalar, StockFlow se cierra; cuando termine, ábralo desde el ícono del escritorio.
         </span>
         <button
           type="button"
           onClick={() => void api.updater.quitAndInstall()}
           className="inline-flex items-center gap-1 rounded-md border border-emerald-700/40 bg-emerald-500/20 px-2 py-0.5 font-medium hover:bg-emerald-500/30"
         >
-          <RefreshCw className="h-3 w-3" /> Reiniciar e instalar
+          <RefreshCw className="h-3 w-3" /> Cerrar e instalar
         </button>
       </div>
     )

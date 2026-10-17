@@ -3428,12 +3428,12 @@
       "me olvide la contraseña",
       "no me se la clave"
      ],
-     "answer": "El usuario y la contraseña te los dieron cuando te instalaron el sistema. Si nunca los cambiaron, probá con usuario 'admin' y contraseña 'admin'. Si no podés entrar, avisale a la persona que administra el sistema o al soporte de StockFlow.",
+     "answer": "El usuario inicial es 'admin'. La contraseña te la entregaron cuando instalaron el sistema (no es pública ni viene escrita en ningún lado). Si no podés entrar, pedísela al dueño o encargado del sistema, o contactá al soporte de StockFlow.",
      "steps": [
       "En el casillero 'Usuario' escribí: admin (todo en minúsculas).",
-      "En el casillero 'Contraseña' escribí: admin.",
+      "En el casillero 'Contraseña' escribí la clave que te entregaron al instalar el sistema (o la que eligieron después).",
       "Apretá Enter o el botón 'Ingresar'.",
-      "Si te dice 'Usuario o contraseña incorrectos', es porque ya cambiaron la clave. Pedísela al dueño o encargado del sistema, o contactá al soporte."
+      "Si te dice 'Usuario o contraseña incorrectos', pedile la clave al dueño o encargado del sistema, o contactá al soporte."
      ],
      "image": "main-window.png"
     },
@@ -8559,16 +8559,19 @@
       "aparecio una franja arriba para actualizar",
       "como instalo la version que se descargo",
       "boton reiniciar e instalar",
+      "cerrar e instalar",
+      "boton cerrar e instalar",
+      "se cerro para actualizar y no se abrio mas",
       "salio un cartel de version lista",
       "como pongo la actualizacion que bajo sola"
      ],
-     "answer": "No tenés que hacer casi nada: StockFlow busca versiones nuevas solo, cuando lo abrís y cada 4 horas. Cuando hay una lista, aparece una franja de color arriba de la ventana con un botón. Un solo clic y se instala.",
+     "answer": "No tenés que hacer casi nada: StockFlow busca versiones nuevas solo, cuando lo abrís y cada 30 minutos. Cuando hay una lista, aparece una franja verde arriba de la ventana con el botón 'Cerrar e instalar'. Un clic, se instala, y después abrís StockFlow desde el ícono.",
      "steps": [
       "Primero abrí la pantalla: hacé clic en el menú 'Ayuda' (arriba, en la fila de palabras) y elegí 'Acerca de'. Se abre la ventana Acerca de (versión y actualizaciones).",
       "Trabajá normal. Cuando haya una versión nueva, StockFlow la descarga solo, por atrás, sin molestarte.",
-      "Cuando terminó de descargar, arriba de la ventana aparece una franja verde que dice 'Se descargó la actualización (v...). Está lista para instalarse.'",
-      "A la derecha de esa franja hay un botón que dice 'Reiniciar e instalar'. Hacé clic ahí cuando no estés en medio de una venta.",
-      "StockFlow se cierra solo, instala la versión nueva y se vuelve a abrir solo. Tus datos quedan intactos.",
+      "Cuando terminó de descargar, arriba de la ventana aparece una franja verde que dice 'Se descargó la actualización (v...)'. El mismo aviso aparece en Configuración → Actualizaciones.",
+      "A la derecha de esa franja hay un botón que dice 'Cerrar e instalar'. Hacé clic ahí cuando no estés en medio de una venta.",
+      "StockFlow se cierra solo e instala la versión nueva sin mostrar ventanas (tarda menos de un minuto). No se vuelve a abrir solo: abrilo vos desde el ícono del escritorio, con tu usuario de Windows de siempre. Tus datos y tu licencia quedan intactos.",
       "Ojo: a veces, en vez de la franja verde, aparece una franja amarilla que dice 'Hay una versión más nueva disponible' con un botón 'Bajar instalador'. En ese caso hacé clic en 'Bajar instalador': se abre el navegador, descargás el archivo y lo ejecutás como cuando instalaste StockFlow la primera vez.",
       "Si querés dejarlo para después, en la franja amarilla hay una cruz (X) a la derecha para cerrar el aviso. Va a volver a aparecer más adelante."
      ],
@@ -8648,7 +8651,7 @@
       "se puede apagar la busqueda de actualizaciones",
       "no quiero que se actualice solo"
      ],
-     "answer": "El chequeo automático no se puede apagar: StockFlow revisa solo si hay versiones nuevas al abrir y cada 4 horas. Pero quedate tranquilo, no te molesta ni instala nada por su cuenta: como mucho aparece una franja de aviso arriba, y nada se instala hasta que vos aprietes el botón. La franja amarilla incluso se puede cerrar con la cruz (X) si querés dejarlo para después.",
+     "answer": "Se puede: en Configuración → Actualizaciones, destildá 'Verificar actualizaciones automáticamente'. Pero no es recomendable. StockFlow revisa solo si hay versiones nuevas al abrir y cada 30 minutos, y no te molesta ni instala nada por su cuenta: como mucho aparece una franja de aviso arriba, y nada se instala hasta que vos aprietes el botón. La franja amarilla incluso se puede cerrar con la cruz (X) si querés dejarlo para después.",
      "steps": []
     },
     {
@@ -10509,14 +10512,14 @@
       "reiniciar e instalar la update",
       "chequear si hay version nueva"
      ],
-     "answer": "StockFlow se fija solo si hay una versión nueva y la descarga mientras trabajás. Cuando está lista, aparece un botón 'Reiniciar e instalar': lo tocás y el programa se cierra, se actualiza y se abre solo. También podés buscar a mano cuando quieras.",
+     "answer": "StockFlow se fija solo si hay una versión nueva y la descarga mientras trabajás. Cuando está lista, aparece el botón 'Cerrar e instalar': lo tocás, el programa se cierra y se actualiza, y después lo abrís vos desde el ícono. También podés buscar a mano cuando quieras.",
      "steps": [
       "Hacé clic en el botón 'Configuración' (la ruedita, al final de la barra de íconos de arriba) y después en la pestaña 'Actualizaciones'.",
       "Ahí ves tu 'Versión actual' escrita en el recuadro.",
       "Dejá tildado el cuadradito 'Verificar actualizaciones automáticamente' (recomendado, así siempre tenés las mejoras).",
-      "Para buscar a mano, hacé clic en 'Buscar actualizaciones ahora'. Al lado aparece un textito: 'Verificando…' y después 'Estás al día.' si no hay nada nuevo, o 'Versión X disponible — descargando…' si hay una nueva.",
-      "Cuando la descarga termina, aparece un recuadro verde que dice 'Versión X lista para instalar.' con el botón 'Reiniciar e instalar'.",
-      "Terminá la venta que estés haciendo y recién ahí hacé clic en 'Reiniciar e instalar'. StockFlow se cierra, instala y se abre solo con la versión nueva. Tus datos quedan igual que estaban."
+      "Para buscar a mano, hacé clic en 'Buscar actualizaciones ahora'. Al lado aparece un textito: 'Verificando…' y después 'Esta es la última versión' si no hay nada nuevo, o 'Hay una versión nueva' si hay una (se descarga sola).",
+      "Cuando la descarga termina, aparece un recuadro verde que dice 'Versión X lista para instalar.' con el botón 'Cerrar e instalar'.",
+      "Terminá la venta que estés haciendo y recién ahí hacé clic en 'Cerrar e instalar'. StockFlow se cierra e instala la versión nueva sin mostrar ventanas (menos de un minuto). Cuando termine, abrilo desde el ícono del escritorio con tu usuario de Windows de siempre. Tus datos quedan igual que estaban."
      ]
     },
     {

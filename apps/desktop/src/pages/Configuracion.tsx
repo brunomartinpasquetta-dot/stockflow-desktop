@@ -290,7 +290,7 @@ function PrinterSection() {
             value={systemName}
             onChange={(e) => setSystemName(e.target.value)}
           >
-            <option value="">— seleccioná una impresora —</option>
+            <option value="">— seleccione una impresora —</option>
             {systemPrinters.map((p) => (
               <option key={p.name} value={p.name}>
                 {p.name}{p.isDefault ? ' (predeterminada)' : ''}
@@ -495,7 +495,7 @@ function ScaleSection() {
 
   function onSave(): void {
     if (!portPath.trim()) {
-      toast.error('Tenés que indicar el puerto serial')
+      toast.error('Falta indicar el puerto serial')
       return
     }
     saveMut.mutate({ portPath: portPath.trim(), baudRate, protocol, mode })
@@ -516,7 +516,7 @@ function ScaleSection() {
             value={portPath}
             onChange={(e) => setPortPath(e.target.value)}
           >
-            <option value="">— seleccioná —</option>
+            <option value="">— seleccione —</option>
             {(portsQuery.data ?? []).map((p) => (
               <option key={p.path} value={p.path}>
                 {p.path}
@@ -1185,7 +1185,7 @@ function LanSection() {
     try {
       const r = await api.lan.scanNetwork()
       if (!r.supported) {
-        toast.info('Búsqueda automática no disponible — ingresá la IP a mano')
+        toast.info('Búsqueda automática no disponible. Ingrese la IP a mano.')
         return
       }
       if (r.results.length === 0) {
@@ -1304,7 +1304,7 @@ function LanSection() {
             {(terminales.data ?? []).length === 0 ? (
               <p className="text-xs text-muted-foreground">
                 Ninguna terminal se comunicó en el último minuto. Si deberían estar trabajando,
-                revisá el firewall del servidor y que estén en la misma red.
+                revise el firewall del servidor y que estén en la misma red.
               </p>
             ) : (
               <div className="flex flex-col gap-1.5">
@@ -1419,7 +1419,17 @@ function UpdatesSection() {
   const [seededCh, setSeededCh] = useState<unknown>(undefined)
   const [seeded, setSeeded] = useState<unknown>(undefined)
   const [checkStatus, setCheckStatus] = useState<string | null>(null)
-  const [downloaded, setDownloaded] = useState<string | null>(null)
+  const [downloadedEvent, setDownloadedEvent] = useState<string | null>(null)
+  // Esta pantalla es una ventana aparte de la principal: el aviso «descargada»
+  // pudo llegar antes de abrirla, o perderse. Por eso, además de escuchar el
+  // evento, se PREGUNTA al abrir y cada minuto si ya hay algo listo.
+  const pendingQuery = useQuery({
+    queryKey: ['updater', 'pending'],
+    queryFn: () => api.updater.getPending(),
+    refetchInterval: 60_000,
+    retry: false,
+  })
+  const downloaded = downloadedEvent ?? pendingQuery.data?.version ?? null
 
   if (autoQuery.data && seeded !== autoQuery.data) {
     setSeeded(autoQuery.data)
@@ -1431,7 +1441,7 @@ function UpdatesSection() {
   }
 
   useEffect(() => {
-    const off = api.updater.onDownloaded((info) => setDownloaded(info.version))
+    const off = api.updater.onDownloaded((info) => setDownloadedEvent(info.version))
     return () => off()
   }, [])
 
@@ -1456,10 +1466,19 @@ function UpdatesSection() {
     setCheckStatus('Verificando…')
     try {
       const r = await api.updater.checkNow()
-      if (r.status === 'available' && r.version) setCheckStatus(`Versión ${r.version} disponible — descargando…`)
-      else if (r.status === 'not-available') setCheckStatus('Estás al día.')
-      else if (r.status === 'disabled') setCheckStatus('Auto-update deshabilitado en este entorno.')
+      // Estados que devuelve electron/updater.ts: latest | outdated | error |
+      // disabled | disabled-in-dev (antes se comparaba con otros nombres y
+      // siempre caía en «Estado: outdated»).
+      if (r.status === 'latest') setCheckStatus(`Esta es la última versión${r.version ? ` (v${r.version})` : ''}.`)
+      else if (r.status === 'outdated')
+        setCheckStatus(
+          `Hay una versión nueva${r.version ? ` (v${r.version})` : ''}. Se descarga sola; el aviso para instalarla aparece acá cuando esté lista.`,
+        )
+      else if (r.status === 'error') setCheckStatus('No se pudo verificar. Revise la conexión a internet.')
+      else if (r.status === 'disabled' || r.status === 'disabled-in-dev' || r.status === 'updater-unavailable')
+        setCheckStatus('Las actualizaciones sólo funcionan en la aplicación instalada.')
       else setCheckStatus(`Estado: ${r.status}${r.version ? ' — ' + r.version : ''}`)
+      void pendingQuery.refetch()
     } catch (err) {
       setCheckStatus(err instanceof ApiError ? err.message : 'Error al verificar')
     }
@@ -1503,10 +1522,13 @@ function UpdatesSection() {
           </Select>
           <span className="text-xs text-muted-foreground">
             {channel === 'beta'
-              ? 'Esta PC recibe versiones de prueba antes que el resto. Usalo solo en equipos de testeo.'
-              : 'Solo versiones finales, probadas. Es lo que debe usar un negocio en producción.'}
+              ? 'Esta PC recibe versiones de prueba antes que el resto. Úselo sólo en equipos de prueba.'
+              : 'Sólo versiones finales, probadas. Es lo que debe usar un negocio en producción.'}
           </span>
         </div>
+        <p className="text-xs text-muted-foreground">
+          StockFlow busca versiones nuevas al iniciar y cada 30 minutos.
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => void checkNow()}>
             Buscar actualizaciones ahora
@@ -1514,11 +1536,22 @@ function UpdatesSection() {
           {checkStatus && <span className="text-xs">{checkStatus}</span>}
         </div>
         {downloaded && (
-          <div className="flex items-center gap-2 rounded-md border bg-emerald-500/10 p-2 text-sm">
-            <span>Versión {downloaded} lista para instalar.</span>
-            <Button size="sm" onClick={() => void api.updater.quitAndInstall()}>
-              Reiniciar e instalar
-            </Button>
+          <div
+            data-chrome="update-ready-card"
+            className="flex flex-col gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm"
+          >
+            <span className="font-medium">
+              Versión <span className="font-mono">{downloaded}</span> lista para instalar.
+            </span>
+            <span className="text-xs text-muted-foreground">
+              Al instalar, StockFlow se cierra y no muestra ventanas mientras actualiza. Cuando termine, ábralo
+              desde el ícono del escritorio con su usuario de siempre. Conviene hacerlo sin una venta a medias.
+            </span>
+            <div>
+              <Button size="sm" onClick={() => void api.updater.quitAndInstall()}>
+                Cerrar e instalar
+              </Button>
+            </div>
           </div>
         )}
       </CardContent>
@@ -1649,7 +1682,7 @@ function MantenimientoSection() {
           </ul>
         </div>
         <p className="text-xs text-muted-foreground">
-          Antes de borrar se crea un <strong>backup automático</strong> por si necesitás volver atrás
+          Antes de borrar se crea un <strong>backup automático</strong> por si hace falta volver atrás
           (Backup → Restaurar).
         </p>
         <div>
@@ -1666,7 +1699,7 @@ function MantenimientoSection() {
             <AlertDialogTitle>Reiniciar datos operativos</AlertDialogTitle>
             <AlertDialogDescription>
               Esta acción es <strong>irreversible</strong> (salvo restaurando el backup automático).
-              Para confirmar, ingresá tu <strong>contraseña</strong> de administrador.
+              Para confirmar, ingrese su <strong>contraseña</strong> de administrador.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <Input

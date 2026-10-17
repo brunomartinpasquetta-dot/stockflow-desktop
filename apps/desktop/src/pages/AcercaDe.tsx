@@ -31,7 +31,7 @@ export function AcercaDe() {
         toast.error(`No se pudo verificar (${r.version ?? 'error desconocido'})`)
       } else if (r.status === 'outdated') {
         toast.warning(
-          `Hay una nueva versión disponible${r.version ? ` (v${r.version})` : ''}. El aviso para descargarla está arriba, en la ventana principal.`,
+          `Hay una nueva versión disponible${r.version ? ` (v${r.version})` : ''}. El aviso para instalarla aparece arriba, en la ventana principal.`,
         )
       } else if (r.status === 'latest') {
         toast.success(`Esta es la última versión${r.version ? ` (v${r.version})` : ''}.`)
@@ -136,7 +136,7 @@ export function AcercaDe() {
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           <p className="text-sm text-muted-foreground">
-            StockFlow verifica nuevas versiones automáticamente al iniciar y cada 4 horas.
+            StockFlow verifica nuevas versiones automáticamente al iniciar y cada 30 minutos.
           </p>
           <Button variant="outline" onClick={() => void checkUpdates()} disabled={checking}>
             {checking && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}

@@ -340,8 +340,8 @@ export function AsistenteInicial({ visible, onClose }: { visible: boolean; onClo
               <>
                 <h2 className="text-xl font-bold">Su clave de acceso</h2>
                 <p className="text-sm text-muted-foreground">
-                  El sistema viene con el usuario <b className="font-mono">admin</b> y contraseña{' '}
-                  <b className="font-mono">admin</b>. Se recomienda elegir una contraseña propia.
+                  El sistema viene con el usuario <b className="font-mono">admin</b> y la contraseña que
+                  le entregó quien lo instaló. Se recomienda elegir una contraseña propia.
                   Más usuarios y permisos por empleado: Configuración → Usuarios.
                 </p>
                 <div className="grid grid-cols-2 gap-3">
