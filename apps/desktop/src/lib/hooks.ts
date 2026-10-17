@@ -84,8 +84,18 @@ export function useArticleMutations() {
 }
 
 // --- Clientes ---
-export function useCustomers() {
-  return useQuery<CustomerDTO[]>({ queryKey: ['customers'], queryFn: api.customers.list })
+/**
+ * Sin argumento trae sólo los clientes ACTIVOS (los que se pueden elegir en
+ * Ventas y Presupuestos); con `incluirBaja` también los dados de baja, para
+ * la ficha de Clientes y para los historiales que necesitan el nombre de un
+ * cliente que ya no está. La clave raíz `['customers']` se mantiene para que
+ * las mutaciones y `invalidateQueries(['customers'])` sigan alcanzando a las dos.
+ */
+export function useCustomers(incluirBaja = false) {
+  return useQuery<CustomerDTO[]>({
+    queryKey: incluirBaja ? ['customers', { incluirBaja }] : ['customers'],
+    queryFn: () => api.customers.list(incluirBaja),
+  })
 }
 export function useCustomerMutations() {
   return useEntityMutations<CustomerDTO>('customers', api.customers.create, api.customers.update, api.customers.delete)

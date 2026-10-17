@@ -285,11 +285,12 @@ export const api = {
       unwrap(sf().articles.getImageDataUrl({ articleId })),
   },
   customers: {
-    list: (): Promise<CustomerDTO[]> => unwrap(sf().customers.list()),
+    list: (incluirBaja = false): Promise<CustomerDTO[]> => unwrap(sf().customers.list({ incluirBaja })),
     get: (id: string): Promise<CustomerDTO | null> => unwrap(sf().customers.get({ id })),
     create: (data: EntityPayload): Promise<CustomerDTO> => unwrap(sf().customers.create(data)),
     update: (id: string, data: EntityPayload): Promise<CustomerDTO> => unwrap(sf().customers.update({ id, data })),
-    delete: (id: string): Promise<{ deleted: true }> => unwrap(sf().customers.delete({ id })),
+    delete: (id: string): Promise<import('@/types/api').BajaODeleteDTO> =>
+      unwrap(sf().customers.delete({ id })),
     searchByText: (query: string): Promise<CustomerDTO[]> => unwrap(sf().customers.searchByText({ query })),
     findByDocNumber: (docNumber: string): Promise<CustomerDTO | null> => unwrap(sf().customers.findByDocNumber({ docNumber })),
   },

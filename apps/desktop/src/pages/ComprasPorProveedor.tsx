@@ -65,7 +65,8 @@ export function ComprasPorProveedor() {
   const canWrite = useCanWrite()
   const canVoid = usePermission('manage_purchases') && canWrite
   const companyQuery = useCompany()
-  const suppliersQuery = useSuppliers()
+  // Con dados de baja: el informe histórico incluye proveedores que ya no se usan.
+  const suppliersQuery = useSuppliers(true)
 
   // Abre con TODAS (pedido de Bruno, 4-oct-2026): las fechas son un filtro;
   // vacías = sin límite. Las compras son pocas (Nemesis: 4.310 en años), así

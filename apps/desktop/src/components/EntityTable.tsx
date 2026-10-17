@@ -33,6 +33,12 @@ interface EntityTableProps<T extends { id: string }> {
   onNew?: () => void
   onEdit?: (row: T) => void
   onDelete?: (row: T) => void | Promise<void>
+  /**
+   * Aviso que se muestra cuando onDelete termina bien. `null` cuando la pantalla
+   * emite el suyo (por ejemplo, «dado de baja» en vez de «borrado»): así no salen
+   * dos avisos y ninguno dice «borrado» cuando no se borró.
+   */
+  avisoAlBorrar?: string | null
   canDelete?: (row: T) => boolean
   deleteTitle?: (row: T) => string
   newLabel?: string
@@ -60,6 +66,7 @@ export function EntityTable<T extends { id: string }>({
   onNew,
   onEdit,
   onDelete,
+  avisoAlBorrar = 'Registro borrado',
   canDelete,
   deleteTitle,
   newLabel = 'Nuevo',
@@ -138,7 +145,7 @@ export function EntityTable<T extends { id: string }>({
     setDeleting(true)
     try {
       await onDelete(pendingDelete)
-      toast.success('Registro borrado')
+      if (avisoAlBorrar) toast.success(avisoAlBorrar)
       setPendingDelete(null)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'No se pudo borrar el registro')

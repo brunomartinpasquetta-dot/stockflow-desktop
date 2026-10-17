@@ -87,7 +87,8 @@ export function FacturasEmitidas() {
   const canWrite = useCanWrite()
   const canVoid = usePermission('void_sale') && canWrite
   const companyQuery = useCompany()
-  const customersQuery = useCustomers()
+  // Con dados de baja: el listado histórico muestra a quién se le facturó aunque hoy no se le venda.
+  const customersQuery = useCustomers(true)
 
   // Abre con TODAS (pedido de Bruno, 4-oct-2026: a principio de mes la lista
   // arrancaba casi vacía y parecía que las facturas se habían perdido). Las

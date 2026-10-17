@@ -152,6 +152,7 @@ export function Proveedores() {
           setEditing(r)
           setFormOpen(true)
         }}
+        avisoAlBorrar={null}
         onDelete={async (r) => {
           // Un proveedor con compras cargadas no se borra: se da de baja, y el
           // historial sigue mostrando de quién se compró.

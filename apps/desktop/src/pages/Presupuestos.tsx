@@ -103,7 +103,8 @@ export function Presupuestos() {
 /* ===================================================================== */
 function QuoteList({ onNew }: { onNew: () => void }) {
   const canWrite = useCanWrite()
-  const customersQuery = useCustomers()
+  // Con dados de baja: el listado muestra a quién se le presupuestó (el selector del editor usa sólo activos).
+  const customersQuery = useCustomers(true)
   const customerById = useMemo(
     () => new Map((customersQuery.data ?? []).map((c) => [c.id, c])),
     [customersQuery.data],
@@ -290,7 +291,7 @@ function QuoteDetailDialog({
   async function onPrint(): Promise<void> {
     const doc = buildDoc()
     if (!doc) {
-      toast.error('Esperá a que cargue el detalle')
+      toast.error('El detalle todavía no terminó de cargar. Intente de nuevo en un instante.')
       return
     }
     await printQuote(doc)
@@ -781,7 +782,7 @@ function QuoteForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => v
           </thead>
           <tbody>
             {cart.length === 0 ? (
-              <tr><td colSpan={6} className="py-10 text-center text-muted-foreground">Sin productos — buscá uno arriba.</td></tr>
+              <tr><td colSpan={6} className="py-10 text-center text-muted-foreground">Sin productos. Use el buscador de arriba.</td></tr>
             ) : (
               cart.map((l, i) => (
                 <tr key={l.article.id} className="border-t">

@@ -2,13 +2,20 @@ import { requirePermission } from '@stockflow/core';
 import type { NewCustomer } from '@stockflow/db';
 
 import { type HandlerDeps, type HandlerMap, withSession } from '../handler-context';
-import type { CustomerDTO } from '../types';
+import type { BajaODeleteDTO, CustomerDTO } from '../types';
 
 export function buildCustomersHandlers(deps: HandlerDeps): HandlerMap {
   return {
+    /**
+     * Por defecto SIN los dados de baja: si siguieran apareciendo para elegir
+     * en Ventas y Presupuestos, darlos de baja no serviría de nada. Con
+     * `incluirBaja` se ven todos, para poder reactivarlos. Mismo criterio que
+     * `suppliers:list`.
+     */
     'customers:list': withSession(
       deps,
-      (_payload, ctx): Promise<CustomerDTO[]> => ctx.repos.customers.findAll(),
+      (payload: { incluirBaja?: boolean } | undefined, ctx): Promise<CustomerDTO[]> =>
+        payload?.incluirBaja ? ctx.repos.customers.findAll() : ctx.repos.customers.findActivos(),
     ),
     'customers:get': withSession(
       deps,
@@ -28,10 +35,12 @@ export function buildCustomersHandlers(deps: HandlerDeps): HandlerMap {
     ),
     'customers:delete': withSession(
       deps,
-      async (payload: { id: string }, ctx): Promise<{ deleted: true }> => {
+      async (payload: { id: string }, ctx): Promise<BajaODeleteDTO> => {
         requirePermission(ctx.currentUser, 'manage_customers');
-        await ctx.repos.customers.delete(payload.id);
-        return { deleted: true };
+        // Con ventas, cuentas corrientes o presupuestos no se borra: queda dado
+        // de baja y el historial sigue mostrando a quién se le vendió.
+        const r = await ctx.repos.customers.borrarODarDeBaja(payload.id);
+        return { deleted: r === 'borrado', dadoDeBaja: r === 'dado_de_baja' };
       },
     ),
     'customers:searchByText': withSession(

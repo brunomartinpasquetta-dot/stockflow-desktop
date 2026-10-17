@@ -153,7 +153,8 @@ export function HistorialVentas() {
   const isAdmin = currentUser?.role === 'admin'
   const canWrite = useCanWrite()
   const canVoid = usePermission('void_sale') && canWrite
-  const customersQuery = useCustomers()
+  // Con dados de baja: el historial muestra a quién se le vendió aunque hoy no se le venda.
+  const customersQuery = useCustomers(true)
   const usersQuery = useQuery({ queryKey: ['users'], queryFn: api.users.list, enabled: isAdmin })
 
   const [fromIso, setFromIso] = useState(() => todayIso())

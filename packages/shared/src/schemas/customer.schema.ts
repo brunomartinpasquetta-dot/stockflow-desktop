@@ -25,6 +25,7 @@ export const CustomerSchema = z.object({
   creditLimit: moneySchema,
   email: z.string().email().nullable(),
   facebook: z.string().nullable(),
+  active: z.boolean(),
   createdAt: timestampSchema,
   updatedAt: timestampSchema,
 });
@@ -43,6 +44,13 @@ const customerBase = z.object({
   creditLimit: moneySchema.default('0.0000'),
   email: z.string().email().nullish(),
   facebook: z.string().nullish(),
+  /**
+   * Dado de baja (migración 0045). TIENE que estar acá: zod descarta los
+   * campos que el esquema no declara, así que sin esto el «dar de baja» y el
+   * «Reactivar» se quedarían sin campos que actualizar (mismo tropiezo que
+   * tuvieron los proveedores el 8-oct-2026).
+   */
+  active: z.boolean().optional(),
 });
 
 /** Coherencia docType ↔ docNumber. */

@@ -477,7 +477,7 @@ export function createApiBridge(
       recalcularMargenes: (p) => c<never>('articles:recalcularMargenes', p),
     },
     customers: {
-      list: () => c<never>('customers:list'),
+      list: (p) => c<never>('customers:list', p),
       get: (p) => c<never>('customers:get', p),
       create: (p) => c<never>('customers:create', p),
       update: (p) => c<never>('customers:update', p),

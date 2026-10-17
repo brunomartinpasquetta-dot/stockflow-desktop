@@ -13,10 +13,8 @@ export function buildSuppliersHandlers(deps: HandlerDeps): HandlerMap {
      */
     'suppliers:list': withSession(
       deps,
-      async (payload: { incluirBaja?: boolean } | undefined, ctx): Promise<SupplierDTO[]> => {
-        const todos = await ctx.repos.suppliers.findAll();
-        return payload?.incluirBaja ? todos : todos.filter((p) => p.active !== false);
-      },
+      (payload: { incluirBaja?: boolean } | undefined, ctx): Promise<SupplierDTO[]> =>
+        payload?.incluirBaja ? ctx.repos.suppliers.findAll() : ctx.repos.suppliers.findActivos(),
     ),
     'suppliers:get': withSession(
       deps,

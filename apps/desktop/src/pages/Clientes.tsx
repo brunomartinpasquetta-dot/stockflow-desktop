@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { useCustomerBalances, useCustomerMutations, useCustomers } from '@/lib/hooks'
 import { validateCUIT } from '@/lib/cuit'
 import { formatCurrency } from '@/lib/format'
+import { Button } from '@/components/ui/button'
 import { EntityTable, type Column } from '@/components/EntityTable'
 import { EntityFormDialog, type FieldConfig } from '@/components/EntityFormDialog'
 import { useCanWrite } from '@/contexts/LicenseContext'
@@ -56,7 +57,7 @@ const customerSchema = z
   .superRefine((data, ctx) => {
     if (data.docType === 'CUIT' || data.docType === 'CUIL') {
       if (!data.docNumber || !validateCUIT(data.docNumber)) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['docNumber'], message: 'CUIT/CUIL inválido (revisá el dígito verificador)' })
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['docNumber'], message: 'CUIT/CUIL inválido. Revise el dígito verificador.' })
       }
     } else if (data.docType === 'DNI') {
       if (data.docNumber && !/^\d{7,8}$/.test(data.docNumber)) {
@@ -67,7 +68,9 @@ const customerSchema = z
 
 export function Clientes() {
   const canWrite = useCanWrite()
-  const customers = useCustomers()
+  /** Los dados de baja se esconden salvo que se los pida: ver el borrado. */
+  const [incluirBaja, setIncluirBaja] = useState(false)
+  const customers = useCustomers(incluirBaja)
   const balances = useCustomerBalances()
   const m = useCustomerMutations()
   const [formOpen, setFormOpen] = useState(false)
@@ -117,6 +120,12 @@ export function Clientes() {
         const variant = limit > 0 && debt > limit ? 'destructive' : 'warning'
         return <Badge variant={variant}>{formatCurrency(debt)}</Badge>
       },
+    },
+    // Un estado, una palabra (regla de etiquetas de la app).
+    {
+      key: 'active',
+      header: 'Estado',
+      render: (r) => (r.active === false ? 'Dado de baja' : 'Activo'),
     },
   ]
 
@@ -183,7 +192,18 @@ export function Clientes() {
 
   return (
     <div className="flex flex-col gap-3">
-      <h1 className="text-lg font-semibold">Clientes</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-lg font-semibold">Clientes</h1>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="h-4 w-4 rounded border-input"
+            checked={incluirBaja}
+            onChange={(e) => setIncluirBaja(e.target.checked)}
+          />
+          Incluir dados de baja
+        </label>
+      </div>
       <EntityTable
         readOnly={!canWrite}
         columns={columns}
@@ -191,7 +211,26 @@ export function Clientes() {
         isLoading={customers.isLoading}
         searchFields={['lastName', 'firstName', 'docNumber']}
         searchPlaceholder="Buscar por apellido, nombre o documento…"
-        extraActions={(r) => <WhatsAppButton phone={r.mobile ?? r.phone} />}
+        extraActions={(r) => (
+          <>
+            {r.active === false && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!canWrite}
+                onClick={() => {
+                  void m.update
+                    .mutateAsync({ id: r.id, data: { active: true } })
+                    .then(() => toast.success('Cliente reactivado'))
+                    .catch((err: unknown) => toast.error(err instanceof Error ? err.message : 'No se pudo reactivar'))
+                }}
+              >
+                Reactivar
+              </Button>
+            )}
+            <WhatsAppButton phone={r.mobile ?? r.phone} />
+          </>
+        )}
         newLabel="Nuevo cliente"
         emptyMessage="No hay clientes cargados"
         canDelete={(r) => r.lastName.toUpperCase() !== CONSUMIDOR_FINAL}
@@ -203,8 +242,20 @@ export function Clientes() {
           setEditing(r)
           setFormOpen(true)
         }}
+        avisoAlBorrar={null}
         onDelete={async (r) => {
-          await m.remove.mutateAsync(r.id)
+          // Un cliente con ventas, cuentas corrientes o presupuestos no se
+          // borra: se da de baja, y el historial sigue mostrando a quién se le vendió.
+          const res = await m.remove.mutateAsync(r.id)
+          if (res.dadoDeBaja) {
+            toast.success(
+              'El cliente tiene movimientos registrados: no se borró, quedó dado de baja. Ya no aparece para elegir en Ventas. ' +
+                "Para verlo o reactivarlo, tilde 'Incluir dados de baja'.",
+              { duration: 10_000 },
+            )
+          } else {
+            toast.success('Cliente borrado')
+          }
         }}
         deleteTitle={(r) => `${r.lastName}${r.firstName ? `, ${r.firstName}` : ''}`}
       />

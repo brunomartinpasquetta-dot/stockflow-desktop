@@ -34,7 +34,8 @@ function sumActive(rows: VatBookPurchaseRowDTO[], field: keyof VatBookPurchaseRo
 export function LibroIvaCompras() {
   const canView = usePermission('view_accounting')
   const companyQuery = useCompany()
-  const suppliersQuery = useSuppliers()
+  // Con dados de baja: el libro IVA de meses anteriores nombra proveedores que ya no se usan.
+  const suppliersQuery = useSuppliers(true)
 
   const [fromIso, setFromIso] = useState(() => firstOfMonthIso())
   const [toIsoVal, setToIsoVal] = useState(() => toIso(new Date()))

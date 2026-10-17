@@ -239,6 +239,12 @@ export const customers = sqliteTable(
     creditLimit: text('credit_limit').notNull().default('0.0000'),
     email: text('email'),
     facebook: text('facebook'),
+    /**
+     * Dado de baja (migración 0045): el cliente con ventas, cuentas corrientes
+     * o presupuestos no se borra, se desactiva. Deja de aparecer para elegir
+     * en Ventas y el historial sigue mostrando a quién se le vendió.
+     */
+    active: integer('active', { mode: 'boolean' }).notNull().default(true),
     createdAt: createdAtCol(),
     updatedAt: updatedAtCol(),
   },

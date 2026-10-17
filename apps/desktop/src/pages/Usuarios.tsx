@@ -7,7 +7,6 @@ import { Loader2 } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useUserMutations, useUsers } from '@/lib/hooks'
 import { ROLE_LABELS } from '@/lib/permissions'
-import { cn } from '@/lib/utils'
 import { EntityTable, type Column } from '@/components/EntityTable'
 import { EntityFormDialog, type FieldConfig } from '@/components/EntityFormDialog'
 import { useCanWrite } from '@/contexts/LicenseContext'
@@ -44,20 +43,27 @@ function UsuariosTab() {
   const m = useUserMutations()
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<UserDTO | null>(null)
+  /**
+   * Los dados de baja se esconden salvo que se los pida. La lista del servidor
+   * trae a todos a propósito: el historial (ventas, cajas, auditoría) sigue
+   * necesitando el nombre del empleado que ya no está.
+   */
+  const [incluirBaja, setIncluirBaja] = useState(false)
+  const visibles = useMemo(
+    () => (users.data ?? []).filter((u) => incluirBaja || u.active),
+    [users.data, incluirBaja],
+  )
 
-  const adminCount = useMemo(() => (users.data ?? []).filter((u) => u.role === 'admin').length, [users.data])
-  const isLastAdmin = (u: UserDTO): boolean => u.role === 'admin' && adminCount <= 1
+  // Mismo criterio que el servidor: cuenta los administradores ACTIVOS.
+  const adminCount = useMemo(() => (users.data ?? []).filter((u) => u.role === 'admin' && u.active).length, [users.data])
+  const isLastAdmin = (u: UserDTO): boolean => u.role === 'admin' && u.active && adminCount <= 1
 
-  async function toggleActive(u: UserDTO): Promise<void> {
-    if (u.active && isLastAdmin(u)) {
-      toast.error('No se puede desactivar al único administrador')
-      return
-    }
+  async function reactivar(u: UserDTO): Promise<void> {
     try {
-      await m.update.mutateAsync({ id: u.id, data: { active: !u.active } })
-      toast.success(u.active ? 'Usuario desactivado' : 'Usuario activado')
+      await m.update.mutateAsync({ id: u.id, data: { active: true } })
+      toast.success('Usuario reactivado')
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'No se pudo actualizar')
+      toast.error(err instanceof Error ? err.message : 'No se pudo reactivar')
     }
   }
 
@@ -73,21 +79,11 @@ function UsuariosTab() {
         </Badge>
       ),
     },
+    // Un estado, una palabra (regla de etiquetas de la app).
     {
       key: 'active',
       header: 'Estado',
-      render: (r) => (
-        <button
-          type="button"
-          onClick={() => void toggleActive(r)}
-          className={cn(
-            'rounded-md border px-2 py-0.5 text-xs font-medium transition-colors',
-            r.active ? 'bg-success/15 text-success hover:bg-success/25' : 'bg-muted text-muted-foreground hover:bg-muted/70',
-          )}
-        >
-          {r.active ? 'Activo' : 'Inactivo'}
-        </button>
-      ),
+      render: (r) => (r.active ? 'Activo' : 'Dado de baja'),
     },
   ]
 
@@ -142,7 +138,7 @@ function UsuariosTab() {
     if (res.dadoDeBaja) {
       toast.success(
         'El usuario tiene movimientos registrados: no se borró, quedó dado de baja. Ya no puede entrar al sistema, ' +
-          'y el historial sigue mostrando sus ventas y cierres de caja. Para reactivarlo, edítelo y tilde «Activo».',
+          "y el historial sigue mostrando sus ventas y cierres de caja. Para verlo o reactivarlo, tilde 'Incluir dados de baja'.",
         { duration: 12_000 },
       )
     } else {
@@ -152,13 +148,31 @@ function UsuariosTab() {
 
   return (
     <>
+      <div className="flex justify-end">
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="h-4 w-4 rounded border-input"
+            checked={incluirBaja}
+            onChange={(e) => setIncluirBaja(e.target.checked)}
+          />
+          Incluir dados de baja
+        </label>
+      </div>
       <EntityTable
         readOnly={!canWrite}
         columns={columns}
-        data={users.data}
+        data={visibles}
         isLoading={users.isLoading}
         searchFields={['username', 'fullName']}
         searchPlaceholder="Buscar por usuario o nombre…"
+        extraActions={(r) =>
+          r.active ? null : (
+            <Button size="sm" variant="outline" disabled={!canWrite} onClick={() => void reactivar(r)}>
+              Reactivar
+            </Button>
+          )
+        }
         newLabel="Nuevo usuario"
         emptyMessage="No hay usuarios cargados"
         canDelete={(u) => !isLastAdmin(u)}
@@ -170,6 +184,7 @@ function UsuariosTab() {
           setEditing(r)
           setFormOpen(true)
         }}
+        avisoAlBorrar={null}
         onDelete={handleDelete}
         deleteTitle={(u) => u.username}
       />

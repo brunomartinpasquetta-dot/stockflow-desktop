@@ -24,7 +24,8 @@ const PAGE_SIZE = 50
 export function HistorialCompras() {
   const canWrite = useCanWrite()
   const canVoid = usePermission('manage_purchases') && canWrite
-  const suppliersQuery = useSuppliers()
+  // Con dados de baja: el historial muestra a quién se le compró aunque hoy no se le compre.
+  const suppliersQuery = useSuppliers(true)
 
   const [fromIso, setFromIso] = useState(() => todayIso())
   const [toIso, setToIso] = useState(() => todayIso())

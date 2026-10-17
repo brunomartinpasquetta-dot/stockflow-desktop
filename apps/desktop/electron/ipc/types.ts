@@ -154,6 +154,8 @@ export interface CustomerDTO {
   creditLimit: string;
   email: string | null;
   facebook: string | null;
+  /** Dado de baja: no aparece para elegir en Ventas, pero el historial lo sigue mostrando. */
+  active: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -1325,7 +1327,7 @@ export interface PriceUpdateApplyResultDTO {
 /* ----------------------------------------------------------------------- */
 
 export type CashGeneralMovementTypeDTO = 'income' | 'expense' | 'transfer_from_daily';
-export type CashGeneralCategoryDTO = 'deposit' | 'close_deposit' | 'withdrawal' | 'service' | 'salary' | 'other';
+export type CashGeneralCategoryDTO = 'deposit' | 'close_deposit' | 'withdrawal' | 'service' | 'salary' | 'supplier_payment' | 'other';
 
 export interface CashGeneralMovementDTO {
   id: string;
@@ -2387,11 +2389,13 @@ export interface ApiSurface {
     getImageDataUrl(payload: { articleId: string }): Res<{ dataUrl: string | null }>;
   };
   customers: {
-    list(): Res<CustomerDTO[]>;
+    /** Sin payload (o `incluirBaja: false`) devuelve sólo los activos. */
+    list(payload?: { incluirBaja?: boolean }): Res<CustomerDTO[]>;
     get(payload: IdPayload): Res<CustomerDTO | null>;
     create(payload: EntityPayload): Res<CustomerDTO>;
     update(payload: UpdatePayload): Res<CustomerDTO>;
-    delete(payload: IdPayload): Res<{ deleted: true }>;
+    /** Borra, o da de baja si el cliente ya tiene movimientos. */
+    delete(payload: IdPayload): Res<BajaODeleteDTO>;
     searchByText(payload: { query: string }): Res<CustomerDTO[]>;
     findByDocNumber(payload: { docNumber: string }): Res<CustomerDTO | null>;
   };

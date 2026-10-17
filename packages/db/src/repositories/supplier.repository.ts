@@ -38,6 +38,15 @@ export class SupplierRepository extends BaseRepository<Supplier, NewSupplier> {
     return this.update(id, { active: true });
   }
 
+  /** Proveedores activos (los que se ofrecen para elegir en Compras). */
+  async findActivos(): Promise<Supplier[]> {
+    try {
+      return this.db.select().from(suppliers).where(eq(suppliers.active, true)).all();
+    } catch (err) {
+      return rethrowDbError(err);
+    }
+  }
+
   async findByCode(code: string): Promise<Supplier | null> {
     try {
       const row = this.db.select().from(suppliers).where(eq(suppliers.code, code)).get();

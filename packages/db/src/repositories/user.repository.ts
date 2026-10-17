@@ -143,6 +143,16 @@ export class UserRepository extends BaseRepository<User, NewUser> {
     }
   }
 
+  /**
+   * Reactiva un usuario dado de baja: vuelve a poder entrar al sistema. Las
+   * sesiones que tenía abiertas en las terminales no se recuperan solas; cada
+   * pedido por LAN o acceso remoto vuelve a leer `active`, así que al dar de
+   * baja dejan de valer en el acto y al reactivar alcanza con volver a entrar.
+   */
+  async reactivar(id: string): Promise<User> {
+    return this.update(id, { active: true });
+  }
+
   async findByUsername(username: string): Promise<User | null> {
     try {
       const row = this.db.select().from(users).where(eq(users.username, username)).get();
