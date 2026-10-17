@@ -4,6 +4,9 @@
     {
       "version": "1.19.0",
       "novedades": [
+        "Ventas: la venta se confirma con F2 o con el botón verde «Confirmar venta». Enter ya no confirma la venta, para que el lector de códigos de barras no la cobre solo. Lo mismo rige en la pantalla de cobro con vuelto.",
+        "Ventas: el cursor vuelve siempre al buscador de productos después de quitar un renglón, corregir una cantidad, elegir un cliente o cerrar una ventana. El código que lee el lector entra en el buscador aunque antes se haya tocado otra parte de la pantalla.",
+        "Ventas: si un código de barras queda escrito como cantidad de un renglón, el sistema no lo acepta. Se mantiene la cantidad anterior y, si el código es de un artículo, ese artículo se agrega a la venta.",
         "El administrador puede gestionar usuarios y roles también desde otras PC y desde el acceso remoto."
       ],
       "internas": true
