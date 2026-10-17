@@ -177,6 +177,9 @@ export const LAN_SERVER_DENIED_CHANNELS = new Set([
   // descargar el lector se hacen sentado en la PC servidor.
   'facturas:configurar',
   'facturas:descargarLector',
+  // Abre el Finder/Explorador EN LA PANTALLA DEL SERVIDOR: desde una terminal
+  // o desde internet no sirve de nada (la carpeta se muestra como texto).
+  'fiscal:openPdfFolder',
 ]);
 export const LAN_SERVER_DENIED_GROUPS = new Set(['maintenance']);
 
@@ -204,18 +207,35 @@ export const LAN_SERVER_DENIED_GROUPS = new Set(['maintenance']);
  */
 export const REMOTO_DENIED_GROUPS = new Set<string>([]);
 /**
- * LO ÚNICO QUE NO SE HACE DESDE AFUERA: VENDER (Bruno, 7-oct-2026).
+ * LO QUE NO SE HACE DESDE AFUERA (regla de Bruno, 7 y 10-oct-2026, revisada
+ * el 17-oct: «el acceso remoto debe permitir hacer TODO menos esto»):
  *
- * No es por seguridad sino por licencias: si desde el acceso remoto se pudiera
- * cobrar, un comercio usaría una tablet o una PC de su casa como una caja más y
- * no pagaría la terminal. Mostrador es mostrador. Todo lo DEMÁS —compras,
- * cobranzas, cuentas corrientes, artículos, precios, caja, facturación,
- * consultas— sí se hace desde afuera.
+ *  (a) VENDER. No es por seguridad sino por licencias: si desde el acceso
+ *      remoto se pudiera cobrar, un comercio usaría una tablet o una PC de su
+ *      casa como una caja más y no pagaría la terminal. Mostrador es
+ *      mostrador. Cae lo mismo todo lo que TERMINA en una venta: convertir un
+ *      pedido del catálogo o un presupuesto en venta.
+ *  (b) ABRIR y CERRAR la caja diaria (mismo motivo: la caja es de una PC del
+ *      local). Verla, ver su arqueo y registrar un ingreso o egreso suelto
+ *      (`cash:addMovement`) sí se puede.
  *
- * Devoluciones, anulaciones y cobranzas de cuenta corriente NO son vender y
- * quedan habilitadas: hacen falta justamente cuando el dueño no está.
+ * Todo lo DEMÁS —compras, cobranzas y sus anulaciones, cuentas corrientes,
+ * artículos, precios, Caja General, facturar una venta ya hecha, notas de
+ * crédito, presupuestos, usuarios, configuración, consultas— se hace desde
+ * afuera igual que sentado en el servidor, con el ROL del usuario como único
+ * filtro. Devoluciones y anulaciones NO son vender y quedan habilitadas: hacen
+ * falta justamente cuando el dueño no está.
  */
-export const REMOTO_DENIED_CHANNELS = new Set<string>(['sales:create']);
+export const REMOTO_DENIED_CHANNELS = new Set<string>([
+  'sales:create',
+  'catalogo:pedidoConvertir',
+  'quotes:convertToSale',
+  'cash:open',
+  'cash:close',
+]);
+
+/** Mensaje con que el servidor rechaza lo de arriba por la puerta del túnel. */
+export const MENSAJE_RECHAZO_REMOTO = 'Esa operación sólo puede hacerse desde el local, no por acceso remoto';
 
 /** ¿El servidor atiende este canal cuando la visita entra por el acceso remoto? */
 export function remotoAccepts(channel: string): boolean {

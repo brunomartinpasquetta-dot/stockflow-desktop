@@ -1,6 +1,6 @@
 # Acceso remoto por túnel — plan de trabajo
 
-Fecha: 22-sep-2026. Estado: **plan, nada implementado**. Base leída: `apps/desktop/electron/lan/*`, `apps/desktop/electron/preload-bridge.ts`, `apps/desktop/src/web/webBridge.ts`, `apps/desktop/electron/main.ts`, el túnel de Alpha (`~/ALPHAGESTION/alfajores-erp/src/server/tunel.ts`, `src/server/plugins/guardia-pin.ts`) y la memoria del proyecto (`cloud-vps-deploy.md`, `release-pipeline-desktop.md`, `terminal-web-modo-navegador.md`).
+Fecha: 22-sep-2026. Estado original: **plan, nada implementado**. **Actualización 17-oct-2026:** el túnel está implementado y publicado (Cloudflare Tunnel, puerta `127.0.0.1:7788`). La «lista blanca remota más chica que la de LAN» de la etapa 1 quedó descartada por Bruno (7-oct-2026): por el túnel se hace todo lo que se hace en el local salvo vender, convertir en venta y abrir/cerrar la caja diaria; ver `docs/LAN_SETUP.md` → «Acceso remoto (túnel): qué se puede y qué no». Base leída: `apps/desktop/electron/lan/*`, `apps/desktop/electron/preload-bridge.ts`, `apps/desktop/src/web/webBridge.ts`, `apps/desktop/electron/main.ts`, el túnel de Alpha (`~/ALPHAGESTION/alfajores-erp/src/server/tunel.ts`, `src/server/plugins/guardia-pin.ts`) y la memoria del proyecto (`cloud-vps-deploy.md`, `release-pipeline-desktop.md`, `terminal-web-modo-navegador.md`).
 
 ## 1. Qué se va a construir
 

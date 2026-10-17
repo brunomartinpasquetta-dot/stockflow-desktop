@@ -7,6 +7,8 @@ import { api, ApiError } from '@/lib/api'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import { AvisoRemoto } from '@/components/AvisoRemoto'
+import { esNavegador, TEXTOS_SOLO_SERVIDOR } from '@/lib/entorno'
 import type { ImportMappingDTO, ImportOptionsDTO, ImportValidationResultDTO } from '@/types/api'
 
 type Step = 'pick' | 'map' | 'validate' | 'execute'
@@ -206,10 +208,14 @@ export function ImportarStock() {
           <CardContent className="flex flex-col items-center gap-3 py-6">
             <Upload className="h-8 w-8 text-muted-foreground" />
             <p className="text-sm text-muted-foreground">Formatos soportados: .xlsx, .xls, .csv</p>
-            <Button onClick={() => void onPickFile()} disabled={parseLoading}>
-              {parseLoading && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
-              Seleccionar archivo
-            </Button>
+            {esNavegador() ? (
+              <AvisoRemoto className="max-w-xl">{TEXTOS_SOLO_SERVIDOR.importar}</AvisoRemoto>
+            ) : (
+              <Button onClick={() => void onPickFile()} disabled={parseLoading}>
+                {parseLoading && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
+                Seleccionar archivo
+              </Button>
+            )}
           </CardContent>
         </Card>
       )}

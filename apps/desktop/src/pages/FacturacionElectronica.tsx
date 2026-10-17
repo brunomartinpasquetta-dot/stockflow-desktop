@@ -15,6 +15,9 @@ import { CheckCircle2, FileKey, FolderOpen, Loader2, Plug, Plus, ShieldCheck, Tr
 
 import { api, ApiError } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
+import { useLanMode } from '@/contexts/LanContext'
+import { AvisoRemoto } from '@/components/AvisoRemoto'
+import { TEXTOS_SOLO_SERVIDOR } from '@/lib/entorno'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -47,6 +50,11 @@ function FacturacionInner() {
   const qc = useQueryClient()
   const cfgQuery = useQuery({ queryKey: ['fiscal', 'config'], queryFn: () => api.fiscal.getConfig() })
   const pointsQuery = useQuery({ queryKey: ['fiscal', 'salePoints'], queryFn: () => api.fiscal.listSalePoints() })
+  // Desde una terminal o desde el acceso remoto: el certificado y la carpeta
+  // de PDF están en la PC servidor. Todo lo demás (CUIT, puntos de venta,
+  // probar la conexión, archivar) se hace desde acá igual.
+  const esPuesto = useLanMode() === 'client'
+  const pdfFolderQuery = useQuery({ queryKey: ['fiscal', 'pdfFolder'], queryFn: () => api.fiscal.getPdfFolder(), enabled: esPuesto })
 
   const [form, setForm] = useState<SaveFiscalConfigDTO>(EMPTY)
   const [seeded, setSeeded] = useState<unknown>(undefined)
@@ -194,14 +202,17 @@ function FacturacionInner() {
           <div className="flex flex-col gap-1">
             <Label>Certificado digital</Label>
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" onClick={() => void pickCert()}>
-                <FileKey className="h-4 w-4" />
-                Elegir certificado…
-              </Button>
+              {!esPuesto && (
+                <Button variant="outline" onClick={() => void pickCert()}>
+                  <FileKey className="h-4 w-4" />
+                  Elegir certificado…
+                </Button>
+              )}
               <span className="font-mono text-xs text-muted-foreground">
                 {form.certPath || 'Ningún certificado seleccionado'}
               </span>
             </div>
+            {esPuesto && <AvisoRemoto>{TEXTOS_SOLO_SERVIDOR.certificado}</AvisoRemoto>}
             <span className="text-xs text-muted-foreground">
               La clave privada tiene que estar en la misma carpeta y con el mismo nombre, pero
               terminada en <span className="font-mono">.key</span>.
@@ -256,19 +267,31 @@ function FacturacionInner() {
               <FileKey className="h-4 w-4" />
               Archivar facturas pendientes
             </Button>
-            <Button
-              variant="outline"
-              onClick={() => {
-                void api.fiscal.openPdfFolder().catch(() => {
-                  toast.error('No se pudo abrir la carpeta de facturas')
-                })
-              }}
-              title="Cada comprobante autorizado se guarda acá en PDF, ordenado por año y mes"
-            >
-              <FolderOpen className="h-4 w-4" />
-              Abrir carpeta de facturas
-            </Button>
+            {!esPuesto && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  void api.fiscal.openPdfFolder().catch(() => {
+                    toast.error('No se pudo abrir la carpeta de facturas')
+                  })
+                }}
+                title="Cada comprobante autorizado se guarda acá en PDF, ordenado por año y mes"
+              >
+                <FolderOpen className="h-4 w-4" />
+                Abrir carpeta de facturas
+              </Button>
+            )}
           </div>
+          {esPuesto && (
+            <p className="text-xs text-muted-foreground">
+              {TEXTOS_SOLO_SERVIDOR.carpetaServidor}
+              {pdfFolderQuery.data?.folder ? (
+                <>
+                  {' '}Ruta en el servidor: <span className="font-mono">{pdfFolderQuery.data.folder}</span>
+                </>
+              ) : null}
+            </p>
+          )}
           <p className="text-xs text-muted-foreground">
             Cada comprobante que ARCA autoriza se guarda solo en PDF, ordenado por año y mes.
             La carpeta vive junto a la base de datos y las actualizaciones no la tocan.

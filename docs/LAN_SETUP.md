@@ -132,3 +132,48 @@ o reconfigurá cada cliente con la nueva IP.
 
 La impresora térmica, balanza y cajón monedero son **siempre locales** a la
 PC cliente. Configurá cada uno desde Configuración → Hardware en esa PC.
+
+## Acceso remoto (túnel): qué se puede y qué no
+
+El acceso remoto (`<comercio>.mistockflow.com`) entrega las visitas de internet
+al MISMO `LanServer`, por una puerta aparte atada a `127.0.0.1:7788`
+(`tunnelPort`). El servidor sabe que la visita «vino de afuera» por la puerta
+por la que entró, no por una cabecera. Por esa puerta no se pide el PIN de la
+red local: se entra con usuario y contraseña, y lo que cada uno puede hacer lo
+decide su ROL, igual que en el mostrador.
+
+Regla (Bruno, 7/10/17-oct-2026): **desde afuera se hace TODO lo que se hace
+sentado en la PC servidor, salvo:**
+
+| Qué | Canal | Dónde se decide | Motivo |
+|---|---|---|---|
+| Registrar una venta | `sales:create` | `REMOTO_DENIED_CHANNELS` (preload-bridge.ts) → 403 sólo por el túnel | Licencias: una tablet no puede ser una caja más sin terminal paga |
+| Convertir un pedido web o un presupuesto en venta | `catalogo:pedidoConvertir`, `quotes:convertToSale` | ídem | Terminan en una venta |
+| Abrir y cerrar la caja diaria | `cash:open`, `cash:close` | ídem | La caja es de una PC del local. Verla, su arqueo y un ingreso/egreso suelto (`cash:addMovement`) sí |
+| Restaurar respaldo, borrar la operativa, demo, instalar/configurar el lector de facturas o la IA de Flowy, abrir la carpeta de PDF | `backup:restore`, `maintenance:*`, `demo:load/remove/restart`, `facturas:configurar/descargarLector`, `assistant:ia*`, `fiscal:openPdfFolder` | `LAN_SERVER_DENIED_*` → 403 por LAN y por túnel | Tocan la propia PC servidor |
+| Licencia, updater, red, archivos y ventanas de la PC | `license:*`, `updater:*`, `lan:*`, `system:*`, `hardware:*`, `print:*`, `desktopWindow:*` | No están en `LAN_ROUTED_GROUPS`: el navegador los contesta local (`webBridge.responderLocal`) | No tienen sentido fuera de la PC |
+
+Las pantallas explican cada caso con un recuadro ámbar (`AvisoRemoto`) en lugar
+de un botón gris: Caja (abrir/cerrar), Pedidos web (registrar venta), Presupuestos
+(convertir), Backup (restaurar, abrir carpeta), Facturación electrónica
+(certificado, carpeta), foto de artículo e Importar (elegir archivo).
+
+Lo que SÍ funciona por el túnel, en el navegador del visitante:
+
+- **Exportar** Excel/PDF: se descargan en el navegador (XLSX) o salen por el
+  diálogo de impresión del navegador («Guardar como PDF»).
+- **Respaldos**: `GET /lan/respaldo?archivo=<nombre>` baja el zip con la sesión
+  (`Authorization: Bearer`) y el permiso `manage_backup`; el botón «Descargar»
+  está en Configuración → Backup.
+- **Manual**: `GET /lan/manual` sirve el PDF; el menú Ayuda lo abre en otra pestaña.
+- **Enlaces externos** (`system:openExternal`): abren otra pestaña.
+
+Pendiente (documentado, no hecho): subir desde el navegador una foto de artículo,
+un Excel para importar o el certificado de ARCA. Requiere una ruta de carga de
+archivos en el `LanServer` (hoy el cuerpo del RPC está limitado a 2 MB) y que
+los handlers reciban el contenido en vez de una ruta del disco del servidor.
+
+Inventario completo canal por canal: lo genera `scratchpad/remoto/inventario.ts`
+(lee `buildAllHandlers`, `lanServerAccepts/remotoAccepts` y `responderLocal`).
+La batería `electron/__tests__/seguridad-lan.smoke.ts` (Parte 5) recorre una
+operación por área por el túnel, con `X-Forwarded-For`, y relee la fila.

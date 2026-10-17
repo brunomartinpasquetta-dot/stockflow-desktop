@@ -3118,7 +3118,7 @@
      ],
      "tips": [
       "Si algún usuario tiene una contraseña fácil de adivinar (por ejemplo 'admin' o '1234'), el sistema no deja activarlo y dice cuál hay que cambiar en Configuración → Usuarios.",
-      "Desde internet no se puede facturar en ARCA, cambiar los datos del comercio, borrar artículos/clientes/proveedores, actualizar precios en lote ni restaurar copias: eso se hace en el local.",
+      "Desde afuera se hace todo lo que se hace sentado en la PC servidor, según el rol del usuario, salvo tres cosas: registrar ventas (incluye convertir un pedido web o un presupuesto en venta), abrir o cerrar la caja diaria, y lo que toca la propia PC servidor (restaurar un respaldo, borrar la operativa, instalar el lector de facturas o la IA de Flowy, elegir un archivo del disco). La caja abierta y su arqueo se ven, y se puede registrar un ingreso o egreso suelto. Las pantallas lo explican en un recuadro. Los respaldos del servidor se pueden descargar a la PC desde la que se entra.",
       "Sólo lo puede activar un usuario con permiso de Configuración de hardware (por defecto, el administrador)."
      ]
     },

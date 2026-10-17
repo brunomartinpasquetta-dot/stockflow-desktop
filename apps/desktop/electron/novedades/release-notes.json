@@ -7,7 +7,10 @@
         "Ventas: la venta se confirma con F2 o con el botón verde «Confirmar venta». Enter ya no confirma la venta, para que el lector de códigos de barras no la cobre solo. Lo mismo rige en la pantalla de cobro con vuelto.",
         "Ventas: el cursor vuelve siempre al buscador de productos después de quitar un renglón, corregir una cantidad, elegir un cliente o cerrar una ventana. El código que lee el lector entra en el buscador aunque antes se haya tocado otra parte de la pantalla.",
         "Ventas: si un código de barras queda escrito como cantidad de un renglón, el sistema no lo acepta. Se mantiene la cantidad anterior y, si el código es de un artículo, ese artículo se agrega a la venta.",
-        "El administrador puede gestionar usuarios y roles también desde otras PC y desde el acceso remoto."
+        "El administrador puede gestionar usuarios y roles también desde otras PC y desde el acceso remoto.",
+        "Acceso remoto: desde afuera del local se hace todo lo que se hace sentado en la PC servidor, según el rol del usuario: configuración del comercio, precios y actualizaciones masivas, artículos, clientes, proveedores, compras, cuentas corrientes con sus anulaciones y correcciones, Caja General, reportes, estadísticas, contabilidad, facturar una venta ya hecha, notas de crédito, presupuestos, auditoría, Mercado Pago y catálogo web.",
+        "Acceso remoto: no se registran ventas ni se abre o cierra la caja diaria; eso se hace desde una PC del local. La caja abierta y su arqueo se ven, y se puede registrar un ingreso o egreso suelto. Las pantallas lo explican en un recuadro en lugar de dejar un botón sin respuesta.",
+        "Acceso remoto y terminales por navegador: los respaldos del servidor se pueden descargar a la PC desde la que se entra. El manual de usuario y los enlaces externos abren en otra pestaña. Los botones que eligen un archivo o abren una carpeta de la PC servidor se reemplazan por una explicación."
       ],
       "internas": true
     },

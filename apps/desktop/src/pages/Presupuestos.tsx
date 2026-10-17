@@ -14,6 +14,9 @@ import { Boxes, FileText, Loader2, Plus, Printer, Search, ShoppingCart, Trash2, 
 import { api } from '@/lib/api'
 import { useArticles, useCompany, useCustomers, useFamilies, usePaymentMethods, useSuppliers } from '@/lib/hooks'
 import { useCanWrite } from '@/contexts/LicenseContext'
+import { useLanContext } from '@/contexts/LanContext'
+import { AvisoRemoto } from '@/components/AvisoRemoto'
+import { TEXTOS_SOLO_SERVIDOR } from '@/lib/entorno'
 import { calculateSaleTotals, lineTotal, resolvePrice } from '@/lib/pricing'
 import { formatCurrency, formatDate, parseCurrencyInput } from '@/lib/format'
 import { articleMatches, buildSearchContext } from '@/lib/articleSearch'
@@ -251,6 +254,9 @@ function QuoteDetailDialog({
   )
   const expired = isExpired(quote)
   const canConvert = quote.status !== 'converted'
+  // Convertir en venta ES vender: por acceso remoto no (el servidor rechaza
+  // `quotes:convertToSale`). El presupuesto se hace, se imprime y se borra igual.
+  const { esRemoto } = useLanContext()
 
   function buildDoc(): FormalDocData | null {
     if (!detailQuery.data || !companyQuery.data) return null
@@ -365,12 +371,13 @@ function QuoteDetailDialog({
               Eliminar
             </Button>
           )}
-          {canWrite && canConvert && (
+          {canWrite && canConvert && !esRemoto && (
             <Button onClick={() => setConverting(true)}>
               <ShoppingCart className="mr-2 h-4 w-4" /> Convertir en venta
             </Button>
           )}
         </DialogFooter>
+        {canConvert && esRemoto && <AvisoRemoto>{TEXTOS_SOLO_SERVIDOR.presupuestoRemoto}</AvisoRemoto>}
 
         {converting && (
           <ConvertDialog

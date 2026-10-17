@@ -386,7 +386,7 @@ function bootstrap(): { lanArgs: string[] } {
     isDev,
     devServerUrl: DEV_SERVER_URL,
     prodIndexHtml: PROD_INDEX_HTML,
-    manualPdfPath: app.isPackaged ? path.join(process.resourcesPath, 'manual.pdf') : path.join(HERE, '..', 'build', 'manual.pdf'),
+    manualPdfPath: rutaManual(),
     getMainWindow: () => mainWindow,
   });
 
@@ -536,6 +536,8 @@ function bootstrap(): { lanArgs: string[] } {
       // desarrollo: la interfaz compilada vive en dist/ en los dos casos.
       appVersion: app.getVersion(),
       webRoot: path.join(app.getAppPath(), 'dist'),
+      // El manual, para la pestaña del navegador (en la app abre en ventana propia).
+      manualPath: rutaManual(),
       // Fotos de facturas desde el teléfono (también salen por el túnel).
       rutaExtra: rutaFotos,
       resolveUser: async (userId: string) => {
@@ -577,6 +579,8 @@ function bootstrap(): { lanArgs: string[] } {
       licenseStatus: () => licenseManager?.getState().status ?? 'unlicensed',
       appVersion: app.getVersion(),
       webRoot: path.join(app.getAppPath(), 'dist'),
+      // El manual, para la pestaña del navegador (en la app abre en ventana propia).
+      manualPath: rutaManual(),
       // Fotos de facturas desde el teléfono (también salen por el túnel).
       rutaExtra: rutaFotos,
       resolveUser: async (userId: string) => {
@@ -631,6 +635,11 @@ function bootstrap(): { lanArgs: string[] } {
  * publica a la red: la escucha está atada a 127.0.0.1.
  */
 const PUERTO_TUNEL = 7788;
+
+/** El manual de usuario (PDF) que viaja con la app. */
+function rutaManual(): string {
+  return app.isPackaged ? path.join(process.resourcesPath, 'manual.pdf') : path.join(HERE, '..', 'build', 'manual.pdf');
+}
 
 function rutaCloudflared(): string {
   const nombre = process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared';

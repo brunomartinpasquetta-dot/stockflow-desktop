@@ -11016,7 +11016,7 @@
       "usar stockflow en el celu",
       "ver el sistema en el telefono"
      ],
-     "answer": "Con el Acceso remoto: se activa en la PC principal del local y después entrás desde la tablet o el celular con el navegador, con tu mismo usuario y contraseña. No hay que abrir puertos ni instalar nada en la tablet, y queda activado aunque el sistema se actualice.",
+     "answer": "Con el Acceso remoto: se activa en la PC principal del local y después entrás desde la tablet o el celular con el navegador, con tu mismo usuario y contraseña. No hay que abrir puertos ni instalar nada en la tablet, y queda activado aunque el sistema se actualice. Desde ahí hacés todo lo que harías en el local salvo vender y abrir o cerrar la caja (ver '¿Qué se puede hacer desde el acceso remoto?').",
      "steps": [
       "En la PC principal: Configuración → pestaña 'Acceso remoto'.",
       "Presioná 'Activar acceso remoto'. En unos segundos aparece la dirección del comercio y un código QR.",
@@ -11036,6 +11036,30 @@
       "no puedo activar acceso remoto"
      ],
      "answer": "Porque hay algún usuario con una contraseña fácil de adivinar (como 'admin' o '1234'). Como el sistema va a quedar accesible desde internet, no se activa hasta cambiarla. El aviso te dice qué usuario es: cambiale la clave en Configuración → Usuarios y volvé a tocar 'Activar acceso remoto'."
+    },
+    {
+     "id": "acceso-remoto-que-se-puede",
+     "canonical": "¿Qué se puede hacer desde el acceso remoto y qué no?",
+     "patterns": [
+      "que puedo hacer desde el acceso remoto",
+      "que no se puede hacer por acceso remoto",
+      "desde casa no me deja vender",
+      "no puedo abrir la caja desde la tablet",
+      "no me deja cerrar la caja desde afuera",
+      "desde el celular no se puede vender",
+      "acceso remoto solo lectura",
+      "acceso remoto que permite",
+      "por acceso remoto no puedo cobrar",
+      "descargar backup desde el acceso remoto",
+      "desde afuera puedo cargar compras",
+      "cobrar cuenta corriente desde casa"
+     ],
+     "answer": "Desde el acceso remoto hacés todo lo que harías sentado en la PC del negocio, con tu mismo usuario y lo que tu rol permite: artículos, precios, compras, clientes, proveedores, cuentas corrientes (cobrar, anular, corregir), Caja General, reportes, estadísticas, contabilidad, facturar una venta ya hecha, notas de crédito, presupuestos, usuarios, configuración, Mercado Pago y catálogo web. Lo que NO se hace desde afuera: registrar ventas (tampoco convertir un pedido web o un presupuesto en venta) y abrir o cerrar la caja diaria: eso es de una PC del local. La caja abierta y su arqueo se ven, y podés registrar un ingreso o egreso suelto. Tampoco lo que toca la propia PC servidor: restaurar un respaldo, borrar la operativa, instalar el lector de facturas o la IA, elegir un archivo de su disco. Los respaldos sí se pueden descargar a la PC desde la que entrás.",
+     "steps": [
+      "Si un botón no aparece y en su lugar hay un recuadro ámbar, es una de esas acciones: se hace desde una PC del local.",
+      "Para vender o abrir/cerrar la caja, usá una terminal del local (la tablet no reemplaza una caja).",
+      "Para bajar un respaldo: Configuración → Backup → 'Descargar' al lado del respaldo."
+     ]
     },
     {
      "id": "catalogo-cargar-todos",

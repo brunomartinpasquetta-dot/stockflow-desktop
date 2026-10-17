@@ -86,6 +86,39 @@ function configDesdeUrl(): LanClientConfig {
 const ok = <T,>(data: T): IpcResponse<T> => ({ ok: true, data });
 /** Aviso de los botones que eligen un archivo, en el navegador y en el acceso remoto. */
 export const MENSAJE_ELEGIR_ARCHIVO = 'Esta acción se hace desde la PC servidor.';
+/** Aviso de los botones que abren una carpeta del servidor. */
+export const MENSAJE_ABRIR_CARPETA = 'La carpeta está en la PC servidor y no se puede abrir desde acá.';
+
+/** Dirección del servidor que sirvió esta pestaña (p. ej. https://comercio.mistockflow.com). */
+export function urlDelServidor(): string {
+  return baseDelServidor(configDesdeUrl());
+}
+
+/**
+ * Baja un archivo del servidor al navegador del visitante, con la sesión de
+ * la pestaña (`Authorization: Bearer`). Lo usan las descargas que no pasan por
+ * /lan/rpc, como los respaldos (`GET /lan/respaldo`). Por la red local el
+ * servidor pide además el PIN, que viaja en la dirección.
+ */
+export async function descargarDelServidor(ruta: string, nombre: string): Promise<void> {
+  const cfg = configDesdeUrl();
+  const url = new URL(ruta, `${baseDelServidor(cfg)}/`);
+  if (cfg.token) url.searchParams.set('pin', cfg.token);
+  const sesion = localStorage.getItem(SESION_KEY);
+  const res = await fetch(url.toString(), { headers: sesion ? { authorization: `Bearer ${sesion}` } : {} });
+  if (!res.ok) {
+    let motivo = `No se pudo descargar (${res.status}).`;
+    try {
+      const cuerpo = (await res.json()) as { message?: string };
+      if (cuerpo?.message) motivo = cuerpo.message;
+    } catch {
+      /* sin cuerpo */
+    }
+    throw new Error(motivo);
+  }
+  const { descargarBlob } = await import('../lib/descargarArchivo');
+  descargarBlob(nombre, await res.blob());
+}
 const noAplica = (que: string): IpcResponse<never> => ({
   ok: false,
   code: 'BUSINESS_RULE',
@@ -104,8 +137,9 @@ const noAplica = (que: string): IpcResponse<never> => ({
  *  - `updater` / `desktopWindow`: no tienen sentido en una pestaña.
  */
 // Exportada sólo para la prueba (seguridad-lan.smoke.ts).
-export async function responderLocal(channel: string): Promise<IpcResponse<unknown>> {
+export async function responderLocal(channel: string, payload?: unknown): Promise<IpcResponse<unknown>> {
   const [grupo, metodo] = channel.split(':');
+  const hayVentana = typeof window !== 'undefined';
 
   if (grupo === 'lan') {
     if (metodo === 'getConfig') {
@@ -195,6 +229,13 @@ export async function responderLocal(channel: string): Promise<IpcResponse<unkno
   }
 
   if (grupo === 'desktopWindow' || grupo === 'windows') {
+    // El manual: en la app abre en una ventana propia; acá lo sirve el
+    // servidor como PDF y se abre en otra pestaña. Antes se contestaba
+    // `{ ok: true }` y el botón del menú no hacía nada.
+    if (metodo === 'openManual') {
+      if (hayVentana) window.open(`${urlDelServidor()}/lan/manual`, '_blank', 'noopener');
+      return ok({ created: true });
+    }
     return ok({ ok: true });   // abrir ventanas: en web se ignora
   }
 
@@ -212,6 +253,18 @@ export async function responderLocal(channel: string): Promise<IpcResponse<unkno
     // nada ni avisaba; ahora la pantalla muestra por qué.
     if (metodo === 'pickFile' || metodo === 'pickImage') {
       return { ok: false, code: 'BUSINESS_RULE', message: MENSAJE_ELEGIR_ARCHIVO };
+    }
+    // Abrir una carpeta: es del disco del servidor. Antes `{ ok: true }` y el
+    // botón quedaba mudo.
+    if (metodo === 'showInFolder') {
+      return { ok: false, code: 'BUSINESS_RULE', message: MENSAJE_ABRIR_CARPETA };
+    }
+    // Un enlace externo (la tienda del catálogo, la descarga de la versión
+    // nueva): en la app lo abre el navegador del sistema; acá, otra pestaña.
+    if (metodo === 'openExternal') {
+      const url = (payload as { url?: string } | undefined)?.url ?? '';
+      if (hayVentana && /^https?:\/\//.test(url)) window.open(url, '_blank', 'noopener');
+      return ok({ ok: true });
     }
     return ok({ ok: true });
   }
@@ -291,7 +344,7 @@ export function instalarPuenteWeb(): void {
     }
   });
   const io: BridgeIO = {
-    invoke: (channel) => responderLocal(channel),
+    invoke: (channel, payload) => responderLocal(channel, payload),
     listeners: crearListeners(),
     fetch: (input, init) => window.fetch(input, init),
     httpTimeoutMs: 15_000,

@@ -22,7 +22,15 @@
  *    aunque el escritorio del servidor tenga abierta una sesión de admin;
  *  - las claves adivinables se rechazan al crear y al editar (la de soporte no);
  *  - no se puede borrar, desactivar ni degradar al último administrador.
- * Parte 4 — el navegador avisa que elegir un archivo se hace en el servidor.
+ * Parte 4 — el navegador avisa que elegir un archivo o abrir una carpeta se
+ *  hace en el servidor; el manual y los enlaces externos abren igual.
+ * Parte 5 — ACCESO REMOTO COMPLETO (regla de Bruno, 17-oct-2026): por el túnel
+ *  (puerta 127.0.0.1 + X-Forwarded-For) un admin hace una operación de cada
+ *  área habilitada y se RELEE la fila que cambió; recibe 403 en vender, abrir
+ *  y cerrar la caja, convertir pedido o presupuesto en venta y en lo que sólo
+ *  se hace sentado en el servidor; un vendedor recibe PERMISSION_DENIED por su
+ *  rol. Además `GET /lan/respaldo` baja un respaldo con sesión y permiso, y
+ *  `GET /lan/manual` sirve el manual.
  */
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -40,7 +48,8 @@ import type { HandlerMap } from '../ipc/handler-context';
 import type { IpcResponse } from '../ipc/types';
 import { LanManager } from '../lan/LanManager';
 import { LanServer, signJwt, verifyJwt } from '../lan/LanServer';
-import { MENSAJE_ELEGIR_ARCHIVO, responderLocal } from '../../src/web/webBridge';
+import { MENSAJE_RECHAZO_REMOTO } from '../preload-bridge';
+import { MENSAJE_ABRIR_CARPETA, MENSAJE_ELEGIR_ARCHIVO, responderLocal } from '../../src/web/webBridge';
 
 let failures = 0;
 function check(label: string, ok: boolean, detail = ''): void {
@@ -81,7 +90,7 @@ function mockHandlers(): HandlerMap {
     },
   };
   for (const ch of [
-    'articles:list', 'sales:create', 'sales:get', 'cash:open', 'users:list', 'users:create',
+    'articles:list', 'sales:create', 'sales:get', 'cash:open', 'cash:close', 'cash:addMovement', 'quotes:convertToSale', 'fiscal:openPdfFolder', 'users:list', 'users:create',
     'users:update', 'users:delete', 'roles:getConfig', 'roles:setConfig', 'demo:status', 'demo:load', 'backup:list', 'backup:restore',
     'maintenance:resetOperationalData', 'license:deactivate', 'updater:quitAndInstall',
     'lan:applyAndRestart', 'system:pickFile', 'fiscal:issueInvoice', 'fiscal:listVouchers',
@@ -151,7 +160,7 @@ async function parteServidor(): Promise<void> {
     const ra = await rpc(url, { channel: canal, token: PIN }, jwtAdmin);
     check(`${canal} → 403 para vendedor y para admin`, rv.status === 403 && ra.status === 403, `${rv.status}/${ra.status}`);
   }
-  for (const canal of ['backup:restore', 'maintenance:resetOperationalData', 'demo:load']) {
+  for (const canal of ['backup:restore', 'maintenance:resetOperationalData', 'demo:load', 'fiscal:openPdfFolder']) {
     const ra = await rpc(url, { channel: canal, token: PIN }, jwtAdmin);
     check(`${canal} → 403 (se hace en el servidor)`, ra.status === 403, String(ra.status));
   }
@@ -161,7 +170,7 @@ async function parteServidor(): Promise<void> {
     const ra = await rpc(url, { channel: canal, token: PIN }, jwtAdmin);
     check(`${canal} por la red local → pasa al handler`, ra.status === 200 && ra.body?.ok === true, String(ra.status));
   }
-  for (const canal of ['users:list', 'roles:getConfig', 'demo:status', 'backup:list', 'sales:create', 'fiscal:issueInvoice', 'catalogo:pedidoConvertir', 'company:get']) {
+  for (const canal of ['users:list', 'roles:getConfig', 'demo:status', 'backup:list', 'sales:create', 'cash:open', 'cash:close', 'quotes:convertToSale', 'fiscal:issueInvoice', 'catalogo:pedidoConvertir', 'company:get']) {
     const ra = await rpc(url, { channel: canal, token: PIN }, jwtAdmin);
     check(`${canal} → pasa al handler`, ra.status === 200 && ra.body?.ok === true, String(ra.status));
   }
@@ -262,6 +271,20 @@ async function parteServidor(): Promise<void> {
     // Y la lista corta de internet se sigue aplicando por esa puerta.
     const vedado = await rpc(`http://127.0.0.1:${PUERTO_TUNEL}/lan/rpc`, { channel: 'backup:restore' }, jwtAdmin);
     check('soloTunel: los canales vedados desde internet siguen en 403', vedado.status === 403, String(vedado.status));
+    // (a) vender y lo que termina en venta; (b) abrir y cerrar la caja: 403
+    // con el aviso del acceso remoto. Ver la caja y moverla: pasan.
+    for (const canal of ['sales:create', 'catalogo:pedidoConvertir', 'quotes:convertToSale', 'cash:open', 'cash:close']) {
+      const r = await rpc(`http://127.0.0.1:${PUERTO_TUNEL}/lan/rpc`, { channel: canal }, jwtAdmin);
+      check(
+        `soloTunel: ${canal} por el acceso remoto → 403 «…no por acceso remoto»`,
+        r.status === 403 && r.body?.ok === false && r.body.message === MENSAJE_RECHAZO_REMOTO,
+        `${r.status} ${JSON.stringify(r.body)}`,
+      );
+    }
+    for (const canal of ['cash:addMovement', 'sales:get', 'articles:list']) {
+      const r = await rpc(`http://127.0.0.1:${PUERTO_TUNEL}/lan/rpc`, { channel: canal }, jwtAdmin);
+      check(`soloTunel: ${canal} por el acceso remoto → pasa al handler`, r.status === 200 && r.body?.ok === true, String(r.status));
+    }
     for (const canal of ['users:create', 'users:update', 'users:delete', 'roles:setConfig']) {
       const r = await rpc(`http://127.0.0.1:${PUERTO_TUNEL}/lan/rpc`, { channel: canal }, jwtAdmin);
       check(`soloTunel: ${canal} por el acceso remoto → pasa al handler`, r.status === 200 && r.body?.ok === true, String(r.status));
@@ -627,8 +650,288 @@ async function parteNavegador(): Promise<void> {
       JSON.stringify(r),
     );
   }
-  const ext = await responderLocal('system:openExternal');
-  check('el resto de system:* en el navegador sigue igual', ext.ok === true, JSON.stringify(ext));
+  const carpeta = await responderLocal('system:showInFolder', { path: '/x' });
+  check(
+    `system:showInFolder en el navegador → aviso «${MENSAJE_ABRIR_CARPETA}» (antes contestaba ok y el botón quedaba mudo)`,
+    carpeta.ok === false && carpeta.message === MENSAJE_ABRIR_CARPETA,
+    JSON.stringify(carpeta),
+  );
+  const ext = await responderLocal('system:openExternal', { url: 'https://ejemplo.com' });
+  check('system:openExternal en el navegador → ok (abre otra pestaña cuando hay window)', ext.ok === true, JSON.stringify(ext));
+  const manual = await responderLocal('desktopWindow:openManual');
+  check('desktopWindow:openManual en el navegador → ok (abre /lan/manual)', manual.ok === true, JSON.stringify(manual));
+  const version = await responderLocal('system:getMachineId');
+  check('el resto de system:* en el navegador sigue igual', version.ok === true, JSON.stringify(version));
+}
+
+
+/**
+ * ACCESO REMOTO COMPLETO con los handlers y la base REALES detrás de la puerta
+ * del túnel. Regla de Bruno (17-oct-2026): «el acceso remoto debe permitir
+ * hacer TODO menos lo que ya hablamos que no puede». Se hace una operación de
+ * cada área y se RELEE la fila de la base (no el «ok»).
+ */
+async function parteRemotoCompleto(): Promise<void> {
+  console.log('\n[5] Acceso remoto completo: una operación por área, rechazos de (a)(b)(c), descargas');
+  process.env.NODE_ENV = 'test';
+  process.env.STOCKFLOW_SESSION_SECRET = 'seguridad-lan-smoke';
+  const tmpDir = mkdtempSync(join(tmpdir(), 'stockflow-remoto-completo-'));
+  const dbPath = join(tmpDir, 'stockflow.db');
+  const { db } = initLocalDb(dbPath);
+  const repos = createRepositories(db);
+  const sessionStore = new SessionStore();
+  const hardware = new HardwareManager({ userDataDir: tmpDir });
+  const backup = new BackupService({ dbPath, backupDir: join(tmpDir, 'backups'), appVersion: '0.0.0-test' });
+  const handlers = buildAllHandlers({
+    db, repos, sessionStore, machineId: 'servidor-1', appVersion: '0.0.0-test', dbPath, userDataDir: tmpDir,
+    licenseManager: new LicenseManager({ userDataDir: tmpDir, machineId: 'servidor-1', apiUrl: 'http://localhost:1', publicKeyPem: '' }),
+    hardware, backup, importService: new ExcelImportService(), emit: () => {},
+  });
+  const manualPath = join(tmpDir, 'manual.pdf');
+  writeFileSync(manualPath, '%PDF-1.4\n% manual de prueba\n', 'utf8');
+  const PUERTO_LAN = 47771;
+  const PUERTO_TUNEL = 47772;
+  const server = new LanServer({
+    handlers, port: PUERTO_LAN, tunnelPort: PUERTO_TUNEL, token: PIN, jwtSecret: SECRETO, sessionStore, log: silencio,
+    manualPath,
+    resolveUser: async (id: string) => {
+      const u = await repos.users.findById(id);
+      if (!u) return null;
+      const { passwordHash: _ph, ...safe } = u;
+      void _ph;
+      return safe as unknown as U;
+    },
+  });
+  await server.start();
+  const lan = `http://127.0.0.1:${PUERTO_LAN}/lan/rpc`;
+  const tun = `http://127.0.0.1:${PUERTO_TUNEL}/lan/rpc`;
+  // Como lo manda el borde: la IP real del visitante en X-Forwarded-For.
+  const XFF = { 'x-forwarded-for': '181.44.10.20' };
+  const llamarCon = async (url: string, channel: string, payload: unknown, jwt?: string): Promise<Resp> => {
+    const headers: Record<string, string> = { 'content-type': 'application/json', ...(url === tun ? XFF : {}) };
+    if (jwt) headers.authorization = `Bearer ${jwt}`;
+    const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(url === lan ? { channel, payload, token: PIN } : { channel, payload }) });
+    let parsed: IpcResponse<unknown> | null = null;
+    try { parsed = (await res.json()) as IpcResponse<unknown>; } catch { /* sin cuerpo */ }
+    return { status: res.status, body: parsed, headers: res.headers };
+  };
+  const entrar = async (url: string, username: string, password: string): Promise<string> => {
+    const r = await llamarCon(url, 'auth:login', { username, password });
+    return (r.body as { data?: { _lanSessionToken?: string } } | null)?.data?._lanSessionToken ?? '';
+  };
+  const datos = <T,>(r: Resp): T => (r.body as { data: T }).data;
+  const codigo = (r: Resp): string => (r.body && r.body.ok === false ? r.body.code : 'ok');
+  const mensaje = (r: Resp): string => (r.body && r.body.ok === false ? r.body.message : '');
+  const paso = (r: Resp): boolean => r.status === 200 && r.body?.ok === true;
+  const negadoPorRol = (r: Resp): boolean => r.status === 200 && r.body?.ok === false && r.body.code === 'PERMISSION_DENIED';
+  const rechazoRemoto = (r: Resp): boolean => r.status === 403 && r.body?.ok === false && r.body.message === MENSAJE_RECHAZO_REMOTO;
+
+  const jwtAdmin = await entrar(tun, 'admin', 'admin36724776');
+  check('admin entra por el túnel (con X-Forwarded-For)', jwtAdmin.length > 20);
+  const vend = await llamarCon(tun, 'users:create', { username: 'vend', password: 'Mostrador.26', fullName: 'Vendedor', role: 'seller' }, jwtAdmin);
+  check('alta de vendedor por el túnel', paso(vend), JSON.stringify(vend.body).slice(0, 160));
+  const jwtVend = await entrar(tun, 'vend', 'Mostrador.26');
+  const jwtAdminLan = await entrar(lan, 'admin', 'admin36724776');
+
+  // ── Configuración del comercio
+  const up = await llamarCon(tun, 'company:upsert', { name: 'Comercio Remoto SRL', address: 'San Martín 100', phone: '3424000000' }, jwtAdmin);
+  const comp = await repos.company.getOrCreate();
+  check('company:upsert por el túnel → la fila cambió', paso(up) && comp.name === 'Comercio Remoto SRL' && comp.address === 'San Martín 100', `${codigo(up)} ${comp.name}`);
+  const upVend = await llamarCon(tun, 'company:upsert', { name: 'Intruso' }, jwtVend);
+  check('company:upsert como vendedor → PERMISSION_DENIED y la fila no cambió', negadoPorRol(upVend) && (await repos.company.getOrCreate()).name === 'Comercio Remoto SRL');
+
+  // ── Artículos y precios
+  const art = await llamarCon(tun, 'articles:create', { barcode: '7791111000011', description: 'Yerba 1kg', listPrice1: '100.0000', stock: '10.000', minStock: '1.000' }, jwtAdmin);
+  check('articles:create por el túnel', paso(art), JSON.stringify(art.body).slice(0, 160));
+  const artId = paso(art) ? datos<{ id: string }>(art).id : '';
+  const precio = await llamarCon(tun, 'priceUpdate:apply', {
+    filter: { scope: 'manual', articleIds: [artId], onlyActive: true },
+    rule: { type: 'percentage', value: '10', direction: 'increase', fields: ['listPrice1'] },
+    description: 'Suba remota',
+  }, jwtAdmin);
+  check('priceUpdate:apply por el túnel → listPrice1 100 → 110 (releído)', paso(precio) && (await repos.articles.findById(artId))?.listPrice1 === '110.0000', `${codigo(precio)} ${(await repos.articles.findById(artId))?.listPrice1}`);
+  const precioVend = await llamarCon(tun, 'priceUpdate:apply', {
+    filter: { scope: 'manual', articleIds: [artId], onlyActive: true },
+    rule: { type: 'percentage', value: '50', direction: 'increase', fields: ['listPrice1'] },
+    description: 'Intento',
+  }, jwtVend);
+  check('priceUpdate:apply como vendedor → PERMISSION_DENIED, el precio sigue en 110', negadoPorRol(precioVend) && (await repos.articles.findById(artId))?.listPrice1 === '110.0000');
+
+  // ── Compras (a cuenta del proveedor: no depende del cajón)
+  const prov = await llamarCon(tun, 'suppliers:create', { name: 'Proveedor Remoto', code: 'PR1' }, jwtAdmin);
+  const provId = paso(prov) ? datos<{ id: string }>(prov).id : '';
+  const compra = await llamarCon(tun, 'purchases:create', {
+    type: 'B', supplierId: provId, supplierInvoiceNumber: '0001-00000555', isAccountPurchase: true, updatePrices: false,
+    lines: [{ articleId: artId, quantity: '5.000', costPrice: '60.0000' }],
+  }, jwtAdmin);
+  check('purchases:create por el túnel → el stock subió de 10 a 15 (releído)', paso(compra) && (await repos.articles.findById(artId))?.stock === '15.000', `${codigo(compra)} ${mensaje(compra)} stock=${(await repos.articles.findById(artId))?.stock}`);
+  const compraVend = await llamarCon(tun, 'purchases:create', {
+    type: 'B', supplierId: provId, supplierInvoiceNumber: '0001-00000556', isAccountPurchase: true, updatePrices: false,
+    lines: [{ articleId: artId, quantity: '1.000', costPrice: '60.0000' }],
+  }, jwtVend);
+  check('purchases:create como vendedor → PERMISSION_DENIED, el stock sigue en 15', negadoPorRol(compraVend) && (await repos.articles.findById(artId))?.stock === '15.000');
+
+  // ── Caja diaria: abrir SÓLO desde el local; por el túnel se ve y se mueve
+  const abrirTun = await llamarCon(tun, 'cash:open', { openingAmount: '1000.0000' }, jwtAdmin);
+  check('cash:open por el túnel → 403 «…no por acceso remoto»', rechazoRemoto(abrirTun), `${abrirTun.status} ${JSON.stringify(abrirTun.body)}`);
+  check('y no quedó ninguna caja abierta', (await repos.cashRegisters.getCurrentOpen()) == null);
+  const abrirLan = await llamarCon(lan, 'cash:open', { openingAmount: '1000.0000' }, jwtAdminLan);
+  check('cash:open desde una terminal del local → abre', paso(abrirLan), JSON.stringify(abrirLan.body).slice(0, 160));
+  const cajaId = paso(abrirLan) ? datos<{ id: string }>(abrirLan).id : '';
+  const verCaja = await llamarCon(tun, 'cash:getCurrent', undefined, jwtAdmin);
+  check('cash:getCurrent por el túnel → se ve la caja abierta', paso(verCaja) && datos<{ id: string } | null>(verCaja)?.id === cajaId);
+  const mov = await llamarCon(tun, 'cash:addMovement', { type: 'income', description: 'Aporte desde casa', amount: '500.0000', paymentMethodId: 'pm-efectivo' }, jwtAdmin);
+  const reporte = await llamarCon(tun, 'cash:getReport', { registerId: cajaId }, jwtAdmin);
+  check('cash:addMovement por el túnel → el arqueo releído suma 1500', paso(mov) && paso(reporte) && datos<{ expectedCash: string }>(reporte).expectedCash === '1500.0000', `${codigo(mov)} ${mensaje(mov)} ${paso(reporte) ? datos<{ expectedCash: string }>(reporte).expectedCash : codigo(reporte)}`);
+  const cerrarTun = await llamarCon(tun, 'cash:close', { registerId: cajaId, closingAmount: '1500.0000' }, jwtAdmin);
+  check('cash:close por el túnel → 403 «…no por acceso remoto» y la caja sigue abierta', rechazoRemoto(cerrarTun) && (await repos.cashRegisters.findById(cajaId))?.status === 'open', `${cerrarTun.status} ${(await repos.cashRegisters.findById(cajaId))?.status}`);
+
+  // ── Cuenta corriente: la venta a cuenta se hace EN EL LOCAL; cobrar y anular, desde afuera
+  const cli = await llamarCon(tun, 'customers:create', { lastName: 'Pérez', firstName: 'Ana', docType: 'DNI', docNumber: '30111222', category: 'CF', creditLimit: '100000.0000', hasCreditAccount: true }, jwtAdmin);
+  check('customers:create por el túnel', paso(cli), JSON.stringify(cli.body).slice(0, 200));
+  const cliId = paso(cli) ? datos<{ id: string }>(cli).id : '';
+  const ventaTun = await llamarCon(tun, 'sales:create', { type: 'X', customerId: cliId, isAccountSale: true, lines: [{ articleId: artId, quantity: '1.000', unitPrice: '110.0000' }] }, jwtAdmin);
+  check('sales:create por el túnel → 403 «…no por acceso remoto» (aun a cuenta corriente)', rechazoRemoto(ventaTun), `${ventaTun.status} ${JSON.stringify(ventaTun.body)}`);
+  const ventaLan = await llamarCon(lan, 'sales:create', { type: 'X', customerId: cliId, isAccountSale: true, lines: [{ articleId: artId, quantity: '1.000', unitPrice: '110.0000' }] }, jwtAdminLan);
+  check('la misma venta desde el local → registrada', paso(ventaLan), JSON.stringify(ventaLan.body).slice(0, 200));
+  const ventaId = paso(ventaLan) ? datos<{ sale: { id: string } }>(ventaLan).sale.id : '';
+  const cuentaId = paso(ventaLan) ? datos<{ accountReceivable: { id: string } | null }>(ventaLan).accountReceivable?.id ?? '' : '';
+  const cobro = await llamarCon(tun, 'accounts:receivePayment', { accountId: cuentaId, payments: [{ paymentMethodId: 'pm-efectivo', amount: '110.0000' }], expectedAmount: '110.0000' }, jwtAdmin);
+  check('accounts:receivePayment por el túnel → la cuenta queda saldada (releída)', paso(cobro) && (await repos.accountsReceivable.findById(cuentaId))?.balance === '0.0000', `${codigo(cobro)} ${mensaje(cobro)} saldo=${(await repos.accountsReceivable.findById(cuentaId))?.balance}`);
+  const pagoId = paso(cobro) ? datos<{ payments: { id: string }[] }>(cobro).payments[0]?.id ?? '' : '';
+  const anul = await llamarCon(tun, 'accounts:anularCobro', { paymentId: pagoId, motivo: 'se cobró a la cuenta equivocada' }, jwtAdmin);
+  check('accounts:anularCobro por el túnel → la deuda VUELVE a 110 (releída)', paso(anul) && (await repos.accountsReceivable.findById(cuentaId))?.balance === '110.0000', `${codigo(anul)} ${mensaje(anul)} saldo=${(await repos.accountsReceivable.findById(cuentaId))?.balance}`);
+  // El vendedor cobra y anula cobranzas (como en el mostrador); lo que su rol
+  // no le da —borrar artículos, dar de alta proveedores— se le niega igual por el túnel.
+  const borrarVend = await llamarCon(tun, 'articles:delete', { id: artId }, jwtVend);
+  const provVend = await llamarCon(tun, 'suppliers:create', { name: 'Intruso', code: 'IN1' }, jwtVend);
+  check(
+    'articles:delete y suppliers:create como vendedor → PERMISSION_DENIED, nada cambió',
+    negadoPorRol(borrarVend) && negadoPorRol(provVend) && (await repos.articles.findById(artId)) != null && (await repos.suppliers.findOne({ code: 'IN1' })) == null,
+    `${codigo(borrarVend)}/${codigo(provVend)}`,
+  );
+  const lineaVenta = paso(ventaLan) ? datos<{ lines: { id: string }[] }>(ventaLan).lines[0]?.id ?? '' : '';
+  const devol = await llamarCon(tun, 'returns:createForSale', { saleId: ventaId, refundMethod: 'account', notes: 'cliente devolvió', lines: [{ saleLineId: lineaVenta, quantity: '1.000' }] }, jwtAdmin);
+  check('returns:createForSale por el túnel → pasa la puerta (lo decide el negocio, no el túnel)', devol.status === 200, `${devol.status} ${codigo(devol)} ${mensaje(devol).slice(0, 80)}`);
+
+  // ── Caja General
+  const saldo0 = await llamarCon(tun, 'cashGeneral:getBalance', undefined, jwtAdmin);
+  const ingreso = await llamarCon(tun, 'cashGeneral:addIncome', { amount: '2500.0000', description: 'Aporte del dueño' }, jwtAdmin);
+  const saldo1 = await llamarCon(tun, 'cashGeneral:getBalance', undefined, jwtAdmin);
+  check(
+    'cashGeneral:addIncome por el túnel → el saldo releído subió 2500',
+    paso(ingreso) && paso(saldo0) && paso(saldo1) && Number(datos<{ balance: string }>(saldo1).balance) - Number(datos<{ balance: string }>(saldo0).balance) === 2500,
+    `${codigo(ingreso)} ${mensaje(ingreso)} ${paso(saldo0) ? datos<{ balance: string }>(saldo0).balance : ''} → ${paso(saldo1) ? datos<{ balance: string }>(saldo1).balance : ''}`,
+  );
+  // Caja General la maneja el área «caja» del rol (el vendedor la tiene de
+  // fábrica, como en el mostrador); lo que es sólo del administrador se niega.
+  const bcfgVend = await llamarCon(tun, 'backup:set-config', { destination: '/tmp/intruso', autoOnCashClose: false, autoOnAppQuit: false }, jwtVend);
+  check('backup:set-config como vendedor → PERMISSION_DENIED (manage_backup es del administrador)', negadoPorRol(bcfgVend), `${bcfgVend.status} ${codigo(bcfgVend)}`);
+
+  // ── Presupuestos: se hacen desde afuera; convertir en venta, no
+  const presu = await llamarCon(tun, 'quotes:create', { customerId: cliId, lines: [{ articleId: artId, unitPrice: '110.0000', quantity: '2.000' }] }, jwtAdmin);
+  check('quotes:create por el túnel', paso(presu), JSON.stringify(presu.body).slice(0, 200));
+  const presuId = paso(presu) ? datos<{ quote: { id: string } }>(presu).quote.id : '';
+  const presuLeido = await llamarCon(tun, 'quotes:get', { id: presuId }, jwtAdmin);
+  check('quotes:get por el túnel → el presupuesto releído tiene sus 2 unidades', paso(presuLeido) && datos<{ lines: { quantity: string }[] }>(presuLeido).lines[0]?.quantity === '2.000');
+  const conv = await llamarCon(tun, 'quotes:convertToSale', { quoteId: presuId, isAccountSale: true, refreshPrices: false, payments: [] }, jwtAdmin);
+  check('quotes:convertToSale por el túnel → 403 «…no por acceso remoto» y el presupuesto sigue pendiente', rechazoRemoto(conv) && (await repos.quotes.findById(presuId))?.status !== 'converted', `${conv.status} ${JSON.stringify(conv.body)}`);
+  const pedido = await llamarCon(tun, 'catalogo:pedidoConvertir', { id: 'no-importa', paymentMethodId: 'pm-efectivo' }, jwtAdmin);
+  check('catalogo:pedidoConvertir por el túnel → 403 «…no por acceso remoto»', rechazoRemoto(pedido), `${pedido.status} ${JSON.stringify(pedido.body)}`);
+  const rechazar = await llamarCon(tun, 'catalogo:pedidoRechazar', { id: 'no-existe' }, jwtAdmin);
+  check('catalogo:pedidoRechazar por el túnel → pasa la puerta (falla por id)', rechazar.status === 200 && codigo(rechazar) === 'VALIDATION', `${rechazar.status} ${codigo(rechazar)}`);
+
+  // ── Facturación electrónica: configurar y «facturar después» pasan la puerta
+  const fcfg = await llamarCon(tun, 'fiscal:saveConfig', { environment: 'homologacion', cuit: '20111111112', businessName: 'Comercio Remoto SRL', vatCondition: 'RI', enabled: false }, jwtAdmin);
+  check('fiscal:saveConfig por el túnel → la configuración releída tiene el CUIT', paso(fcfg) && (await repos.fiscal.getConfig())?.cuit === '20111111112', `${codigo(fcfg)} ${mensaje(fcfg)}`);
+  const fact = await llamarCon(tun, 'fiscal:issueInvoice', { saleId: ventaId, salePoint: 1 }, jwtAdmin);
+  check(
+    'fiscal:issueInvoice por el túnel → llega al handler (lo frena la falta de certificado, NO el túnel)',
+    fact.status === 200 && fact.body?.ok === false && fact.body.code !== 'PERMISSION_DENIED',
+    `${fact.status} ${codigo(fact)}: ${mensaje(fact).slice(0, 90)}`,
+  );
+  const nota = await llamarCon(tun, 'fiscal:issueNote', { saleId: ventaId, salePoint: 1, kind: 'credit' }, jwtAdmin);
+  check('fiscal:issueNote por el túnel → llega al handler', nota.status === 200 && codigo(nota) !== 'PERMISSION_DENIED', `${nota.status} ${codigo(nota)}`);
+  const carpeta = await llamarCon(tun, 'fiscal:openPdfFolder', undefined, jwtAdmin);
+  const carpetaLan = await llamarCon(lan, 'fiscal:openPdfFolder', undefined, jwtAdminLan);
+  const carpetaRuta = await llamarCon(tun, 'fiscal:getPdfFolder', undefined, jwtAdmin);
+  check('fiscal:openPdfFolder (abre el Finder del servidor) → 403 por el túnel y por la red local; la ruta sí se consulta', carpeta.status === 403 && carpetaLan.status === 403 && paso(carpetaRuta), `${carpeta.status}/${carpetaLan.status}/${carpetaRuta.status}`);
+
+  // ── Otras áreas habilitadas: una lectura por cada una pasa la puerta
+  for (const [canal, payload] of [
+    ['audit:list', { page: 1, pageSize: 10 }],
+    ['accounting:getSummary', { from: Date.now() - 86_400_000, to: Date.now() }],
+    ['analytics:resumenDelDia', {}],
+    ['reports:salesByDateRange', { from: Date.now() - 86_400_000, to: Date.now() }],
+    ['mpQr:getConfig', undefined],
+    ['catalogo:syncEstado', undefined],
+    ['catalogo:pedidosListar', {}],
+    ['assistant:iaEstado', undefined],
+    ['assistant:ask', { question: '¿cuánto vendí hoy?' }],
+    ['backup:list', undefined],
+    ['users:list', undefined],
+    ['roles:getConfig', undefined],
+    ['inventory:getLowStockReport', undefined],
+    ['supplierAccounts:listBalances', undefined],
+    ['cash:listHistorical', { from: Date.now() - 86_400_000, to: Date.now() }],
+  ] as const) {
+    const r = await llamarCon(tun, canal, payload, jwtAdmin);
+    check(`${canal} por el túnel → pasa la puerta`, r.status === 200 && codigo(r) !== 'PERMISSION_DENIED', `${r.status} ${codigo(r)} ${mensaje(r).slice(0, 60)}`);
+  }
+
+  // ── (c) lo que sólo se hace sentado en el servidor, y lo que el navegador no manda
+  for (const canal of [
+    'backup:restore', 'maintenance:resetOperationalData', 'demo:load', 'demo:remove', 'demo:restart',
+    'facturas:configurar', 'facturas:descargarLector',
+    'assistant:iaConfigurar', 'assistant:iaDescargar', 'assistant:iaInstalarOllama', 'assistant:iaProbar',
+    'lan:getConfig', 'lan:applyAndRestart', 'license:getState', 'license:deactivate', 'updater:checkNow', 'updater:quitAndInstall',
+    'system:pickFile', 'system:showInFolder', 'hardware:printer:test', 'desktopWindow:open', 'print:silentCurrent',
+  ]) {
+    const r = await llamarCon(tun, canal, {}, jwtAdmin);
+    check(`${canal} por el túnel → 403 aunque sea admin`, r.status === 403, String(r.status));
+  }
+
+  // ── Descarga de un respaldo al navegador del visitante
+  const dest = join(tmpDir, 'respaldos');
+  const bcfg = await llamarCon(tun, 'backup:set-config', { destination: dest, autoOnCashClose: false, autoOnAppQuit: false }, jwtAdmin);
+  check('backup:set-config por el túnel → la carpeta releída es la nueva', paso(bcfg) && hardware.getConfig().backup.destination === dest, `${codigo(bcfg)} ${mensaje(bcfg)}`);
+  const bcrear = await llamarCon(tun, 'backup:create', undefined, jwtAdmin);
+  check('backup:create por el túnel → el archivo existe en el servidor', paso(bcrear) && existsSync(datos<{ fullPath: string }>(bcrear).fullPath), JSON.stringify(bcrear.body).slice(0, 160));
+  const entrada = paso(bcrear) ? datos<{ filename: string; fullPath: string; sizeBytes: number }>(bcrear) : null;
+  const bajar = async (url: string, archivo: string, jwt?: string, conPin = false): Promise<{ status: number; bytes: number; tipo: string | null }> => {
+    const u = new URL(url);
+    u.searchParams.set('archivo', archivo);
+    if (conPin) u.searchParams.set('pin', PIN);
+    const res = await fetch(u.toString(), { headers: { ...(url.includes(String(PUERTO_TUNEL)) ? XFF : {}), ...(jwt ? { authorization: `Bearer ${jwt}` } : {}) } });
+    const buf = Buffer.from(await res.arrayBuffer());
+    return { status: res.status, bytes: buf.length, tipo: res.headers.get('content-type') };
+  };
+  const respaldoTun = `http://127.0.0.1:${PUERTO_TUNEL}/lan/respaldo`;
+  const respaldoLan = `http://127.0.0.1:${PUERTO_LAN}/lan/respaldo`;
+  if (entrada) {
+    const ok1 = await bajar(respaldoTun, entrada.filename, jwtAdmin);
+    check('GET /lan/respaldo por el túnel con sesión de admin → baja el zip completo', ok1.status === 200 && ok1.bytes === entrada.sizeBytes && ok1.tipo === 'application/zip', JSON.stringify(ok1));
+    const sinSesion = await bajar(respaldoTun, entrada.filename);
+    check('GET /lan/respaldo sin sesión → 401', sinSesion.status === 401, String(sinSesion.status));
+    const vendedor = await bajar(respaldoTun, entrada.filename, jwtVend);
+    check('GET /lan/respaldo como vendedor → 403 (manage_backup)', vendedor.status === 403, String(vendedor.status));
+    const otro = await bajar(respaldoTun, '../stockflow.db', jwtAdmin);
+    const otro2 = await bajar(respaldoTun, 'stockflow.db', jwtAdmin);
+    check('GET /lan/respaldo con un nombre que no está en el listado → 404 (ni la base ni rutas con ..)', otro.status === 404 && otro2.status === 404, `${otro.status}/${otro2.status}`);
+    const lanSinPin = await bajar(respaldoLan, entrada.filename, jwtAdminLan);
+    const lanConPin = await bajar(respaldoLan, entrada.filename, jwtAdminLan, true);
+    check('GET /lan/respaldo por la red local: sin PIN 401, con PIN y sesión 200', lanSinPin.status === 401 && lanConPin.status === 200 && lanConPin.bytes === entrada.sizeBytes, `${lanSinPin.status}/${lanConPin.status}`);
+  }
+  const manual = await fetch(`http://127.0.0.1:${PUERTO_TUNEL}/lan/manual`, { headers: XFF });
+  const manualBytes = Buffer.from(await manual.arrayBuffer());
+  check('GET /lan/manual → el PDF del manual', manual.status === 200 && manual.headers.get('content-type') === 'application/pdf' && manualBytes.toString('utf8').startsWith('%PDF'), `${manual.status} ${manual.headers.get('content-type')}`);
+  const ping = await (await fetch(`http://127.0.0.1:${PUERTO_TUNEL}/lan/ping`, { headers: XFF })).json() as { remoto?: boolean };
+  const pingLan = await (await fetch(`http://127.0.0.1:${PUERTO_LAN}/lan/ping`)).json() as { remoto?: boolean };
+  check('el ping dice remoto:true por el túnel y false por la red local (es lo que la pantalla usa para explicar)', ping.remoto === true && pingLan.remoto === false);
+
+  await server.stop();
+  closeLocalDb(db);
+  rmSync(tmpDir, { recursive: true, force: true });
 }
 
 async function main(): Promise<void> {
@@ -636,10 +939,11 @@ async function main(): Promise<void> {
   await parteHandlers();
   await parteUsuariosRemotos();
   await parteNavegador();
+  await parteRemotoCompleto();
   /* ------------------------------------------------------------------ */
   console.log('\n[ACCESO REMOTO] desde afuera se hace todo MENOS vender');
   {
-    const { remotoAccepts, lanServerAccepts } = await import('../preload-bridge');
+    const { remotoAccepts, lanServerAccepts, REMOTO_DENIED_CHANNELS } = await import('../preload-bridge');
     // Pedido de Bruno (7-oct-2026): entrar desde afuera y encontrarse botones
     // muertos obligaba a ir hasta el local por una tarea de dos minutos. Lo que
     // protege es el usuario, su contraseña y su ROL — igual que en el mostrador.
@@ -647,6 +951,18 @@ async function main(): Promise<void> {
     // licencias: si se pudiera cobrar desde una tablet, esa tablet sería una
     // caja más sin terminal paga (Bruno, 7-oct-2026).
     check('desde afuera NO se registra una venta', remotoAccepts('sales:create') === false);
+    check(
+      'desde afuera NO se convierte un pedido ni un presupuesto en venta (terminan en una venta)',
+      remotoAccepts('catalogo:pedidoConvertir') === false && remotoAccepts('quotes:convertToSale') === false,
+    );
+    check(
+      'desde afuera NO se abre ni se cierra la caja (Bruno, 10-oct-2026); por la red local sí',
+      remotoAccepts('cash:open') === false && remotoAccepts('cash:close') === false && lanServerAccepts('cash:open') && lanServerAccepts('cash:close'),
+    );
+    check(
+      'desde afuera SÍ se ve la caja y su arqueo',
+      remotoAccepts('cash:getCurrent') && remotoAccepts('cash:getReport') && remotoAccepts('cash:listHistorical'),
+    );
     check(
       'desde afuera SÍ se mueve la caja y se cobra una cuenta corriente',
       remotoAccepts('cash:addMovement') && remotoAccepts('accounts:receivePayment'),
@@ -683,10 +999,18 @@ async function main(): Promise<void> {
         .every((c) => lanServerAccepts(c) && remotoAccepts(c)),
     );
     check(
-      'salvo vender, el túnel no recorta nada: lo que pasa por la red local pasa por el túnel',
-      ['articles:delete', 'fiscal:issueInvoice', 'company:upsert', 'purchases:create', 'priceUpdate:apply',
-       'backup:restore', 'users:create', 'roles:setConfig', 'maintenance:resetOperationalData']
+      'fuera de vender y de abrir/cerrar la caja, el túnel no recorta nada: lo que pasa por la red local pasa por el túnel',
+      ['articles:delete', 'fiscal:issueInvoice', 'fiscal:issueNote', 'company:upsert', 'purchases:create', 'priceUpdate:apply',
+       'backup:restore', 'backup:create', 'users:create', 'roles:setConfig', 'maintenance:resetOperationalData',
+       'mpQr:setupCompany', 'catalogo:syncConfigurar', 'catalogo:pedidoRechazar', 'quotes:create', 'audit:list',
+       'accounting:getSummary', 'analytics:resumenDelDia', 'assistant:ask', 'cashGeneral:addIncome', 'returns:createForSale',
+       'accounts:anularCobro', 'supplierAccounts:anularPago', 'inventory:adjustStock', 'import:execute']
         .every((c) => remotoAccepts(c) === lanServerAccepts(c)),
+    );
+    check(
+      'la lista del túnel es EXACTAMENTE vender, convertir en venta y abrir/cerrar la caja (nada más se recorta)',
+      [...REMOTO_DENIED_CHANNELS].sort().join(',') === 'cash:close,cash:open,catalogo:pedidoConvertir,quotes:convertToSale,sales:create',
+      [...REMOTO_DENIED_CHANNELS].sort().join(','),
     );
     check(
       'vender SÍ se puede desde una terminal del local',

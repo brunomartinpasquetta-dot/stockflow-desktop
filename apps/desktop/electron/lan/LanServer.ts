@@ -39,14 +39,14 @@
  *  - mDNS via `bonjour-service` cargado dinámicamente (opcional).
  */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync, statSync, promises as fsp } from 'node:fs';
+import { createReadStream, existsSync, statSync, promises as fsp } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import path from 'node:path';
 
 import type { HandlerMap } from '../ipc/handler-context';
 import type { SessionStore } from '../ipc/session-store';
 import type { IpcResponse } from '../ipc/types';
-import { lanServerAccepts, remotoAccepts } from '../preload-bridge';
+import { lanServerAccepts, MENSAJE_RECHAZO_REMOTO, remotoAccepts } from '../preload-bridge';
 import { MUTATING_VERBS } from '../ipc/audit';
 
 interface InfoCliente {
@@ -107,6 +107,12 @@ export interface LanServerOptions {
   appVersion?: string;
   /** Carpeta con la interfaz compilada, para servirla al navegador. */
   webRoot?: string;
+  /**
+   * El manual de usuario (PDF). En la app se abre en una ventana propia; en el
+   * navegador (terminal o acceso remoto) no hay ventanas, así que se sirve en
+   * `GET /lan/manual` y la pestaña lo abre como cualquier PDF.
+   */
+  manualPath?: string;
   /**
    * Rutas `/lan/foto/…` (facturas por teléfono), atendidas por fuera del RPC:
    * tienen su propia credencial, el token del enlace. Devuelve true si
@@ -533,6 +539,102 @@ export class LanServer {
     this.ultimoCambio = Date.now();
   }
 
+  /** El manual de usuario como PDF, si esta instalación lo tiene. */
+  private async servirManual(res: ServerResponse): Promise<void> {
+    const ruta = this.opts.manualPath;
+    if (!ruta || !existsSync(ruta)) {
+      sendJson(res, 404, { ok: false, code: 'NOT_FOUND', message: 'El manual no está disponible en este servidor' });
+      return;
+    }
+    const st = statSync(ruta);
+    res.writeHead(200, {
+      'Content-Type': 'application/pdf',
+      'Content-Length': String(st.size),
+      'Content-Disposition': 'inline; filename="manual-stockflow.pdf"',
+      'Cache-Control': 'no-cache',
+    });
+    createReadStream(ruta).pipe(res);
+  }
+
+  /**
+   * Quién es el visitante de un GET con `Authorization: Bearer`, o null si no
+   * hay sesión válida (ya contestó 401). Misma verificación que /lan/rpc.
+   */
+  private async usuarioDeLaSesion(req: IncomingMessage, res: ServerResponse): Promise<UserLite | null> {
+    const authHdr = (req.headers['authorization'] ?? '') as string;
+    const match = /^Bearer\s+(.+)$/.exec(authHdr.trim());
+    const verified = match ? verifyJwt(match[1] ?? '', this.jwtSecret) : null;
+    if (!verified) {
+      sendJson(res, 401, { ok: false, code: 'UNAUTHENTICATED', message: 'No hay una sesión activa' });
+      return null;
+    }
+    const u = this.opts.resolveUser ? await this.opts.resolveUser(verified.sub) : null;
+    if (!u || !u.active) {
+      sendJson(res, 401, { ok: false, code: 'UNAUTHENTICATED', message: 'Usuario no disponible' });
+      return null;
+    }
+    return u;
+  }
+
+  /**
+   * `GET /lan/respaldo?archivo=<nombre>` — baja un respaldo del servidor al
+   * navegador del visitante. Pedido de Bruno (17-oct-2026): por el acceso
+   * remoto todo tiene que funcionar, y un respaldo que queda en el disco del
+   * servidor no le sirve a quien está en su casa. Se decide con el MISMO
+   * handler que lista los respaldos (`backup:list`, que exige el permiso
+   * `manage_backup` sobre el usuario de la sesión): sólo se sirve un archivo
+   * que ese listado contenga, por su nombre, nunca por una ruta del pedido.
+   */
+  private async servirRespaldo(req: IncomingMessage, res: ServerResponse, esTunel: boolean): Promise<void> {
+    if (!isLanRemote(req.socket.remoteAddress ?? '')) {
+      sendJson(res, 403, { ok: false, code: 'PERMISSION_DENIED', message: 'Origen no permitido' });
+      return;
+    }
+    if (!esTunel && !mismoToken(new URL(req.url ?? '/', 'http://x').searchParams.get('pin'), this.opts.token)) {
+      sendJson(res, 401, { ok: false, code: 'UNAUTHENTICATED', message: 'Token inválido' });
+      return;
+    }
+    const user = await this.usuarioDeLaSesion(req, res);
+    if (!user) return;
+    const nombre = new URL(req.url ?? '/', 'http://x').searchParams.get('archivo') ?? '';
+    const listar = this.opts.handlers['backup:list'];
+    if (!listar || !this.opts.sessionStore) {
+      sendJson(res, 404, { ok: false, code: 'NOT_FOUND', message: 'Los respaldos no están disponibles en este servidor' });
+      return;
+    }
+    let lista: IpcResponse<unknown>;
+    try {
+      lista = (await this.opts.sessionStore.runWith(
+        user as unknown as Parameters<SessionStore['runWith']>[0],
+        'lan-impersonation',
+        () => listar(undefined) as Promise<IpcResponse<unknown>>,
+      )) as IpcResponse<unknown>;
+    } catch (err) {
+      this.log.error(`respaldo: backup:list tiró: ${err instanceof Error ? err.message : String(err)}`);
+      sendJson(res, 500, { ok: false, code: 'INTERNAL', message: 'Error interno' });
+      return;
+    }
+    if (!lista.ok) {
+      sendJson(res, lista.code === 'PERMISSION_DENIED' ? 403 : 400, lista);
+      return;
+    }
+    const entrada = (lista.data as { filename: string; fullPath: string; sizeBytes: number }[])
+      .find((b) => b.filename === nombre && path.basename(b.fullPath) === nombre);
+    if (!entrada || !existsSync(entrada.fullPath)) {
+      sendJson(res, 404, { ok: false, code: 'NOT_FOUND', message: 'Ese respaldo no existe' });
+      return;
+    }
+    this.touchClient(req, { usuario: user.fullName, ultimaAccion: 'respaldo:descargar', via: 'navegador' });
+    res.writeHead(200, {
+      'Content-Type': 'application/zip',
+      'Content-Length': String(statSync(entrada.fullPath).size),
+      'Content-Disposition': `attachment; filename="${entrada.filename.replace(/[^\w.-]/g, '_')}"`,
+      'Cache-Control': 'no-store',
+      'Access-Control-Allow-Origin': '*',
+    });
+    createReadStream(entrada.fullPath).pipe(res);
+  }
+
   /** Segundos que le faltan a `clave` para salir del bloqueo; 0 si no está bloqueada. */
   private segundosBloqueada(clave: string, max: number): number {
     const ahora = Date.now();
@@ -595,6 +697,17 @@ export class LanServer {
       this.touchClient(req, { via: 'navegador' });
       const desde = Number(new URL(req.url, 'http://x').searchParams.get('since') ?? 0);
       sendJson(res, 200, { changed: this.ultimoCambio > desde, at: this.ultimoCambio });
+      return;
+    }
+    // El manual de usuario para la pestaña del navegador (ver `manualPath`).
+    if (req.method === 'GET' && req.url?.split('?')[0] === '/lan/manual') {
+      await this.servirManual(res);
+      return;
+    }
+    // Un respaldo del servidor, para bajarlo al navegador del visitante (ver
+    // `servirRespaldo`): necesita la sesión y el permiso de respaldos.
+    if (req.method === 'GET' && req.url?.startsWith('/lan/respaldo')) {
+      await this.servirRespaldo(req, res, esTunel);
       return;
     }
     // La interfaz servida al navegador. Permite que una PC vieja (Windows 7,
@@ -667,11 +780,7 @@ export class LanServer {
     // una tablet no funcione como una caja más. Lo demás lo decide el ROL del
     // usuario, entre desde donde entre. Ver REMOTO_DENIED_CHANNELS.
     if (esTunel && !remotoAccepts(channel)) {
-      sendJson(res, 403, {
-        ok: false,
-        code: 'PERMISSION_DENIED',
-        message: 'Esa operación sólo puede hacerse desde el local, no por acceso remoto',
-      });
+      sendJson(res, 403, { ok: false, code: 'PERMISSION_DENIED', message: MENSAJE_RECHAZO_REMOTO });
       return;
     }
     const handler = Object.prototype.hasOwnProperty.call(this.opts.handlers, channel)

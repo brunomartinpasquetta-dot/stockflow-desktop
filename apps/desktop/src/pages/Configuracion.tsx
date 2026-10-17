@@ -11,6 +11,9 @@ import { EspejoCatalogo } from './Empresa'
 import { FlowyIAConfig } from '@/components/FlowyIAConfig'
 import { FacturasTelefonoConfig } from '@/components/FacturasTelefonoConfig'
 import { useAuth } from '@/contexts/AuthContext'
+import { useLanMode } from '@/contexts/LanContext'
+import { AvisoRemoto } from '@/components/AvisoRemoto'
+import { esNavegador, TEXTOS_SOLO_SERVIDOR } from '@/lib/entorno'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ETIQUETAS_TEMA, guardarTema, leerTema, type Tema } from '@/lib/tema'
 import { Button } from '@/components/ui/button'
@@ -576,6 +579,25 @@ function ScaleSection() {
 function BackupSection() {
   const dbPathQuery = useQuery({ queryKey: ['system', 'dbPath'], queryFn: () => api.system.getDbPath() })
   const qc = useQueryClient()
+  // Desde una terminal o desde el acceso remoto los respaldos son los del
+  // SERVIDOR: se configuran, se crean y se listan igual, pero no se restauran
+  // (reemplaza la base y reinicia esa PC) ni se abre su carpeta. En el
+  // navegador, además, cada respaldo se puede DESCARGAR a esta PC.
+  const esPuesto = useLanMode() === 'client'
+  const enNavegador = esNavegador()
+  const [descargando, setDescargando] = useState<string | null>(null)
+  async function descargar(b: BackupEntryDTO): Promise<void> {
+    setDescargando(b.filename)
+    try {
+      const { descargarDelServidor } = await import('@/web/webBridge')
+      await descargarDelServidor(`/lan/respaldo?archivo=${encodeURIComponent(b.filename)}`, b.filename)
+      toast.success(`Se descargó ${b.filename}`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'No se pudo descargar el respaldo')
+    } finally {
+      setDescargando(null)
+    }
+  }
   const cfgQuery = useQuery({ queryKey: ['backup', 'config'], queryFn: () => api.backup.getConfig() })
   const listQuery = useQuery({ queryKey: ['backup', 'list'], queryFn: () => api.backup.list() })
 
@@ -654,17 +676,24 @@ function BackupSection() {
                 {dbPathQuery.data?.dbPath ?? '—'}
               </p>
             </div>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                const ruta = dbPathQuery.data?.dbPath
-                if (ruta) void api.system.showInFolder(ruta).catch(() => toast.error('No se pudo abrir la carpeta'))
-              }}
-            >
-              Abrir carpeta
-            </Button>
+            {!esPuesto && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const ruta = dbPathQuery.data?.dbPath
+                  if (ruta) void api.system.showInFolder(ruta).catch(() => toast.error('No se pudo abrir la carpeta'))
+                }}
+              >
+                Abrir carpeta
+              </Button>
+            )}
           </div>
+          {esPuesto && (
+            <p className="text-xs text-muted-foreground">
+              {TEXTOS_SOLO_SERVIDOR.carpetaServidor} La carpeta de destino también es de la PC servidor.
+            </p>
+          )}
           <p className="text-xs text-muted-foreground">
             Recomendamos un directorio sincronizado con la nube (Dropbox, Google Drive, OneDrive).
           </p>
@@ -682,6 +711,12 @@ function BackupSection() {
 
         <div>
           <Label className="text-xs uppercase tracking-wide text-muted-foreground">Backups existentes</Label>
+          {esPuesto && (
+            <AvisoRemoto className="mt-1">
+              {TEXTOS_SOLO_SERVIDOR.restaurar}
+              {enNavegador ? ' Desde acá puede descargar cada respaldo a esta PC.' : ''}
+            </AvisoRemoto>
+          )}
           {listQuery.data && listQuery.data.length > 0 ? (
             <div className="mt-1 rounded-md border">
               <table className="w-full text-sm">
@@ -700,9 +735,16 @@ function BackupSection() {
                       <td className="px-2 py-1 text-right">{formatBytes(b.sizeBytes)}</td>
                       <td className="px-2 py-1">{formatDate(b.createdAt)}</td>
                       <td className="px-2 py-1 text-right">
-                        <Button variant="ghost" size="sm" onClick={() => setConfirmRestore(b)}>
-                          Restaurar
-                        </Button>
+                        {enNavegador ? (
+                          <Button variant="ghost" size="sm" disabled={descargando !== null} onClick={() => void descargar(b)}>
+                            {descargando === b.filename && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
+                            Descargar
+                          </Button>
+                        ) : esPuesto ? null : (
+                          <Button variant="ghost" size="sm" onClick={() => setConfirmRestore(b)}>
+                            Restaurar
+                          </Button>
+                        )}
                       </td>
                     </tr>
                   ))}

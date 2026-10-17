@@ -28,6 +28,9 @@ import {
 import { api, ApiError } from '@/lib/api'
 import { formatCurrency, formatRelativeTime } from '@/lib/format'
 import { useCompany } from '@/lib/hooks'
+import { useLanContext } from '@/contexts/LanContext'
+import { AvisoRemoto } from '@/components/AvisoRemoto'
+import { TEXTOS_SOLO_SERVIDOR } from '@/lib/entorno'
 import { useWindowNav } from '@/lib/useWindowNav'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -90,6 +93,9 @@ function Pedido({ p, onCambio }: { p: PedidoWebDTO; onCambio: () => void }) {
   const metodos = (metodosQuery.data ?? []).filter((m) => m.active)
   const metodoMp = metodos.find((m) => m.type === 'mp')
   const openInWindow = useWindowNav()
+  // Convertir un pedido en venta TERMINA en una venta: por acceso remoto no
+  // (el servidor rechaza `catalogo:pedidoConvertir`). Rechazarlo sí se puede.
+  const { esRemoto } = useLanContext()
 
   // Ya pagado en el catálogo (Mercado Pago): se registra con ese medio, sin
   // preguntarle al comerciante cómo lo cobró — ya se cobró.
@@ -228,8 +234,9 @@ function Pedido({ p, onCambio }: { p: PedidoWebDTO; onCambio: () => void }) {
                 cargado en Medios de pago. Seleccione uno para poder registrarlo.
               </p>
             )}
+            {esRemoto && <AvisoRemoto>{TEXTOS_SOLO_SERVIDOR.pedidoRemoto}</AvisoRemoto>}
             <div className="flex flex-wrap items-end gap-2">
-              {p.pagado ? (
+              {esRemoto ? null : p.pagado ? (
                 <>
                   {!metodoMp && (
                     <div className="flex min-w-56 flex-1 flex-col gap-1">

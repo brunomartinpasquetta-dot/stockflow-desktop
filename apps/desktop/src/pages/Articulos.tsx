@@ -58,6 +58,7 @@ import {
 } from '@/components/ui/table'
 import { useCanWrite } from '@/contexts/LicenseContext'
 import { usePermission } from '@/contexts/AuthContext'
+import { esNavegador, TEXTOS_SOLO_SERVIDOR } from '@/lib/entorno'
 import {
   useArticleMutations,
   useArticlePriceHistory,
@@ -1492,6 +1493,9 @@ function ArticleImagePicker(props: ArticleImagePickerProps): React.ReactElement 
 
   const dataUrl = imgQuery.data?.dataUrl ?? null
   const hasImage = !!imagePath || !!pendingSource
+  // En el navegador (terminal o acceso remoto) no hay selector de archivos:
+  // la foto se carga desde la PC servidor. Se explica en lugar del botón.
+  const enNavegador = esNavegador()
 
   return (
     <div className="flex flex-col gap-2">
@@ -1506,15 +1510,18 @@ function ArticleImagePicker(props: ArticleImagePickerProps): React.ReactElement 
           <span className="text-center">Sin imagen</span>
         )}
       </div>
+      {enNavegador && <p className="text-xs text-muted-foreground">{TEXTOS_SOLO_SERVIDOR.fotoArticulo}</p>}
       <div className="flex gap-2">
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={disabled}
-          onClick={pickAndUpload}
-        >
-          {hasImage ? 'Cambiar' : 'Cargar imagen'}
-        </Button>
+        {!enNavegador && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={disabled}
+            onClick={pickAndUpload}
+          >
+            {hasImage ? 'Cambiar' : 'Cargar imagen'}
+          </Button>
+        )}
         {hasImage && (
           <Button size="sm" variant="outline" disabled={disabled} onClick={remove}>
             Quitar

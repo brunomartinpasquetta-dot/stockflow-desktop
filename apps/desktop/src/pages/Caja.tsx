@@ -7,6 +7,9 @@ import { Loader2, Plus, Wallet } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useCashMutations, useCashReport, useCurrentCash, usePaymentMethods } from '@/lib/hooks'
 import { useAuth, usePermission } from '@/contexts/AuthContext'
+import { useLanContext } from '@/contexts/LanContext'
+import { AvisoRemoto } from '@/components/AvisoRemoto'
+import { TEXTOS_SOLO_SERVIDOR } from '@/lib/entorno'
 import { useCanWrite } from '@/contexts/LicenseContext'
 import { usePrintCashClose } from '@/lib/usePrint'
 import { formatCurrency, formatDateTime, parseCurrencyInput } from '@/lib/format'
@@ -57,6 +60,10 @@ function SummaryCard({ label, value, accent }: { label: string; value: string; a
 function CajaCerrada() {
   const { open } = useCashMutations()
   const canWrite = useCanWrite()
+  // POR ACCESO REMOTO NO SE ABRE LA CAJA (Bruno, 10-oct-2026): la caja es de
+  // una PC del local, como la venta. El servidor lo rechaza (`cash:open` en
+  // REMOTO_DENIED_CHANNELS); acá se explica en vez de dejar un botón muerto.
+  const { esRemoto } = useLanContext()
   const [amount, setAmount] = useState('0')
   /**
    * El cambio que dejó el cierre anterior se propone como apertura: es
@@ -104,38 +111,46 @@ function CajaCerrada() {
           <CardTitle className="text-lg">Caja cerrada</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          <p className="text-sm text-muted-foreground">
-            Para registrar ventas hay que abrir la caja. Ingrese el monto inicial en efectivo del cajón.
-          </p>
-          {cambioSugerido != null && (
+          {esRemoto ? (
+            <AvisoRemoto>{TEXTOS_SOLO_SERVIDOR.cajaRemoto}</AvisoRemoto>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Para registrar ventas hay que abrir la caja. Ingrese el monto inicial en efectivo del cajón.
+            </p>
+          )}
+          {!esRemoto && cambioSugerido != null && (
             <p className="rounded-md bg-muted px-3 py-2 text-sm">
               El cierre anterior dejó{' '}
               <span className="font-semibold tabular-nums">{formatCurrency(cambioSugerido)}</span> de
               cambio en el cajón. Si es lo que hay, deje el monto como está.
             </p>
           )}
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="apertura">Monto inicial</Label>
-            <CurrencyInput
-              id="apertura"
-              autoFocus
-              value={amount}
-              onChange={setAmount}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') void abrir()
-              }}
-            />
-          </div>
-          <Button
-            variant="success"
-            className="w-full"
-            onClick={() => void abrir()}
-            disabled={open.isPending || !canWrite}
-            title={canWrite ? undefined : 'Suscripción suspendida — sólo lectura'}
-          >
-            {open.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-            Abrir caja
-          </Button>
+          {!esRemoto && (
+            <>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="apertura">Monto inicial</Label>
+                <CurrencyInput
+                  id="apertura"
+                  autoFocus
+                  value={amount}
+                  onChange={setAmount}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void abrir()
+                  }}
+                />
+              </div>
+              <Button
+                variant="success"
+                className="w-full"
+                onClick={() => void abrir()}
+                disabled={open.isPending || !canWrite}
+                title={canWrite ? undefined : 'Suscripción suspendida — sólo lectura'}
+              >
+                {open.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                Abrir caja
+              </Button>
+            </>
+          )}
         </CardContent>
       </Card>
     </div>
@@ -149,6 +164,9 @@ function CajaAbierta({ registerId, onCloseComplete }: { registerId: string; onCl
   const canWrite = useCanWrite()
   const canMove = usePermission('add_cash_movement') && canWrite
   const { currentUser } = useAuth()
+  // Por acceso remoto la caja se VE (arqueo, movimientos, ingreso o egreso
+  // suelto) pero no se CIERRA: el cierre es de una PC del local.
+  const { esRemoto } = useLanContext()
   const companyQuery = useQuery({ queryKey: ['company'], queryFn: api.company.get })
   const paymentMethodsQuery = usePaymentMethods()
   const printCashClose = usePrintCashClose()
@@ -200,12 +218,12 @@ function CajaAbierta({ registerId, onCloseComplete }: { registerId: string; onCl
   useEffect(() => {
     if (searchParamsOpen.get('action') === 'close') {
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setCloseOpen(true)
+      if (!esRemoto) setCloseOpen(true)
       const next = new URLSearchParams(searchParamsOpen)
       next.delete('action')
       setSearchParamsOpen(next, { replace: true })
     }
-  }, [searchParamsOpen, setSearchParamsOpen])
+  }, [searchParamsOpen, setSearchParamsOpen, esRemoto])
 
   const r = report.data
   const movimientosFiltrados = useMemo(() => {
@@ -364,14 +382,18 @@ function CajaAbierta({ registerId, onCloseComplete }: { registerId: string; onCl
             {r ? `Caja #${r.register.number} abierta desde ${formatDateTime(r.register.openDate)}` : 'Cargando…'}
           </p>
         </div>
-        <Button
-          variant="destructive"
-          onClick={() => setCloseOpen(true)}
-          disabled={!canWrite}
-          title={canWrite ? undefined : 'Suscripción suspendida — sólo lectura'}
-        >
-          Cerrar caja
-        </Button>
+        {esRemoto ? (
+          <AvisoRemoto className="max-w-xl">{TEXTOS_SOLO_SERVIDOR.cajaRemoto}</AvisoRemoto>
+        ) : (
+          <Button
+            variant="destructive"
+            onClick={() => setCloseOpen(true)}
+            disabled={!canWrite}
+            title={canWrite ? undefined : 'Suscripción suspendida — sólo lectura'}
+          >
+            Cerrar caja
+          </Button>
+        )}
       </div>
 
       {/* Nombres (pedido de Bruno, 7-oct-2026): «Ingresos totales» en vez de
