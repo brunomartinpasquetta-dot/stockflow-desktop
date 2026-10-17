@@ -84,6 +84,8 @@ function configDesdeUrl(): LanClientConfig {
 }
 
 const ok = <T,>(data: T): IpcResponse<T> => ({ ok: true, data });
+/** Aviso de los botones que eligen un archivo, en el navegador y en el acceso remoto. */
+export const MENSAJE_ELEGIR_ARCHIVO = 'Esta acción se hace desde la PC servidor.';
 const noAplica = (que: string): IpcResponse<never> => ({
   ok: false,
   code: 'BUSINESS_RULE',
@@ -101,7 +103,8 @@ const noAplica = (que: string): IpcResponse<never> => ({
  *    crudos, que necesita acceso directo al puerto de la impresora.
  *  - `updater` / `desktopWindow`: no tienen sentido en una pestaña.
  */
-async function responderLocal(channel: string): Promise<IpcResponse<unknown>> {
+// Exportada sólo para la prueba (seguridad-lan.smoke.ts).
+export async function responderLocal(channel: string): Promise<IpcResponse<unknown>> {
   const [grupo, metodo] = channel.split(':');
 
   if (grupo === 'lan') {
@@ -202,6 +205,13 @@ async function responderLocal(channel: string): Promise<IpcResponse<unknown>> {
     if (metodo === 'getVersion') {
       const cfg = configDesdeUrl();
       return ok({ version: await pedirVersion(baseDelServidor(cfg)) });
+    }
+    // Elegir un archivo (foto de artículo, Excel a importar, certificado de
+    // ARCA): el archivo lo tiene que leer el SERVIDOR, que no ve el disco de
+    // esta PC. Antes se contestaba `{ ok: true }` sin ruta y el botón no hacía
+    // nada ni avisaba; ahora la pantalla muestra por qué.
+    if (metodo === 'pickFile' || metodo === 'pickImage') {
+      return { ok: false, code: 'BUSINESS_RULE', message: MENSAJE_ELEGIR_ARCHIVO };
     }
     return ok({ ok: true });
   }

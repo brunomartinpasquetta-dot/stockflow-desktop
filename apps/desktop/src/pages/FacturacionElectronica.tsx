@@ -93,8 +93,13 @@ function FacturacionInner() {
   })
 
   async function pickCert(): Promise<void> {
-    const r = await api.system.pickFile([{ name: 'Certificado', extensions: ['crt', 'pem', 'cer'] }])
-    if (r.filePath) setForm((f) => ({ ...f, certPath: r.filePath }))
+    try {
+      const r = await api.system.pickFile([{ name: 'Certificado', extensions: ['crt', 'pem', 'cer'] }])
+      if (r.filePath) setForm((f) => ({ ...f, certPath: r.filePath }))
+    } catch (err) {
+      // En el navegador / acceso remoto no hay selector de archivos: se avisa.
+      toast.error(err instanceof ApiError ? err.message : 'No se pudo elegir el archivo')
+    }
   }
 
   const canEnable = Boolean(form.cuit && form.certPath)

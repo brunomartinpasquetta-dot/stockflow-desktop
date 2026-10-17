@@ -6,7 +6,8 @@
  * Parte 1 — LanServer con handlers mock:
  *  - un JWT firmado con el PIN (el secreto viejo) es rechazado (C3);
  *  - canales fuera de la lista LAN → 403 aunque la sesión sea de admin (A9);
- *  - escrituras de usuarios/roles/demo, restore y mantenimiento → 403;
+ *  - escrituras de demo, restore y mantenimiento → 403; las de usuarios y
+ *    roles SÍ pasan al handler (las frena el rol, no la puerta: oct-2026);
  *  - 6 PIN equivocados → 429 con Retry-After, y el bloqueo tapa también al
  *    intento correcto; 10 logins fallidos → 429;
  *  - licencia readOnly/revocada: escrituras 403, lecturas y login pasan.
@@ -15,6 +16,13 @@
  *    article-images/ no se lee ni se borra (A10);
  *  - company:get como vendedor no trae catalogoToken;
  *  - catalogo:* exige permiso según el canal.
+ * Parte 3 — LanServer + handlers reales (red local y acceso remoto):
+ *  - un admin crea, edita y borra usuarios y cambia roles desde otra PC y
+ *    desde el túnel; un vendedor o un encargado reciben PERMISSION_DENIED,
+ *    aunque el escritorio del servidor tenga abierta una sesión de admin;
+ *  - las claves adivinables se rechazan al crear y al editar (la de soporte no);
+ *  - no se puede borrar, desactivar ni degradar al último administrador.
+ * Parte 4 — el navegador avisa que elegir un archivo se hace en el servidor.
  */
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,6 +40,7 @@ import type { HandlerMap } from '../ipc/handler-context';
 import type { IpcResponse } from '../ipc/types';
 import { LanManager } from '../lan/LanManager';
 import { LanServer, signJwt, verifyJwt } from '../lan/LanServer';
+import { MENSAJE_ELEGIR_ARCHIVO, responderLocal } from '../../src/web/webBridge';
 
 let failures = 0;
 function check(label: string, ok: boolean, detail = ''): void {
@@ -73,7 +82,7 @@ function mockHandlers(): HandlerMap {
   };
   for (const ch of [
     'articles:list', 'sales:create', 'sales:get', 'cash:open', 'users:list', 'users:create',
-    'roles:getConfig', 'roles:setConfig', 'demo:status', 'demo:load', 'backup:list', 'backup:restore',
+    'users:update', 'users:delete', 'roles:getConfig', 'roles:setConfig', 'demo:status', 'demo:load', 'backup:list', 'backup:restore',
     'maintenance:resetOperationalData', 'license:deactivate', 'updater:quitAndInstall',
     'lan:applyAndRestart', 'system:pickFile', 'fiscal:issueInvoice', 'fiscal:listVouchers',
     'catalogo:pedidoConvertir', 'catalogo:pedidosListar', 'company:get', 'company:upsert',
@@ -142,9 +151,15 @@ async function parteServidor(): Promise<void> {
     const ra = await rpc(url, { channel: canal, token: PIN }, jwtAdmin);
     check(`${canal} → 403 para vendedor y para admin`, rv.status === 403 && ra.status === 403, `${rv.status}/${ra.status}`);
   }
-  for (const canal of ['backup:restore', 'maintenance:resetOperationalData', 'users:create', 'roles:setConfig', 'demo:load']) {
+  for (const canal of ['backup:restore', 'maintenance:resetOperationalData', 'demo:load']) {
     const ra = await rpc(url, { channel: canal, token: PIN }, jwtAdmin);
     check(`${canal} → 403 (se hace en el servidor)`, ra.status === 403, String(ra.status));
+  }
+  // Usuarios y roles: la puerta ya no los frena (la Parte 3 prueba que los
+  // frena el ROL, con los handlers reales).
+  for (const canal of ['users:create', 'users:update', 'users:delete', 'roles:setConfig']) {
+    const ra = await rpc(url, { channel: canal, token: PIN }, jwtAdmin);
+    check(`${canal} por la red local → pasa al handler`, ra.status === 200 && ra.body?.ok === true, String(ra.status));
   }
   for (const canal of ['users:list', 'roles:getConfig', 'demo:status', 'backup:list', 'sales:create', 'fiscal:issueInvoice', 'catalogo:pedidoConvertir', 'company:get']) {
     const ra = await rpc(url, { channel: canal, token: PIN }, jwtAdmin);
@@ -247,6 +262,10 @@ async function parteServidor(): Promise<void> {
     // Y la lista corta de internet se sigue aplicando por esa puerta.
     const vedado = await rpc(`http://127.0.0.1:${PUERTO_TUNEL}/lan/rpc`, { channel: 'backup:restore' }, jwtAdmin);
     check('soloTunel: los canales vedados desde internet siguen en 403', vedado.status === 403, String(vedado.status));
+    for (const canal of ['users:create', 'users:update', 'users:delete', 'roles:setConfig']) {
+      const r = await rpc(`http://127.0.0.1:${PUERTO_TUNEL}/lan/rpc`, { channel: canal }, jwtAdmin);
+      check(`soloTunel: ${canal} por el acceso remoto → pasa al handler`, r.status === 200 && r.body?.ok === true, String(r.status));
+    }
 
     // Nada en el puerto de la red local: es el punto de todo el modo.
     let escuchaEnLaRed = false;
@@ -392,13 +411,231 @@ async function parteHandlers(): Promise<void> {
   rmSync(tmpDir, { recursive: true, force: true });
 }
 
+/**
+ * Usuarios y roles desde otra PC y desde el acceso remoto, con los handlers y
+ * la base REALES detrás del LanServer (red local con PIN y puerta del túnel).
+ * Lo que tiene que sostener: la puerta deja pasar, el ROL del usuario remoto
+ * (no el de quien esté sentado en el servidor) decide, las claves adivinables
+ * no entran y el sistema nunca queda sin un administrador activo.
+ */
+async function parteUsuariosRemotos(): Promise<void> {
+  console.log('\n[3] Usuarios y roles desde otra PC y desde el acceso remoto (handlers reales)');
+  process.env.NODE_ENV = 'test';
+  process.env.STOCKFLOW_SESSION_SECRET = 'seguridad-lan-smoke';
+  const tmpDir = mkdtempSync(join(tmpdir(), 'stockflow-usuarios-remotos-'));
+  const dbPath = join(tmpDir, 'stockflow.db');
+  const { db } = initLocalDb(dbPath);
+  const repos = createRepositories(db);
+  const sessionStore = new SessionStore();
+  const handlers = buildAllHandlers({
+    db,
+    repos,
+    sessionStore,
+    machineId: 'test-machine',
+    appVersion: '0.0.0-test',
+    dbPath,
+    userDataDir: tmpDir,
+    licenseManager: new LicenseManager({ userDataDir: tmpDir, machineId: 'test-machine', apiUrl: 'http://localhost:1', publicKeyPem: '' }),
+    hardware: new HardwareManager({ userDataDir: tmpDir }),
+    backup: new BackupService({ dbPath, backupDir: tmpDir, appVersion: '0.0.0-test' }),
+    importService: new ExcelImportService(),
+    emit: () => {},
+  });
+  const PUERTO_LAN = 47761;
+  const PUERTO_TUNEL = 47762;
+  const server = new LanServer({
+    handlers,
+    port: PUERTO_LAN,
+    tunnelPort: PUERTO_TUNEL,
+    token: PIN,
+    jwtSecret: SECRETO,
+    sessionStore,
+    log: silencio,
+    // Igual que main.ts: el usuario se relee de la base en cada pedido.
+    resolveUser: async (id: string) => {
+      const u = await repos.users.findById(id);
+      if (!u) return null;
+      const { passwordHash: _ph, ...safe } = u;
+      void _ph;
+      return safe as unknown as U;
+    },
+  });
+  await server.start();
+  const lan = `http://127.0.0.1:${PUERTO_LAN}/lan/rpc`;
+  const tun = `http://127.0.0.1:${PUERTO_TUNEL}/lan/rpc`;
+
+  // Por la red local va el PIN; por el túnel no (se entra con usuario y clave).
+  const llamar = (url: string, channel: string, payload: unknown, jwt?: string): Promise<Resp> =>
+    rpc(url, url === lan ? { channel, payload, token: PIN } : { channel, payload }, jwt);
+  const entrar = async (url: string, username: string, password: string): Promise<string> => {
+    const r = await llamar(url, 'auth:login', { username, password });
+    return (r.body as { data?: { _lanSessionToken?: string } } | null)?.data?._lanSessionToken ?? '';
+  };
+  const datos = <T,>(r: Resp): T => (r.body as { data: T }).data;
+  const codigo = (r: Resp): string => (r.body && r.body.ok === false ? r.body.code : 'ok');
+  const mensaje = (r: Resp): string => (r.body && r.body.ok === false ? r.body.message : '');
+  const negado = (r: Resp): boolean => r.status === 200 && r.body?.ok === false && r.body.code === 'PERMISSION_DENIED';
+
+  // El que está sentado en el servidor tiene abierta una sesión de ADMIN: lo
+  // que haga un vendedor desde otra PC no puede heredarla.
+  const loginLocal = await invoke(handlers, 'auth:login', { username: 'admin', password: 'admin36724776' });
+  check('el escritorio del servidor tiene sesión de admin', loginLocal.ok);
+  const admin = await repos.users.findByUsername('admin');
+  if (!admin) throw new Error('no está el admin de fábrica');
+
+  // --- Un admin desde OTRA PC del local
+  const jwtAdminLan = await entrar(lan, 'admin', 'admin36724776');
+  check('admin entra desde otra PC del local', jwtAdminLan.length > 20);
+  const vend = await llamar(lan, 'users:create', { username: 'vend', password: 'Mostrador.26', fullName: 'Vendedor', role: 'seller' }, jwtAdminLan);
+  check('admin por la red local: users:create → creado', vend.status === 200 && vend.body?.ok === true, JSON.stringify(vend.body).slice(0, 200));
+  const vendId = vend.body?.ok ? datos<{ id: string }>(vend).id : '';
+  const enc = await llamar(lan, 'users:create', { username: 'encargado', password: 'Encargado.26', fullName: 'Encargado', role: 'manager' }, jwtAdminLan);
+  check('admin por la red local: alta de un encargado', enc.body?.ok === true, JSON.stringify(enc.body).slice(0, 200));
+  const vendRen = await llamar(lan, 'users:update', { id: vendId, data: { fullName: 'Vendedor Mañana' } }, jwtAdminLan);
+  check(
+    'admin por la red local: users:update → guardado (y releído de la base)',
+    vendRen.body?.ok === true && (await repos.users.findById(vendId))?.fullName === 'Vendedor Mañana',
+    JSON.stringify(vendRen.body).slice(0, 200),
+  );
+  const roles = await llamar(lan, 'roles:setConfig', { role: 'seller', areas: ['ventas', 'caja', 'clientes'] }, jwtAdminLan);
+  const areasVend = (await repos.rolePermissions.getAll()).filter((r) => r.role === 'seller' && r.allowed).map((r) => r.area).sort();
+  check(
+    'admin por la red local: roles:setConfig → guardado en la base',
+    roles.body?.ok === true && areasVend.join(',') === 'caja,clientes,ventas',
+    `${JSON.stringify(roles.body).slice(0, 160)} áreas=${areasVend.join(',')}`,
+  );
+
+  // --- Claves adivinables (mismo criterio que la activación del acceso remoto)
+  for (const [username, password, que] of [
+    ['pepe', 'admin', '«admin»'],
+    ['pepe', '1234', '«1234»'],
+    ['pepe', 'stockflow', '«stockflow»'],
+    ['pepe', 'pepe', 'el mismo usuario'],
+    ['Pepe', 'pepe', 'el usuario en minúsculas'],
+  ] as const) {
+    const r = await llamar(lan, 'users:create', { username, password, fullName: 'Pepe', role: 'seller' }, jwtAdminLan);
+    check(
+      `alta con clave adivinable (${que}) → rechazada con aviso formal`,
+      codigo(r) === 'VALIDATION' && /fácil de adivinar/.test(mensaje(r)) && /elija otra/.test(mensaje(r)) && !/elegí|cambiá|tenés/.test(mensaje(r)),
+      `${codigo(r)}: ${mensaje(r)}`,
+    );
+  }
+  check('ninguna de esas altas quedó en la base', (await repos.users.findByUsername('pepe')) === null && (await repos.users.findByUsername('Pepe')) === null);
+  const debil1 = await llamar(tun, 'users:update', { id: vendId, data: { password: '123456' } }, jwtAdminLan);
+  const debil2 = await llamar(lan, 'users:update', { id: vendId, data: { password: 'vend' } }, jwtAdminLan);
+  const debil3 = await llamar(lan, 'users:update', { id: vendId, data: { username: 'carla', password: 'carla' } }, jwtAdminLan);
+  check(
+    'edición con clave adivinable (123456 / el usuario / el usuario nuevo) → rechazada',
+    codigo(debil1) === 'VALIDATION' && codigo(debil2) === 'VALIDATION' && codigo(debil3) === 'VALIDATION',
+    `${codigo(debil1)}/${codigo(debil2)}/${codigo(debil3)}`,
+  );
+  const vendTrasDebil = await repos.users.findById(vendId);
+  check('la edición rechazada no tocó al usuario', vendTrasDebil?.username === 'vend');
+  check('el vendedor sigue entrando con su clave', (await repos.users.verifyPassword('vend', 'Mostrador.26')) !== null);
+  const soporte = await llamar(lan, 'users:update', { id: admin.id, data: { password: 'admin36724776' } }, jwtAdminLan);
+  check('la clave de soporte vigente NO se rechaza', soporte.body?.ok === true, JSON.stringify(soporte.body).slice(0, 200));
+  check('con la clave de soporte se sigue entrando', (await repos.users.verifyPassword('admin', 'admin36724776')) !== null);
+  const buena = await llamar(lan, 'users:update', { id: vendId, data: { password: 'Caja.Turno.2' } }, jwtAdminLan);
+  check(
+    'una clave razonable se acepta al editar',
+    buena.body?.ok === true && (await repos.users.verifyPassword('vend', 'Caja.Turno.2')) !== null,
+    JSON.stringify(buena.body).slice(0, 200),
+  );
+
+  // --- Un VENDEDOR y un ENCARGADO, por la red local y por el túnel: el rol frena
+  const jwtVendLan = await entrar(lan, 'vend', 'Caja.Turno.2');
+  const jwtVendTun = await entrar(tun, 'vend', 'Caja.Turno.2');
+  const jwtEncTun = await entrar(tun, 'encargado', 'Encargado.26');
+  check('vendedor y encargado entran (red local y acceso remoto)', jwtVendLan.length > 20 && jwtVendTun.length > 20 && jwtEncTun.length > 20);
+  for (const [donde, url, jwt] of [
+    ['vendedor por la red local', lan, jwtVendLan],
+    ['vendedor por el acceso remoto', tun, jwtVendTun],
+    ['encargado por el acceso remoto', tun, jwtEncTun],
+  ] as const) {
+    const c = await llamar(url, 'users:create', { username: 'intruso', password: 'Intruso.2026', fullName: 'X', role: 'admin' }, jwt);
+    const u = await llamar(url, 'users:update', { id: admin.id, data: { role: 'seller' } }, jwt);
+    const d = await llamar(url, 'users:delete', { id: admin.id }, jwt);
+    const s = await llamar(url, 'roles:setConfig', { role: 'seller', areas: [] }, jwt);
+    const l = await llamar(url, 'users:list', undefined, jwt);
+    check(
+      `${donde}: users:create/update/delete, roles:setConfig y users:list → PERMISSION_DENIED`,
+      negado(c) && negado(u) && negado(d) && negado(s) && negado(l),
+      [c, u, d, s, l].map((r) => `${r.status}:${codigo(r)}`).join(' '),
+    );
+  }
+  check('nada de eso cambió la base', (await repos.users.findByUsername('intruso')) === null && (await repos.users.findById(admin.id))?.role === 'admin');
+  const areasTras = (await repos.rolePermissions.getAll()).filter((r) => r.role === 'seller' && r.allowed).length;
+  check('la configuración de roles quedó como la dejó el admin', areasTras === 3, `áreas del vendedor: ${areasTras}`);
+  check('el escritorio del servidor sigue con SU sesión de admin', sessionStore.getSession()?.user.username === 'admin');
+
+  // --- Un admin por el ACCESO REMOTO, con el escritorio del servidor SIN sesión
+  await invoke(handlers, 'auth:logout');
+  const jwtAdminTun = await entrar(tun, 'admin', 'admin36724776');
+  check('admin entra por el acceso remoto', jwtAdminTun.length > 20);
+  const ger = await llamar(tun, 'users:create', { username: 'gerente', password: 'Gerencia.26', fullName: 'Gerente', role: 'manager' }, jwtAdminTun);
+  check('admin por el acceso remoto: users:create → creado', ger.body?.ok === true, JSON.stringify(ger.body).slice(0, 200));
+  const gerId = ger.body?.ok ? datos<{ id: string }>(ger).id : '';
+  const gerUpd = await llamar(tun, 'users:update', { id: gerId, data: { role: 'seller' } }, jwtAdminTun);
+  check('admin por el acceso remoto: users:update → guardado', gerUpd.body?.ok === true && (await repos.users.findById(gerId))?.role === 'seller');
+  const rolesTun = await llamar(tun, 'roles:setConfig', { role: 'manager', areas: ['articulos', 'ventas'] }, jwtAdminTun);
+  const areasEnc = (await repos.rolePermissions.getAll()).filter((r) => r.role === 'manager' && r.allowed).map((r) => r.area).sort();
+  check('admin por el acceso remoto: roles:setConfig → guardado', rolesTun.body?.ok === true && areasEnc.join(',') === 'articulos,ventas', areasEnc.join(','));
+  const gerDel = await llamar(tun, 'users:delete', { id: gerId }, jwtAdminTun);
+  check(
+    'admin por el acceso remoto: users:delete → borrado',
+    gerDel.body?.ok === true && datos<{ deleted: boolean }>(gerDel).deleted === true && (await repos.users.findById(gerId)) === null,
+    JSON.stringify(gerDel.body).slice(0, 200),
+  );
+  check('el escritorio del servidor sigue sin sesión', sessionStore.getSession() === null);
+
+  // --- El último administrador no se borra, ni se desactiva, ni se degrada
+  const delUltimo = await llamar(tun, 'users:delete', { id: admin.id }, jwtAdminTun);
+  const offUltimo = await llamar(lan, 'users:update', { id: admin.id, data: { active: false } }, jwtAdminLan);
+  const bajaRol = await llamar(tun, 'users:update', { id: admin.id, data: { role: 'manager' } }, jwtAdminTun);
+  check(
+    'último admin: borrar / desactivar / sacarle el rol → rechazado',
+    [delUltimo, offUltimo, bajaRol].every((r) => codigo(r) === 'VALIDATION' && /sin un administrador activo/.test(mensaje(r))),
+    [delUltimo, offUltimo, bajaRol].map((r) => `${codigo(r)}: ${mensaje(r)}`).join(' | '),
+  );
+  const adminTras = await repos.users.findById(admin.id);
+  check('el admin sigue en la base, activo y con rol admin', adminTras?.active === true && adminTras.role === 'admin');
+  // Con un segundo admin, el primero sí se puede desactivar; y entonces el
+  // segundo pasa a ser el último.
+  const adm2 = await llamar(tun, 'users:create', { username: 'socia', password: 'Socia.Admin.26', fullName: 'Socia', role: 'admin' }, jwtAdminTun);
+  const adm2Id = adm2.body?.ok ? datos<{ id: string }>(adm2).id : '';
+  const offPrimero = await llamar(tun, 'users:update', { id: admin.id, data: { active: false } }, jwtAdminTun);
+  check('con dos admins, uno se puede desactivar', adm2.body?.ok === true && offPrimero.body?.ok === true, `${codigo(adm2)}/${codigo(offPrimero)}`);
+  const jwtSocia = await entrar(tun, 'socia', 'Socia.Admin.26');
+  const delSocia = await llamar(tun, 'users:delete', { id: adm2Id }, jwtSocia);
+  check('y entonces el que queda es el último: no se borra', codigo(delSocia) === 'VALIDATION', `${codigo(delSocia)}: ${mensaje(delSocia)}`);
+  const jwtAdminDesactivado = await llamar(tun, 'users:list', undefined, jwtAdminTun);
+  check('la sesión del admin desactivado deja de valer', jwtAdminDesactivado.status === 401, String(jwtAdminDesactivado.status));
+
+  await server.stop();
+  closeLocalDb(db);
+  rmSync(tmpDir, { recursive: true, force: true });
+}
+
+/** En el navegador (terminal o acceso remoto) no hay selector de archivos. */
+async function parteNavegador(): Promise<void> {
+  console.log('\n[4] Navegador / acceso remoto: botones de elegir archivo');
+  for (const canal of ['system:pickFile', 'system:pickImage']) {
+    const r = await responderLocal(canal);
+    check(
+      `${canal} en el navegador → aviso «${MENSAJE_ELEGIR_ARCHIVO}»`,
+      r.ok === false && r.message === 'Esta acción se hace desde la PC servidor.',
+      JSON.stringify(r),
+    );
+  }
+  const ext = await responderLocal('system:openExternal');
+  check('el resto de system:* en el navegador sigue igual', ext.ok === true, JSON.stringify(ext));
+}
+
 async function main(): Promise<void> {
   await parteServidor();
   await parteHandlers();
-  if (failures > 0) {
-    console.error(`\nTEST SEGURIDAD LAN FALLÓ — ${failures} check(s) con error.\n`);
-    process.exit(1);
-  }
+  await parteUsuariosRemotos();
+  await parteNavegador();
   /* ------------------------------------------------------------------ */
   console.log('\n[ACCESO REMOTO] desde afuera se hace todo MENOS vender');
   {
@@ -435,14 +672,20 @@ async function main(): Promise<void> {
     check(
       'lo que se hace sentado en el servidor sigue sin hacerse desde afuera',
       remotoAccepts('backup:restore') === false &&
-        remotoAccepts('users:create') === false &&
         remotoAccepts('maintenance:resetOperationalData') === false &&
         remotoAccepts('assistant:iaInstalarOllama') === false,
+    );
+    // Usuarios y roles: el admin los maneja desde otra PC y desde afuera; lo
+    // que frena a un vendedor es su rol (Parte 3), no la puerta.
+    check(
+      'usuarios y roles SÍ cruzan por la red local y por el acceso remoto',
+      ['users:create', 'users:update', 'users:delete', 'roles:setConfig']
+        .every((c) => lanServerAccepts(c) && remotoAccepts(c)),
     );
     check(
       'salvo vender, el túnel no recorta nada: lo que pasa por la red local pasa por el túnel',
       ['articles:delete', 'fiscal:issueInvoice', 'company:upsert', 'purchases:create', 'priceUpdate:apply',
-       'backup:restore', 'users:create', 'maintenance:resetOperationalData']
+       'backup:restore', 'users:create', 'roles:setConfig', 'maintenance:resetOperationalData']
         .every((c) => remotoAccepts(c) === lanServerAccepts(c)),
     );
     check(
@@ -451,6 +694,10 @@ async function main(): Promise<void> {
     );
   }
 
+  if (failures > 0) {
+    console.error(`\nTEST SEGURIDAD LAN FALLÓ — ${failures} check(s) con error.\n`);
+    process.exit(1);
+  }
   console.log('\n✅ TODO OK — TEST SEGURIDAD LAN\n');
 }
 

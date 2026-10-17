@@ -25,6 +25,23 @@ function stripPassword(user: User): SafeUser {
   return rest;
 }
 
+/**
+ * Contraseñas que se adivinan en el primer intento para un usuario dado: las
+ * de fábrica de siempre y el propio nombre de usuario. Es UN solo criterio
+ * para todo el sistema: lo usa la activación del acceso remoto
+ * (`usuariosConClaveDebil`, sobre los hashes guardados) y el alta o edición de
+ * un usuario (`esClaveAdivinable`, sobre la clave en texto plano). La clave de
+ * soporte vigente no está acá a propósito: no es adivinable.
+ */
+export function clavesAdivinables(username: string): string[] {
+  return ['admin', 'Admin', '1234', '12345', '123456', 'password', 'stockflow', username, username.toLowerCase()];
+}
+
+/** ¿La clave (texto plano) es una de las que se adivinan para ese usuario? */
+export function esClaveAdivinable(clave: string, username: string): boolean {
+  return clavesAdivinables(username.trim()).includes(clave.trim());
+}
+
 export class UserRepository extends BaseRepository<User, NewUser> {
   constructor(db: LocalDatabase) {
     super(db, users, 'Usuario');
@@ -155,18 +172,7 @@ export class UserRepository extends BaseRepository<User, NewUser> {
         .all();
       const debiles: string[] = [];
       for (const f of filas) {
-        const candidatas = [
-          'admin',
-          'Admin',
-          '1234',
-          '12345',
-          '123456',
-          'password',
-          'stockflow',
-          f.username,
-          f.username.toLowerCase(),
-        ];
-        for (const c of candidatas) {
+        for (const c of clavesAdivinables(f.username)) {
           if (await bcrypt.compare(c, f.hash)) {
             debiles.push(f.username);
             break;

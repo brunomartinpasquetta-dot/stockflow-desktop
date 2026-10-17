@@ -145,21 +145,25 @@ export const LAN_ROUTED_GROUPS = new Set([
 /**
  * Lo que el servidor rechaza por /lan/rpc con 403 aunque el grupo viaje por
  * LAN. Son operaciones sobre la MÁQUINA servidor (pisar su base con un
- * restore, borrar la operativa, cargar o sacar la demo) o sobre quién puede
- * entrar y con qué permisos (usuarios y roles): se hacen sentado en el
- * servidor, nunca desde un puesto. Las lecturas de esos grupos sí pasan, para
- * que las pantallas abran. Los grupos que no están en LAN_ROUTED_GROUPS
- * (license, updater, lan, system, hardware...) tampoco pasan: un puesto no
- * puede desactivar la licencia, reiniciar el servidor ni elegir archivos en
- * su disco. Vive acá, junto a la lista de ruteo, para que haya UNA sola
- * definición de qué cruza la red.
+ * restore, borrar la operativa, cargar o sacar la demo, instalar la IA o el
+ * lector de facturas): se hacen sentado en el servidor, nunca desde un puesto.
+ * Las lecturas de esos grupos sí pasan, para que las pantallas abran. Los
+ * grupos que no están en LAN_ROUTED_GROUPS (license, updater, lan, system,
+ * hardware...) tampoco pasan: un puesto no puede desactivar la licencia,
+ * reiniciar el servidor ni elegir archivos en su disco. Vive acá, junto a la
+ * lista de ruteo, para que haya UNA sola definición de qué cruza la red.
+ *
+ * Usuarios y roles (`users:create/update/delete`, `roles:setConfig`) estaban
+ * en esta lista y salieron (oct-2026): el administrador entraba desde otra PC
+ * o desde el acceso remoto, la pantalla lo dejaba tocar todo y al guardar
+ * recibía «sólo puede hacerse en el servidor». Lo que los protege es el ROL,
+ * igual que en el mostrador: los handlers exigen `manage_users` (sólo admin)
+ * sobre la sesión del usuario REMOTO —el LanServer corre cada RPC con el
+ * usuario de su JWT, releído de la base—, rechazan las claves adivinables y
+ * no dejan el sistema sin un administrador activo.
  */
 export const LAN_SERVER_DENIED_CHANNELS = new Set([
   'backup:restore',
-  'users:create',
-  'users:update',
-  'users:delete',
-  'roles:setConfig',
   'demo:load',
   'demo:remove',
   'demo:restart',
@@ -194,8 +198,9 @@ export const LAN_SERVER_DENIED_GROUPS = new Set(['maintenance']);
  *  - Antes de publicar el acceso, el sistema exige que no haya contraseñas
  *    fáciles (`lan:remotoClavesDebiles`).
  *  - Lo que necesita estar sentado en la PC del servidor —instalar el lector de
- *    facturas o la IA, restaurar un respaldo, manejar usuarios— sigue sin
- *    hacerse desde afuera, igual que desde una terminal (`LAN_SERVER_DENIED_*`).
+ *    facturas o la IA, restaurar un respaldo— sigue sin hacerse desde afuera,
+ *    igual que desde una terminal (`LAN_SERVER_DENIED_*`). Manejar usuarios y
+ *    roles SÍ se puede, si el rol es administrador.
  */
 export const REMOTO_DENIED_GROUPS = new Set<string>([]);
 /**

@@ -19,7 +19,8 @@
  *    excepto `auth:login`/`auth:logout`.
  *  - Sólo se atienden los canales que un puesto tiene motivo para llamar
  *    (`lanServerAccepts`); el resto (licencia, updater, red, archivos del
- *    servidor) recibe 403 aunque la sesión sea de administrador.
+ *    servidor) recibe 403 aunque la sesión sea de administrador. Lo que sí
+ *    pasa lo filtra el permiso del handler sobre el usuario del JWT.
  *  - Con la licencia del servidor en sólo lectura o revocada, los canales que
  *    escriben reciben 403: la regla que el escritorio aplica en la pantalla
  *    (useCanWrite) acá se aplica en el servidor, que es donde vale.
@@ -654,14 +655,17 @@ export class LanServer {
     const channel = parsed.channel;
     // Antes de mirar si el canal existe: lo que no cruza la red no cruza,
     // tenga el rol que tenga la sesión (licencia, updater, red, archivos del
-    // servidor, restore, usuarios). Ver LAN_SERVER_DENIED_CHANNELS.
+    // servidor, restore, demo, instalar la IA). Ver LAN_SERVER_DENIED_CHANNELS.
+    // Usuarios y roles SÍ cruzan: los frena el permiso del handler
+    // (`manage_users`, sólo admin) sobre el usuario del JWT, más abajo.
     if (!lanServerAccepts(channel)) {
       sendJson(res, 403, { ok: false, code: 'PERMISSION_DENIED', message: 'Esa operación sólo puede hacerse en el servidor' });
       return;
     }
-    // Desde INTERNET la lista es más corta que desde la red local: mirar,
-    // vender y cobrar sí; tocar la configuración, facturar ante ARCA o mover
-    // datos en bloque, no. Limita el daño si alguien consigue una contraseña.
+    // Desde INTERNET se hace lo mismo que desde una terminal del local, salvo
+    // VENDER (`sales:create`): no es por seguridad sino por licencias, para que
+    // una tablet no funcione como una caja más. Lo demás lo decide el ROL del
+    // usuario, entre desde donde entre. Ver REMOTO_DENIED_CHANNELS.
     if (esTunel && !remotoAccepts(channel)) {
       sendJson(res, 403, {
         ok: false,

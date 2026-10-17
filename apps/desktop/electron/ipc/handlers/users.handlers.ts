@@ -1,5 +1,5 @@
-import { effectivePermissionsFor, requirePermission } from '@stockflow/core';
-import type { User } from '@stockflow/db';
+import { ValidationError, effectivePermissionsFor, requirePermission } from '@stockflow/core';
+import { esClaveAdivinable, type User } from '@stockflow/db';
 
 import { type HandlerDeps, type HandlerMap, withSession } from '../handler-context';
 import type { UserDTO } from '../types';
@@ -18,6 +18,24 @@ function toPublicUser(u: User): UserDTO {
   };
 }
 
+/**
+ * Rechaza una contraseña que se adivina en el primer intento («admin», «1234»,
+ * el propio nombre de usuario…). Es el MISMO criterio que exige la activación
+ * del acceso remoto (`usuariosConClaveDebil`): ahora que los usuarios también
+ * se manejan desde otras PC y desde internet, no se deja crear la clave que
+ * después impediría publicar el sistema.
+ */
+function rechazarClaveAdivinable(password: unknown, username: unknown): void {
+  if (typeof password !== 'string' || typeof username !== 'string') return;
+  if (esClaveAdivinable(password, username)) {
+    throw new ValidationError(
+      'password',
+      'La contraseña es muy fácil de adivinar (por ejemplo «admin», «1234» o el mismo nombre de usuario). ' +
+        'Por favor, elija otra.',
+    );
+  }
+}
+
 export function buildUsersHandlers(deps: HandlerDeps): HandlerMap {
   return {
     'users:list': withSession(deps, async (_payload, ctx): Promise<UserDTO[]> => {
@@ -33,6 +51,7 @@ export function buildUsersHandlers(deps: HandlerDeps): HandlerMap {
       deps,
       async (payload: Record<string, unknown>, ctx): Promise<UserDTO> => {
         requirePermission(ctx.currentUser, 'manage_users');
+        rechazarClaveAdivinable(payload?.password, payload?.username);
         return toPublicUser(await ctx.repos.users.create(payload));
       },
     ),
@@ -40,6 +59,13 @@ export function buildUsersHandlers(deps: HandlerDeps): HandlerMap {
       deps,
       async (payload: { id: string; data: Record<string, unknown> }, ctx): Promise<UserDTO> => {
         requirePermission(ctx.currentUser, 'manage_users');
+        if (typeof payload?.data?.password === 'string') {
+          // Se compara contra el nombre de usuario como QUEDA (si se lo cambia
+          // en la misma edición, vale el nuevo).
+          const actual = await ctx.repos.users.findById(payload.id);
+          const username = typeof payload.data.username === 'string' ? payload.data.username : actual?.username;
+          rechazarClaveAdivinable(payload.data.password, username ?? '');
+        }
         return toPublicUser(await ctx.repos.users.update(payload.id, payload.data));
       },
     ),

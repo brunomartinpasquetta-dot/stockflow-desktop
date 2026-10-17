@@ -101,7 +101,7 @@ export {
   type SupplierBalanceRow,
 } from './supplierAccountPayable.repository';
 export { SupplierPaymentRepository } from './supplierPayment.repository';
-export { UserRepository, type SafeUser } from './user.repository';
+export { UserRepository, clavesAdivinables, esClaveAdivinable, type SafeUser } from './user.repository';
 
 export interface Repositories {
   articles: ArticleRepository;
