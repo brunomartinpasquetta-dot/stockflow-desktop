@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { Undo2, Loader2 } from 'lucide-react'
 
 import { api, ApiError } from '@/lib/api'
+import { avisoSinPuntoDeVenta, elegirPuntoDeVenta, guardarPuntoDeVentaPC, leerPuntoDeVentaPC, numeroDePuntoDeVenta } from '@/lib/puntoDeVentaPC'
 import { useCompany, useCustomers, usePaymentMethods } from '@/lib/hooks'
 import { formatCurrency, formatDate, formatDateTime, parseCurrencyInput } from '@/lib/format'
 import { ReturnSaleDialog } from '@/components/ReturnDialogs'
@@ -63,7 +64,8 @@ export function SaleDetailDialog({
   // La condición del cliente frente al IVA va impresa en el comprobante, así
   // que la reimpresión tiene que resolverla igual que la venta original: si no,
   // el papel reimpreso dice "Consumidor Final" en la factura de un RI.
-  const customersQuery = useCustomers()
+  // Con dados de baja: la venta vieja puede ser de un cliente que ya no se ofrece.
+  const customersQuery = useCustomers(true)
   const [confirming, setConfirming] = useState(false)
   const [returning, setReturning] = useState(false)
   const [reason, setReason] = useState('')
@@ -84,11 +86,27 @@ export function SaleDetailDialog({
     queryFn: () => api.fiscal.listSalePoints(),
     staleTime: 60_000,
   })
-  const [issuePoint, setIssuePoint] = useState<number | null>(null)
+  // Punto de venta con que se emite: la MISMA regla que Ventas (lib/
+  // puntoDeVentaPC): el elegido acá, si no el recordado en esta PC, si no el
+  // único activo. Con varios y nada recordado se pide elegir; sin activos se
+  // avisa. Antes caía al primero de la lista o al 1 —que ARCA rechazaba con
+  // 11002— y con dos puntos cargados podía facturar por el equivocado.
+  const [issuePoint, setIssuePoint] = useState<number | null>(() => leerPuntoDeVentaPC())
   const activePoints = useMemo(
     () => (salePointsQuery.data ?? []).filter((p) => p.active),
     [salePointsQuery.data],
   )
+  const eleccionPuntoVenta = elegirPuntoDeVenta(activePoints, issuePoint, null)
+  const puntoVentaEmision = numeroDePuntoDeVenta(eleccionPuntoVenta)
+  // Mientras la lista no llegó no se sabe si hay o no puntos de venta.
+  const puntosCargados = salePointsQuery.data !== undefined
+  const avisoPuntoVenta = puntosCargados ? avisoSinPuntoDeVenta(eleccionPuntoVenta) : null
+  function elegirPuntoVentaEmision(valor: string): void {
+    const n = Number(valor)
+    if (!Number.isInteger(n) || n <= 0) return
+    setIssuePoint(n)
+    guardarPuntoDeVentaPC(n)
+  }
   // Impresión del comprobante fiscal (A4 con CAE y QR de ARCA).
   const [printingFiscal, setPrintingFiscal] = useState(false)
   async function printFiscal(): Promise<void> {
@@ -184,10 +202,15 @@ export function SaleDetailDialog({
   const mostrarDocumento = letraAEmitir === 'A' || docReceptor.tipo !== 'CF' || identificarCliente
 
   const issueMutation = useMutation({
-    mutationFn: () =>
-      api.fiscal.issueInvoice({
+    mutationFn: async () => {
+      // El botón ya está deshabilitado sin punto de venta; esto es la red de
+      // seguridad para no mandarle nunca un número inventado a ARCA.
+      if (puntoVentaEmision == null) {
+        throw new ApiError('VALIDATION', avisoPuntoVenta ?? 'Falta elegir el punto de venta.', { field: 'salePoint' })
+      }
+      return api.fiscal.issueInvoice({
         saleId,
-        salePoint: issuePoint ?? activePoints[0]?.number ?? 1,
+        salePoint: puntoVentaEmision,
         letter: aDeMostrador ? 'A' : undefined,
         // Si la ficha no está en la lista (todavía no cargó, o el cliente está
         // inactivo) `docReceptor` cae a Consumidor Final sin documento; mandarlo
@@ -196,7 +219,8 @@ export function SaleDetailDialog({
           docManual || clienteVenta
             ? { docType: docReceptor.tipo, docNumber: docReceptor.nro }
             : undefined,
-      }),
+      })
+    },
     onSuccess: (v) => {
       void qc.invalidateQueries({ queryKey: ['fiscal', 'voucher', saleId] })
       // Facturas emitidas (Contabilidad) lista los comprobantes del período:
@@ -415,9 +439,10 @@ export function SaleDetailDialog({
                       {activePoints.length > 1 && (
                         <select
                           className="rounded border bg-background px-1 py-0.5 text-xs"
-                          value={String(issuePoint ?? activePoints[0]?.number ?? '')}
-                          onChange={(e) => setIssuePoint(Number(e.target.value))}
+                          value={String(puntoVentaEmision ?? '')}
+                          onChange={(e) => elegirPuntoVentaEmision(e.target.value)}
                         >
+                          {puntoVentaEmision == null && <option value="">Elija el punto de venta</option>}
                           {activePoints.map((p) => (
                             <option key={p.id} value={p.number}>
                               Pto. {String(p.number).padStart(5, '0')}
@@ -426,6 +451,7 @@ export function SaleDetailDialog({
                         </select>
                       )}
                     </div>
+                    {avisoPuntoVenta && <span className="text-destructive">{avisoPuntoVenta}</span>}
                     {/* Documento del receptor, como en Ventas: el de la ficha o
                         el tipeado acá. */}
                     <div className="flex items-end gap-2">
@@ -471,7 +497,7 @@ export function SaleDetailDialog({
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={issueMutation.isPending || faltaCuitParaFacturaA}
+                        disabled={issueMutation.isPending || faltaCuitParaFacturaA || puntoVentaEmision == null}
                         onClick={() => issueMutation.mutate()}
                       >
                         {issueMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

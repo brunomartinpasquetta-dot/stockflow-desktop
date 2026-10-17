@@ -7,7 +7,14 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { debeIrAlBuscador, decidirCantidad, esCampoDeTexto, esTeclaDeTexto } from '../../src/lib/lectorDeCodigos';
+import {
+  avisoImporteConCodigo,
+  debeIrAlBuscador,
+  decidirCantidad,
+  decidirImporte,
+  esCampoDeTexto,
+  esTeclaDeTexto,
+} from '../../src/lib/lectorDeCodigos';
 
 let fallas = 0;
 function check(ok: boolean, que: string, detalle = ''): void {
@@ -78,6 +85,45 @@ check(d('12000').tipo === 'preguntar', 'inusualmente alta: se pide confirmación
 check(d('12000', '12000').tipo === 'aceptar', 'una cantidad alta ya confirmada no se vuelve a preguntar');
 check(d(' 3 ', '3').tipo === 'aceptar', 'sin cambios: se acepta');
 
+// ── Precio y descuento con pinta de código de barras (misma protección) ──
+const p = (texto: string, anterior = '1500') => decidirImporte(texto, anterior, padron);
+check(p('1800').tipo === 'aceptar', 'precio normal: se acepta');
+check(p('1234,5').tipo === 'aceptar', 'precio con decimales: se acepta');
+check(p('12000').tipo === 'aceptar', 'precio alto: se acepta SIN preguntar (no es una cantidad)');
+check(p('15000000,00').tipo === 'aceptar', 'quince millones con decimales: es un importe, se acepta');
+check(p('0', '1500').tipo === 'aceptar', 'cero: se acepta');
+check(p('', '1500').tipo === 'aceptar', 'vacío: se acepta');
+check(p('1500', '1500').tipo === 'aceptar', 'sin cambios: se acepta');
+const pc = p('7790000000031');
+check(pc.tipo === 'codigo' && pc.codigo === '7790000000031', 'código del padrón como precio: se rechaza y se informa el código', JSON.stringify(pc));
+const pc2 = p('15007790000000031');
+check(pc2.tipo === 'codigo' && pc2.codigo === '7790000000031', 'código pegado detrás del precio anterior (cursor al final): se reconoce', JSON.stringify(pc2));
+const pc3 = p('77900000000311500');
+check(pc3.tipo === 'codigo' && pc3.codigo === '7790000000031', 'código pegado delante del precio anterior (cursor al principio): se reconoce', JSON.stringify(pc3));
+const pc4 = p('99990000000001');
+check(pc4.tipo === 'codigo' && pc4.codigo === '99990000000001', 'un código que no es de ningún artículo: se rechaza igual', JSON.stringify(pc4));
+check(p('77900000').tipo === 'codigo', 'ocho dígitos: es un código, se rechaza');
+check(p('7790000', '1500').tipo === 'aceptar', 'siete dígitos sin coma: un precio, se acepta');
+const dsc = (texto: string, anterior = '0') => decidirImporte(texto, anterior, padron);
+check(dsc('100').tipo === 'aceptar', 'descuento normal: se acepta');
+check(dsc('15,5').tipo === 'aceptar', 'descuento con decimales: se acepta');
+const dc = dsc('7792798810639');
+check(dc.tipo === 'codigo' && dc.codigo === '7792798810639', 'código del padrón como descuento: se rechaza', JSON.stringify(dc));
+const dc2 = dsc('07792798810639');
+check(dc2.tipo === 'codigo' && dc2.codigo === '7792798810639', 'con el 0 del descuento pegado adelante: se reconoce el código', JSON.stringify(dc2));
+const dc3 = dsc('77927988106390');
+check(dc3.tipo === 'codigo' && dc3.codigo === '7792798810639', 'con el 0 del descuento pegado atrás: se reconoce el código', JSON.stringify(dc3));
+check(
+  avisoImporteConCodigo('precio', 'Coca Cola 1,5 L') === 'El precio ingresado es el código de barras de «Coca Cola 1,5 L». Se mantuvo el precio anterior y el artículo se agregó a la venta.',
+  'aviso de precio con artículo conocido',
+  avisoImporteConCodigo('precio', 'Coca Cola 1,5 L'),
+);
+check(
+  avisoImporteConCodigo('descuento', null) === 'El descuento ingresado parece un código de barras escaneado por error. Se mantuvo el descuento anterior.',
+  'aviso de descuento con código desconocido',
+  avisoImporteConCodigo('descuento', null),
+);
+
 // ── Enter confirma la venta: eliminado del todo ──
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ventas = readFileSync(join(raiz, 'src', 'pages', 'Ventas.tsx'), 'utf8');
@@ -87,6 +133,14 @@ check(!ventas.includes('Enter confirma la venta</span>'), 'la casilla «Enter co
 check(ventas.includes('Confirmar venta (F2) — {formatCurrency(totals.total)}'), 'el botón verde dice «Confirmar venta (F2)»');
 check(!ventas.includes('Confirmar venta (Enter)'), 'la pantalla de vuelto ya no dice «(Enter)»');
 check(/if \(e\.key === 'Enter'\) commitBarcode\(\)/.test(ventas), 'en el buscador, Enter sólo carga el artículo');
+
+// ── Precio y descuento protegidos en la pantalla ──
+check((ventas.match(/onBlur=\{\(e\) => cerrarImporte\(i, e\.currentTarget\.value\)\}/g) ?? []).length === 2, 'precio y descuento deciden al salir del campo (también tras el Enter)');
+check(ventas.includes("campo: 'precio', valor: l.unitPrice, manual: l.priceManuallySet"), 'el precio guarda al entrar el valor y si era manual, para restaurarlo igual');
+check(ventas.includes("campo: 'descuento', valor: l.discount"), 'el descuento guarda al entrar el valor anterior');
+check(/if \(entrada\.campo === 'precio'\) setLinePrice\(i, entrada\.valor, entrada\.manual\)/.test(ventas), 'un código en el precio restaura el precio anterior sin marcarlo como manual');
+check(/else setLineDiscount\(i, entrada\.valor\)/.test(ventas), 'un código en el descuento restaura el descuento anterior');
+check(/toast\.warning\(avisoImporteConCodigo\(entrada\.campo, articulo\?\.description \?\? null\)/.test(ventas) && /if \(articulo\) addArticle\(articulo\)/.test(ventas), 'avisa y, si el código es de un artículo, lo agrega a la venta');
 
 console.log(fallas ? `\n❌ ${fallas} FALLAS` : '\n✅ TODO OK');
 process.exit(fallas ? 1 : 0);

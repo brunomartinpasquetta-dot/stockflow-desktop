@@ -26,11 +26,12 @@ import { useLanContext } from '@/contexts/LanContext'
 import { printSaleTicketSilent } from '@/lib/printSaleTicket'
 import { usePaymentSplit } from '@/lib/usePaymentSplit'
 import { calcularVuelto, guardarPreferenciaVuelto, leerPreferenciaVuelto } from '@/lib/vuelto'
-import { debeIrAlBuscador, decidirCantidad } from '@/lib/lectorDeCodigos'
+import { avisoImporteConCodigo, debeIrAlBuscador, decidirCantidad, decidirImporte, type CampoDeImporte } from '@/lib/lectorDeCodigos'
 import { textoSospecha } from '@/lib/cantidadSospechosa'
+import { avisoSinPuntoDeVenta, elegirPuntoDeVenta, guardarPuntoDeVentaPC, leerPuntoDeVentaPC, numeroDePuntoDeVenta } from '@/lib/puntoDeVentaPC'
 import { guardarImprimirTicketLocal, imprimirTicketActivado, leerImprimirTicketLocal } from '@/lib/imprimirTicket'
 import { calculateSaleTotals, lineTotal, priceListFallback, resolvePrice, vatBreakdown } from '@/lib/pricing'
-import { formatCurrency, formatDate, formatDateTime, parseCurrencyInput, formatQty } from '@/lib/format'
+import { formatCurrency, formatDate, formatDateTime, parseCurrencyInput, formatQty, toInputString } from '@/lib/format'
 import { articleMatches, buildSearchContext } from '@/lib/articleSearch'
 import { CurrencyInput } from '@/components/ui/currency-input'
 import { type SaleTicketData, type SaleTicketLine, type SaleTicketPayment } from '@/print/SaleTicket'
@@ -740,8 +741,22 @@ function PDV() {
     () => (salePointsQuery.data ?? []).filter((p) => p.active),
     [salePointsQuery.data],
   )
-  const [salePoint, setSalePoint] = useState<number | null>(null)
-  const effectiveSalePoint = salePoint ?? activeSalePoints[0]?.number ?? null
+  // Punto de venta de ESTA PC (lib/puntoDeVentaPC): el elegido acá o el
+  // recordado; con uno solo activo, ése. Con varios y nada recordado se pide
+  // elegir —no se adivina— y sin activos se avisa. «Facturar después» usa la
+  // misma regla.
+  const [salePoint, setSalePoint] = useState<number | null>(() => leerPuntoDeVentaPC())
+  const eleccionPuntoVenta = elegirPuntoDeVenta(activeSalePoints, salePoint, null)
+  const effectiveSalePoint = numeroDePuntoDeVenta(eleccionPuntoVenta)
+  // Sólo cuenta cuando la venta lleva comprobante fiscal y la lista ya llegó.
+  const faltaPuntoDeVenta =
+    fiscalEnabled && voucherType !== 'X' && effectiveSalePoint == null && salePointsQuery.data !== undefined
+  function elegirPuntoVenta(valor: string): void {
+    const n = Number(valor)
+    if (!Number.isInteger(n) || n <= 0) return
+    setSalePoint(n)
+    guardarPuntoDeVentaPC(n)
+  }
   const numberQuery = useQuery({
     queryKey: ['sales', 'nextNumber', voucherType],
     queryFn: () => api.sales.getNextNumber(voucherType),
@@ -788,6 +803,8 @@ function PDV() {
   }
   /** Cantidad de un renglón al entrar al campo: vuelve si lo tipeado era un código escaneado. */
   const cantidadAlEntrarRef = useRef<{ i: number; valor: string } | null>(null)
+  /** Precio o descuento de un renglón al entrar al campo: ídem. */
+  const importeAlEntrarRef = useRef<{ i: number; campo: CampoDeImporte; valor: string; manual: boolean } | null>(null)
   /**
    * Renglón marcado del desplegable, para moverse con las flechas.
    * -1 = ninguno: Enter usa el criterio de siempre (código exacto, o el primer
@@ -1053,6 +1070,27 @@ function PDV() {
       setLineQty(i, entrada.valor)
     }
   }
+  /**
+   * Terminó la edición del PRECIO o del DESCUENTO de un renglón. Misma
+   * protección que la cantidad: si lo tipeado tiene pinta de código de barras
+   * no se acepta, vuelve el valor anterior y, si el código es de un artículo,
+   * ese artículo se carga. Se decide al SALIR del campo (también tras el
+   * Enter, que manda el foco al buscador) y no en el Enter mismo: el campo de
+   * importe vuelve a emitir lo tipeado al perder el foco y pisaría lo
+   * restaurado.
+   */
+  function cerrarImporte(i: number, texto: string): void {
+    const entrada = importeAlEntrarRef.current
+    if (!entrada || entrada.i !== i) return
+    importeAlEntrarRef.current = null
+    const decision = decidirImporte(texto, toInputString(entrada.valor), (v) => allArticles.some((a) => a.barcode === v))
+    if (decision.tipo === 'aceptar') return
+    if (entrada.campo === 'precio') setLinePrice(i, entrada.valor, entrada.manual)
+    else setLineDiscount(i, entrada.valor)
+    const articulo = allArticles.find((a) => a.barcode === decision.codigo)
+    toast.warning(avisoImporteConCodigo(entrada.campo, articulo?.description ?? null), { duration: 10_000 })
+    if (articulo) addArticle(articulo)
+  }
   /*
    * El renglón puede ya no existir cuando llega la edición. El campo de
    * cantidad vuelve a guardar el valor al perder el foco (onBlur): si el
@@ -1078,12 +1116,13 @@ function PDV() {
       return next
     })
   }
-  function setLinePrice(i: number, value: string): void {
+  /** `manual` en false sólo al RESTAURAR el precio que había antes de un código escaneado. */
+  function setLinePrice(i: number, value: string, manual = true): void {
     setCart((prev) => {
       const line = prev[i]
       if (!line) return prev
       const next = [...prev]
-      next[i] = { ...line, unitPrice: value, priceManuallySet: true }
+      next[i] = { ...line, unitPrice: value, priceManuallySet: manual }
       return next
     })
   }
@@ -1291,6 +1330,7 @@ function PDV() {
     // sin CUIT hay que frenarla acá también, o el cliente paga y la venta
     // queda registrada como A sin CAE.
     !(fiscalEnabled && faltaCuitParaFacturaA) &&
+    !faltaPuntoDeVenta &&
     effectiveCustomerId != null
   const [qrModalOpen, setQrModalOpen] = useState(false)
 
@@ -1386,8 +1426,10 @@ function PDV() {
     !createSale.isPending &&
     !procesando &&
     // Una Factura A sin CUIT no sale: se frena acá, con el cliente adelante,
-    // y no después de cobrar con la venta ya registrada y sin CAE.
+    // y no después de cobrar con la venta ya registrada y sin CAE. Lo mismo
+    // sin punto de venta elegido.
     !(fiscalEnabled && faltaCuitParaFacturaA) &&
+    !faltaPuntoDeVenta &&
     (accountSale
       ? accountEligible && !overCredit
       : mixedMode
@@ -1499,7 +1541,7 @@ function PDV() {
       toast.error(
         !fiscalEnabled
           ? 'La facturación electrónica está DESACTIVADA: la venta quedó como comprobante interno, sin CAE. Activala en Contabilidad → Facturación Electrónica.'
-          : 'Falta elegir el punto de venta: la venta quedó sin CAE.',
+          : `${avisoSinPuntoDeVenta(eleccionPuntoVenta) ?? 'Falta elegir el punto de venta.'} La venta quedó sin CAE.`,
         { duration: 15_000 },
       )
     }
@@ -1902,15 +1944,19 @@ function PDV() {
           {fiscalEnabled && voucherType !== 'X' && activeSalePoints.length > 1 && (
             <Select
               value={String(effectiveSalePoint ?? '')}
-              onChange={(e) => setSalePoint(Number(e.target.value))}
+              onChange={(e) => elegirPuntoVenta(e.target.value)}
               className="mt-1"
             >
+              {effectiveSalePoint == null && <option value="">Elija el punto de venta</option>}
               {activeSalePoints.map((p) => (
                 <option key={p.id} value={p.number}>
                   Pto. venta {String(p.number).padStart(5, '0')} — {p.description}
                 </option>
               ))}
             </Select>
+          )}
+          {faltaPuntoDeVenta && (
+            <span className="text-xs text-destructive">{avisoSinPuntoDeVenta(eleccionPuntoVenta)}</span>
           )}
           {!fiscalEnabled && voucherType !== 'X' && (
             <span className="text-xs text-destructive">
@@ -2183,24 +2229,32 @@ function PDV() {
                         <CurrencyInput
                           className="h-7 text-right tabular-nums"
                           value={l.unitPrice}
+                          onFocus={() => {
+                            importeAlEntrarRef.current = { i, campo: 'precio', valor: l.unitPrice, manual: l.priceManuallySet }
+                          }}
                           onChange={(v) => setLinePrice(i, v)}
                           onKeyDown={(e) => {
                             if (e.key !== 'Enter') return
                             e.preventDefault()
                             barcodeRef.current?.focus()
                           }}
+                          onBlur={(e) => cerrarImporte(i, e.currentTarget.value)}
                         />
                       </td>
                       <td className="px-2 py-0.5">
                         <CurrencyInput
                           className="h-7 text-right tabular-nums"
                           value={l.discount}
+                          onFocus={() => {
+                            importeAlEntrarRef.current = { i, campo: 'descuento', valor: l.discount, manual: l.priceManuallySet }
+                          }}
                           onChange={(v) => setLineDiscount(i, v)}
                           onKeyDown={(e) => {
                             if (e.key !== 'Enter') return
                             e.preventDefault()
                             barcodeRef.current?.focus()
                           }}
+                          onBlur={(e) => cerrarImporte(i, e.currentTarget.value)}
                         />
                       </td>
                       <td className="px-2 py-0.5 text-right tabular-nums font-medium">

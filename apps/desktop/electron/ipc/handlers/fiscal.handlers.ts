@@ -4,7 +4,8 @@
  * La configuración (CUIT, certificado, entorno) es de administrador. La emisión
  * la puede hacer quien vende, porque facturar es parte de la venta.
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, unlinkSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 
 import { FiscalService, type ArcaGateway } from '@stockflow/core';
@@ -93,6 +94,67 @@ function certificadoVigente(deps: HandlerDeps, certPath: string): string {
     }
   }
   return certPath;
+}
+
+/**
+ * TICKETS DE ACCESO (TA) CACHEADOS.
+ *
+ * ARCA entrega UN ticket por CUIT y servicio y no da otro hasta que venza
+ * (hasta 12 horas: «El CEE ya posee un TA valido»). Si se tira el cache con
+ * un TA vigente, el próximo login lo pide de nuevo, ARCA lo rechaza y el
+ * comercio no puede facturar hasta que venza el que se borró. Pasaba con cada
+ * «Guardar configuración», aunque no se cambiara nada. El cache se tira SÓLO
+ * cuando lo guardado deja de servir: cambio de entorno, de CUIT o de
+ * certificado/clave. En la duda (no se puede leer alguno de los dos
+ * certificados), no se borra: el nombre del archivo de cache ya lleva el
+ * entorno, el CUIT y la huella del certificado, así que un TA viejo nunca se
+ * usa con otra configuración.
+ */
+function huellaCertificado(certPath: string | null | undefined): string | null {
+  if (!certPath) return null;
+  try {
+    return createHash('sha256')
+      .update(readFileSync(certPath))
+      .update(readFileSync(rutaClaveDe(certPath)))
+      .digest('hex');
+  } catch {
+    return null;
+  }
+}
+
+export function cambianLasCredencialesArca(
+  anterior: { environment: string; cuit: string; certPath: string | null } | null,
+  nueva: { environment: string; cuit: string; certPath?: string | null },
+  huella: (certPath: string | null | undefined) => string | null = huellaCertificado,
+): boolean {
+  // Sin configuración previa no hubo gateway, ni ticket que invalidar.
+  if (!anterior) return false;
+  if (anterior.environment !== nueva.environment) return true;
+  if (anterior.cuit.replace(/\D/g, '') !== nueva.cuit.replace(/\D/g, '')) return true;
+  const rutaAnterior = anterior.certPath ?? null;
+  const rutaNueva = nueva.certPath ?? null;
+  if (rutaAnterior === rutaNueva) return false;
+  // Otra ruta con el MISMO certificado y la misma clave (se eligió el archivo
+  // desde otra carpeta, o quedó la ruta del resguardo) es el mismo certificado.
+  const a = huella(rutaAnterior);
+  const n = huella(rutaNueva);
+  return a != null && n != null && a !== n;
+}
+
+/** Borra los TA cacheados. Devuelve cuántos había. */
+function borrarTicketsDeAcceso(cacheDir: string): number {
+  let borrados = 0;
+  try {
+    for (const f of readdirSync(cacheDir)) {
+      if (/^ta-.*\.json$/.test(f)) {
+        unlinkSync(path.join(cacheDir, f));
+        borrados += 1;
+      }
+    }
+  } catch {
+    /* sin carpeta de cache todavía: nada que borrar */
+  }
+  return borrados;
 }
 
 /** Arma el gateway con la config guardada. Lanza si falta algo. */
@@ -343,6 +405,14 @@ export function buildFiscalHandlers(deps: HandlerDeps): HandlerMap {
       deps,
       async (payload: SaveFiscalConfigDTO, ctx): Promise<FiscalConfigDTO> => {
         requireAdmin(ctx.currentUser?.role);
+        // Los tickets de acceso cacheados se tiran SÓLO si cambió el entorno,
+        // el CUIT o el certificado (ver `cambianLasCredencialesArca`). Tirarlos
+        // en cada guardado dejaba al comercio sin poder facturar hasta 12 horas:
+        // ARCA no entrega otro ticket mientras el borrado siga vigente. Se
+        // decide ANTES del resguardo: si la ruta anterior era el resguardo, la
+        // copia la pisa con el certificado nuevo y ya no se podría comparar.
+        const anterior = deps.repos.fiscal.getConfig();
+        const tirarTickets = cambianLasCredencialesArca(anterior, payload);
         // Resguardo en userData al guardar. Si la ruta elegida está DENTRO del
         // directorio de instalación (el próximo update la borra), se guarda
         // directamente la ruta del resguardo.
@@ -351,18 +421,14 @@ export function buildFiscalHandlers(deps: HandlerDeps): HandlerMap {
           const enInstalacion = /program files|archivos de programa/i.test(payload.certPath);
           if (resguardo && enInstalacion) payload = { ...payload, certPath: resguardo };
         }
-        // Los tickets de acceso cacheados se tiran: un cambio de entorno, CUIT
-        // o certificado los vuelve inválidos y el viejo seguía usándose hasta
-        // 12 horas.
-        try {
-          const cacheDir = ArcaGatewayImpl.defaultCacheDir(deps.userDataDir);
-          for (const f of readdirSync(cacheDir)) {
-            if (/^ta-.*\.json$/.test(f)) unlinkSync(path.join(cacheDir, f));
+        const guardada = deps.repos.fiscal.saveConfig(payload) as FiscalConfigDTO;
+        if (tirarTickets) {
+          const borrados = borrarTicketsDeAcceso(ArcaGatewayImpl.defaultCacheDir(deps.userDataDir));
+          if (borrados > 0) {
+            console.log(`[fiscal] cambió el entorno, el CUIT o el certificado: se descartaron ${borrados} ticket(s) de acceso`);
           }
-        } catch {
-          /* sin carpeta de cache todavía: nada que borrar */
         }
-        return deps.repos.fiscal.saveConfig(payload) as FiscalConfigDTO;
+        return guardada;
       },
     ),
 

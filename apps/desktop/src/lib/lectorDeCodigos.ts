@@ -123,3 +123,40 @@ export function decidirCantidad(
   if (motivo === 'muy-alta') return { tipo: 'preguntar' }
   return { tipo: 'aceptar' }
 }
+
+/** Los otros dos campos del renglón que el lector puede pisar. */
+export type CampoDeImporte = 'precio' | 'descuento'
+
+export type DecisionImporte = { tipo: 'aceptar' } | { tipo: 'codigo'; codigo: string }
+
+/**
+ * Qué hacer con el PRECIO o el DESCUENTO de un renglón al terminar de
+ * editarlo. Misma protección que la cantidad: lo que tiene forma de código de
+ * barras (sólo dígitos, ocho o más, o el código de un artículo del padrón) no
+ * es un importe. No se acepta: vuelve el valor anterior y, si el código es de
+ * un artículo, ese artículo se carga en la venta. Un importe alto NO se
+ * pregunta: $12.000 es un precio normal, y lo tipeado con coma o punto
+ * (1234,50) nunca es un código.
+ *
+ * `anterior` va en la forma en que se ve en el campo mientras se edita
+ * («1500» / «1234,5»): el lector escribe pegado a eso.
+ */
+export function decidirImporte(
+  texto: string,
+  anterior: string,
+  esCodigoConocido: (valor: string) => boolean = () => false,
+): DecisionImporte {
+  const t = String(texto ?? '').trim()
+  if (t === String(anterior ?? '').trim()) return { tipo: 'aceptar' }
+  if (cantidadSospechosa(t, esCodigoConocido) !== 'parece-codigo') return { tipo: 'aceptar' }
+  return { tipo: 'codigo', codigo: codigoDentroDeLaCantidad(t, anterior, esCodigoConocido) }
+}
+
+/** Aviso al cajero cuando el precio o el descuento resultaron ser un código escaneado. */
+export function avisoImporteConCodigo(campo: CampoDeImporte, articulo: string | null): string {
+  const que = campo === 'precio' ? 'El precio' : 'El descuento'
+  const mantuvo = campo === 'precio' ? 'Se mantuvo el precio anterior' : 'Se mantuvo el descuento anterior'
+  return articulo
+    ? `${que} ingresado es el código de barras de «${articulo}». ${mantuvo} y el artículo se agregó a la venta.`
+    : `${que} ingresado parece un código de barras escaneado por error. ${mantuvo}.`
+}
