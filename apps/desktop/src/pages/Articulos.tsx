@@ -398,7 +398,7 @@ export function Articulos() {
       return
     }
     if (Number(form.idealStock) > 0 && Number(form.idealStock) < Number(form.minStock)) {
-      toast.warning('El stock ideal es menor al mínimo — revisalo si no fue intencional')
+      toast.warning('El stock ideal es menor al mínimo. Revíselo si no fue intencional.')
     }
     const payload: Record<string, unknown> = {
       barcode: form.barcode.trim(),

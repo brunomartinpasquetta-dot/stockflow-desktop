@@ -106,7 +106,7 @@ export function WeightDialog({
               onChange={(e) => setManual(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') confirmFromManual() }}
             />
-            <p className="text-xs text-muted-foreground">Sin balanza configurada — ingresá el peso a mano.</p>
+            <p className="text-xs text-muted-foreground">Sin balanza configurada. Ingrese el peso a mano.</p>
           </div>
         )}
         <DialogFooter>

@@ -96,7 +96,7 @@ export function ImportarStock() {
     if (!parsed) return
     for (const f of REQUIRED_FIELDS) {
       if (!mapping[f]) {
-        toast.error(`Tenés que mapear el campo "${FIELD_LABELS[f]}"`)
+        toast.error(`Falta mapear el campo "${FIELD_LABELS[f]}"`)
         return
       }
     }

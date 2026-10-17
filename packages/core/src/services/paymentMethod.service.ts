@@ -45,7 +45,7 @@ export class PaymentMethodService {
     if (DEFAULT_PAYMENT_METHOD_IDS.has(id)) {
       throw new BusinessRuleError(
         'cannot_delete_default_payment_method',
-        'No se puede borrar un medio de pago predeterminado. Desactivalo en su lugar.',
+        'No se puede borrar un medio de pago predeterminado. Desactívelo en su lugar.',
       );
     }
     const [inSales, inPayments] = await Promise.all([
@@ -55,7 +55,7 @@ export class PaymentMethodService {
     if (inSales || inPayments) {
       throw new ConstraintError(
         'PAYMENT_METHOD_IN_USE',
-        'No se puede borrar: el medio de pago tiene ventas o cobranzas registradas. Desactivalo en su lugar.',
+        'No se puede borrar: el medio de pago tiene ventas o cobranzas registradas. Desactívelo en su lugar.',
       );
     }
     await this.ctx.repos.paymentMethods.delete(id);

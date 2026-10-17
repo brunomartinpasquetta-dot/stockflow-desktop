@@ -31,7 +31,7 @@ export function SinPermiso({ area }: { area: string }) {
 
           {currentUser && (
             <p className="text-sm">
-              Estás entrando como <strong>{currentUser.fullName || currentUser.username}</strong>,
+              Sesión iniciada como <strong>{currentUser.fullName || currentUser.username}</strong>,
               con rol <strong>{rol}</strong>. Ese rol no tiene acceso a {area}.
             </p>
           )}
@@ -42,8 +42,8 @@ export function SinPermiso({ area }: { area: string }) {
             <strong>Configuración → Roles</strong> habilita el área para el rol actual.
             <br />
             <span className="text-muted-foreground">
-              Si migraste desde otro sistema, revisá los roles: los usuarios que no se pudieron
-              reconocer quedaron como Vendedor.
+              Si el comercio migró desde otro sistema, conviene revisar los roles. Los usuarios que
+              no se pudieron reconocer quedaron como Vendedor.
             </span>
           </div>
         </CardContent>

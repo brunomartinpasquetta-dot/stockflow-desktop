@@ -135,7 +135,7 @@ export function Promociones() {
           setFormOpen(true)
         }}
         onDelete={(p) => removePromo.mutate(p.id)}
-        deleteTitle={(p) => `¿Eliminar la promo "${p.name}"? Si ya tuvo ventas no se puede: en ese caso desactivala.`}
+        deleteTitle={(p) => `¿Eliminar la promo "${p.name}"? Si ya tuvo ventas no se puede eliminar. En ese caso, desactívela.`}
         emptyMessage="Todavía no hay promociones. Se crea la primera con el botón Nueva promo."
       />
       <PromoFormDialog

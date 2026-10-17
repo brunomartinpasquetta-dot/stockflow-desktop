@@ -81,7 +81,7 @@ export function Bienvenida() {
     try {
       const r = await api.lan.scanNetwork()
       if (!r.supported) {
-        toast.info('Búsqueda automática no disponible — ingresá la IP a mano')
+        toast.info('Búsqueda automática no disponible. Ingrese la IP a mano.')
       } else if (r.results.length === 0) {
         toast.info('No se encontró ningún servidor')
       } else {

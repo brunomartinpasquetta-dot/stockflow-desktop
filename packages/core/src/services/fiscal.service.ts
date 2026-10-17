@@ -194,7 +194,7 @@ export class FiscalService {
     if (!cfg || !cfg.enabled) {
       throw new BusinessRuleError(
         "fiscal_disabled",
-        "La facturación electrónica no está configurada. Andá a Configuración → Facturación electrónica.",
+        "La facturación electrónica no está configurada. Configúrela en Contabilidad → Facturación Electrónica.",
       );
     }
     if (!cfg.cuit) {

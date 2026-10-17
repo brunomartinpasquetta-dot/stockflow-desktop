@@ -284,7 +284,7 @@ export function buildLanHandlers(deps: HandlerDeps): HandlerMap {
         id: 'ip',
         label: 'Dirección de esta PC en la red',
         ok: ips.length > 0,
-        detail: ips.length ? ips.join(', ') : 'Sin red: revisá el cable o el WiFi',
+        detail: ips.length ? ips.join(', ') : 'Sin red: revise el cable o el WiFi',
       });
 
       if (cfg.mode === 'server') {
@@ -302,7 +302,7 @@ export function buildLanHandlers(deps: HandlerDeps): HandlerMap {
           id: 'pin',
           label: 'PIN para los otros puestos',
           ok: !!cfg.token,
-          detail: cfg.token ?? 'Sin PIN: volvé a guardar el modo servidor',
+          detail: cfg.token ?? 'Sin PIN: vuelva a guardar el modo servidor',
         });
       }
 

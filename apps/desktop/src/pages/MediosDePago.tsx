@@ -154,7 +154,7 @@ export function MediosDePago() {
         canDelete={(r) => !DEFAULT_IDS.has(r.id)}
         onDelete={async (r) => {
           if (DEFAULT_IDS.has(r.id)) {
-            throw new Error('No se puede borrar un medio de pago predeterminado. Desactivalo en su lugar.')
+            throw new Error('No se puede borrar un medio de pago predeterminado. Desactívelo en su lugar.')
           }
           try {
             await m.remove.mutateAsync(r.id)

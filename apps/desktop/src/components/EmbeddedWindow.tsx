@@ -120,7 +120,7 @@ export function EmbeddedWindow() {
       <div className="flex h-screen flex-col items-center justify-center gap-3 bg-background px-8 text-center">
         <p className="text-sm font-medium">Sin permiso para ver «{def.title}»</p>
         <p className="text-xs text-muted-foreground">
-          Pedile a un administrador que te habilite el acceso.
+          Solicite a un administrador que habilite el acceso.
         </p>
         <button
           type="button"

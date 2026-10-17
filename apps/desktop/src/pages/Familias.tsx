@@ -108,9 +108,9 @@ export function Familias() {
 
   async function handleDelete(r: FamilyDTO): Promise<void> {
     const arts = articleCount.get(r.id) ?? 0
-    if (arts > 0) throw new Error(`Hay ${arts} artículo(s) vinculado(s) a esta familia. Reasignalos antes de borrarla.`)
+    if (arts > 0) throw new Error(`Hay ${arts} artículo(s) vinculado(s) a esta familia. Reasígnelos antes de borrarla.`)
     const subs = subCount.get(r.id) ?? 0
-    if (subs > 0) throw new Error(`Esta familia tiene ${subs} subfamilia(s). Borralas o movelas primero.`)
+    if (subs > 0) throw new Error(`Esta familia tiene ${subs} subfamilia(s). Bórrelas o muévalas primero.`)
     await m.remove.mutateAsync(r.id)
   }
 

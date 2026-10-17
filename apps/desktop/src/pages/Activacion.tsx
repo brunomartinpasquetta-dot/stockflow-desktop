@@ -56,7 +56,7 @@ export function Activacion() {
     mutationFn: (input: { fullName: string; companyName: string; phone: string }): Promise<LicenseStateDTO> =>
       api.license.activateTrial(input),
     onSuccess: (state) =>
-      onActivated(state, '¡Prueba gratis activada! Tenés 30 días con todo el sistema.', (m) => setTrialError(m)),
+      onActivated(state, 'Prueba gratis activada. Dispone de 30 días con todo el sistema.', (m) => setTrialError(m)),
     onError: (err) => {
       setTrialError(err instanceof ApiError ? err.message : 'No se pudo crear la prueba gratis.')
     },
@@ -100,7 +100,7 @@ export function Activacion() {
       <Card className="w-full max-w-md">
         <CardHeader className="items-center gap-2 pt-6 text-center">
           <LogoMarca variante="completo" className="mx-auto h-auto w-[280px]" />
-          <CardTitle className="text-lg">Empezá a usar StockFlow</CardTitle>
+          <CardTitle className="text-lg">Comience a usar StockFlow</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           {status === 'revoked' && (

@@ -271,7 +271,7 @@ function CajaAbierta({ registerId, onCloseComplete }: { registerId: string; onCl
     if (movType === 'expense' && esEfectivo && Number(amt) > Number(expected) + 0.005) {
       const quedaria = (Number(expected) - Number(amt)).toFixed(2)
       const ok = window.confirm(
-        `En el cajón hay ${formatCurrency(expected)} y estás sacando ${formatCurrency(amt)}.\n\n` +
+        `En el cajón hay ${formatCurrency(expected)} y el egreso es de ${formatCurrency(amt)}.\n\n` +
         `La caja quedaría en ${formatCurrency(quedaria)}.\n\n¿Registrar igual?`,
       )
       if (!ok) return
