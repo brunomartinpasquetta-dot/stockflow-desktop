@@ -573,6 +573,7 @@ export function createApiBridge(
       void: (p) => c<never>('sales:void', p),
       voidRange: (p) => c<never>('sales:voidRange', p),
       get: (p) => c<never>('sales:get', p),
+      listUnusual: (p) => c<never>('sales:listUnusual', p),
       listByDateRange: (p) => c<never>('sales:listByDateRange', p),
       facturasEmitidasPagina: (p) => c<never>('sales:facturasEmitidasPagina', p),
       facturasEmitidasTotales: (p) => c<never>('sales:facturasEmitidasTotales', p),

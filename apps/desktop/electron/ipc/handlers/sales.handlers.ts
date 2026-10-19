@@ -14,6 +14,7 @@ import type {
   SaleDTO,
   SaleLineDTO,
   SalePaymentDTO,
+  VentaConImporteInusualDTO,
   VoucherType,
 } from '../types';
 
@@ -44,6 +45,16 @@ export function buildSalesHandlers(deps: HandlerDeps): HandlerMap {
         void obtenerCatalogoSync(deps.repos).cancelarPedidosDeVentasAnuladas();
         return r;
       },
+    ),
+    /**
+     * Ventas con importes inusuales (por encima de los topes): lo que se cargó
+     * antes de los topes, casi siempre un código de barras leído en un casillero
+     * numérico. Sólo lectura; permiso de ver reportes (lo exige el servicio).
+     */
+    'sales:listUnusual': withSession(
+      deps,
+      (payload: { limite?: number } | undefined, ctx): Promise<VentaConImporteInusualDTO[]> =>
+        new SalesService(ctx).listSalesWithUnusualAmounts(payload?.limite),
     ),
     'sales:get': withSession(
       deps,

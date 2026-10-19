@@ -33,6 +33,7 @@ import {
   saleLines,
   salePayments,
   sales,
+  users,
   type AccountReceivable,
   type NewSaleLine,
   type Sale,
@@ -76,6 +77,32 @@ export interface ArticuloVendidoEnCaja {
   code: string | null;
   cantidad: string;
   total: string;
+}
+
+/**
+ * Una venta con importes inusuales (por encima de los topes de `limites.ts`):
+ * casi siempre un código de barras que quedó como cantidad, precio o descuento.
+ */
+export interface VentaConImporteInusual {
+  id: string;
+  number: number;
+  type: VoucherType;
+  date: number;
+  total: string;
+  isAccountSale: boolean;
+  /** 'completed' o 'pending': las anuladas ya no pesan en caja ni en cuentas y no se listan. */
+  status: string;
+  sellerId: string;
+  sellerName: string | null;
+  cashRegisterId: string;
+  cashNumber: number | null;
+  terminalName: string | null;
+  /** Mayor cantidad, precio unitario y descuento de sus renglones. */
+  maxQuantity: string;
+  maxUnitPrice: string;
+  maxDiscount: string;
+  /** Qué supera el tope: 'cantidad' | 'precio' | 'descuento' | 'renglon' | 'total'. */
+  motivos: string[];
 }
 
 /** Un renglón vendido que todavía se puede devolver (selector de Devolución). */
@@ -997,6 +1024,96 @@ export class SaleRepository extends BaseRepository<Sale, typeof sales.$inferInse
         if (out.length >= limite) break;
       }
       return out;
+    } catch (err) {
+      return rethrowDbError(err);
+    }
+  }
+
+  /**
+   * VENTAS CON IMPORTES INUSUALES (19-oct-2026). Lista, de la más nueva a la
+   * más vieja, las ventas NO anuladas cuya cantidad, precio unitario o
+   * descuento de algún renglón, o cuyo importe de renglón o total, superan los
+   * topes de `limites.ts` (los mismos que rechaza el servidor al cargar). Es
+   * lectura pura: sirve para encontrar lo que se cargó ANTES de los topes. Se
+   * corrige anulando la venta (`voidSale`: revierte stock y caja) y volviendo a
+   * cargarla.
+   *
+   * Primero se buscan los ids (un barrido de renglones y otro de cabeceras) y
+   * recién después se arma el detalle de esas pocas ventas: con 90 mil
+   * renglones no se hace una subconsulta por venta.
+   */
+  async ventasConImportesInusuales(
+    topes: { cantidad: number; precio: number; importe: number },
+    limite = 500,
+  ): Promise<VentaConImporteInusual[]> {
+    try {
+      const ids = this.db.all(sql`
+        SELECT sale_id AS id FROM sale_lines
+        WHERE ABS(CAST(quantity AS REAL)) > ${topes.cantidad}
+           OR ABS(CAST(unit_price AS REAL)) > ${topes.precio}
+           OR ABS(CAST(discount AS REAL)) > ${topes.precio}
+           OR ABS(CAST(line_total AS REAL)) > ${topes.importe}
+        UNION
+        SELECT id FROM sales
+        WHERE ABS(CAST(total AS REAL)) > ${topes.importe}
+           OR ABS(CAST(subtotal AS REAL)) > ${topes.importe}
+      `) as { id: string }[];
+      if (ids.length === 0) return [];
+
+      const filas = this.db
+        .select({
+          id: sales.id,
+          number: sales.number,
+          type: sales.type,
+          date: sales.date,
+          total: sales.total,
+          isAccountSale: sales.isAccountSale,
+          status: sales.status,
+          sellerId: sales.sellerId,
+          sellerName: users.fullName,
+          cashRegisterId: sales.cashRegisterId,
+          cashNumber: cashRegisters.number,
+          terminalName: cashRegisters.terminalName,
+        })
+        .from(sales)
+        .leftJoin(users, eq(users.id, sales.sellerId))
+        .leftJoin(cashRegisters, eq(cashRegisters.id, sales.cashRegisterId))
+        .where(and(inArray(sales.id, ids.map((r) => r.id)), ne(sales.status, 'voided')))
+        .orderBy(desc(sales.date))
+        .limit(limite)
+        .all();
+
+      return filas.map((f) => {
+        const renglones = this.db
+          .select({
+            quantity: saleLines.quantity,
+            unitPrice: saleLines.unitPrice,
+            discount: saleLines.discount,
+            lineTotal: saleLines.lineTotal,
+          })
+          .from(saleLines)
+          .where(eq(saleLines.saleId, f.id))
+          .all();
+        const maximo = (k: 'quantity' | 'unitPrice' | 'discount') =>
+          renglones.reduce((m, r) => Math.max(m, Math.abs(Number(r[k]))), 0);
+        const maxQuantity = maximo('quantity');
+        const maxUnitPrice = maximo('unitPrice');
+        const maxDiscount = maximo('discount');
+        const maxLine = renglones.reduce((m, r) => Math.max(m, Math.abs(Number(r.lineTotal))), 0);
+        const motivos: string[] = [];
+        if (maxQuantity > topes.cantidad) motivos.push('cantidad');
+        if (maxUnitPrice > topes.precio) motivos.push('precio');
+        if (maxDiscount > topes.precio) motivos.push('descuento');
+        if (maxLine > topes.importe) motivos.push('renglon');
+        if (Math.abs(Number(f.total)) > topes.importe) motivos.push('total');
+        return {
+          ...f,
+          maxQuantity: String(maxQuantity),
+          maxUnitPrice: String(maxUnitPrice),
+          maxDiscount: String(maxDiscount),
+          motivos,
+        };
+      });
     } catch (err) {
       return rethrowDbError(err);
     }

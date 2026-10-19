@@ -2153,6 +2153,27 @@ export interface FacturasEmitidasPaginaDTO {
 }
 
 /** Totales de todo lo filtrado (no sólo lo cargado) + las notas de crédito/débito. */
+/** Venta con importes inusuales (por encima de los topes): suele ser un código de barras mal cargado. */
+export interface VentaConImporteInusualDTO {
+  id: string;
+  number: number;
+  type: VoucherType;
+  date: number;
+  total: string;
+  isAccountSale: boolean;
+  status: string;
+  sellerId: string;
+  sellerName: string | null;
+  cashRegisterId: string;
+  cashNumber: number | null;
+  terminalName: string | null;
+  maxQuantity: string;
+  maxUnitPrice: string;
+  maxDiscount: string;
+  /** Qué supera el tope: 'cantidad' | 'precio' | 'descuento' | 'renglon' | 'total'. */
+  motivos: string[];
+}
+
 /** Un artículo vendido en una caja: qué salió y cuánto entró por él. */
 export interface ArticuloVendidoEnCajaDTO {
   articleId: string | null;
@@ -2446,6 +2467,8 @@ export interface ApiSurface {
     ): Res<{ anuladas: number; conCAE: number; omitidas: { number: number; motivo: string }[] }>;
     get(payload: IdPayload): Res<{ sale: SaleDTO; lines: SaleLineDTO[]; payments: SalePaymentDTO[] }>;
     listByDateRange(payload: DateRangeDTO): Res<SaleDTO[]>;
+    /** Ventas no anuladas con cantidad, precio, descuento o total por encima de los topes. */
+    listUnusual(payload?: { limite?: number }): Res<VentaConImporteInusualDTO[]>;
     facturasEmitidasPagina(
       payload: FiltroFacturasEmitidasDTO & { antesDe?: { date: number; id: string } | null; limite?: number },
     ): Res<FacturasEmitidasPaginaDTO>;

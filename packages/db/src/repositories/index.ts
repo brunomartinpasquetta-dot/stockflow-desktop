@@ -92,7 +92,7 @@ export {
 } from './fiscal.repository';
 export { ReturnRepository, type CreateSaleReturnInput, type CreatePurchaseReturnInput, type SaleReturnResult, type SaleReturnPreview, type PurchaseReturnResult, type ReturnLineDraft, type PurchaseReturnLineDraft } from './return.repository';
 export { QuoteRepository, type QuoteWithLines } from './quote.repository';
-export { SaleRepository, type SaleWithLines, type FiltroFacturasEmitidas, type ItemParaDevolucion, type ArticuloVendidoEnCaja } from './sale.repository';
+export { SaleRepository, type SaleWithLines, type FiltroFacturasEmitidas, type ItemParaDevolucion, type ArticuloVendidoEnCaja, type VentaConImporteInusual } from './sale.repository';
 export { SaleLineRepository } from './saleLine.repository';
 export { SalePaymentRepository, type SalePaymentInput } from './salePayment.repository';
 export { SupplierRepository } from './supplier.repository';

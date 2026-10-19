@@ -9,8 +9,8 @@ import type {
   SalePayment,
   VoucherType,
 } from '@stockflow/shared';
-import { cmpDecimal, sumDecimals } from '@stockflow/shared';
-import { exigirDentroDelTope, exigirTotalesRazonables } from '@stockflow/db';
+import { TOPES, cmpDecimal, sumDecimals } from '@stockflow/shared';
+import { exigirDentroDelTope, exigirTotalesRazonables, type VentaConImporteInusual } from '@stockflow/db';
 
 import { requirePermission } from '../auth/permissions';
 import type { ServiceContext } from '../context';
@@ -391,6 +391,22 @@ export class SalesService {
     }
 
     return { anuladas, conCAE, omitidas };
+  }
+
+  /**
+   * VENTAS CON IMPORTES INUSUALES (19-oct-2026): las no anuladas con cantidad,
+   * precio, descuento o total por encima de los topes de `limites.ts`. Es lo
+   * que se cargó antes de que existieran los topes (casi siempre un código de
+   * barras leído en un casillero numérico). Sólo lectura, para quien puede ver
+   * reportes; se corrige anulando la venta (`voidSale`) y volviéndola a cargar.
+   */
+  async listSalesWithUnusualAmounts(limit = 500): Promise<VentaConImporteInusual[]> {
+    const { repos, currentUser } = this.ctx;
+    requirePermission(currentUser, 'view_reports');
+    return repos.sales.ventasConImportesInusuales(
+      { cantidad: TOPES.cantidad, precio: TOPES.precio, importe: TOPES.importe },
+      limit,
+    );
   }
 
   async getSale(

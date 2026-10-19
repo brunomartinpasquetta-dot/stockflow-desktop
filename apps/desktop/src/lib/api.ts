@@ -9,6 +9,7 @@ import type {
   FacturasEmitidasTotalesDTO,
   ItemParaDevolucionDTO,
   ArticuloVendidoEnCajaDTO,
+  VentaConImporteInusualDTO,
   FiltroFacturasEmitidasDTO,
   AssistantAskResultDTO,
   AssistantMessageDTO,
@@ -345,6 +346,7 @@ export const api = {
       unwrap(sf().sales.get({ id })),
     listByDateRange: (from: number, to: number, porCaja = false): Promise<SaleDTO[]> =>
       unwrap(sf().sales.listByDateRange({ from, to, porCaja })),
+    listUnusual: (limite?: number): Promise<VentaConImporteInusualDTO[]> => unwrap(sf().sales.listUnusual({ limite })),
     getNextNumber: (type: VoucherType): Promise<{ number: number }> => unwrap(sf().sales.getNextNumber({ type })),
     facturasEmitidasPagina: (
       f: FiltroFacturasEmitidasDTO & { antesDe?: { date: number; id: string } | null; limite?: number },

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Undo2, Loader2 } from 'lucide-react'
+import { AlertTriangle, Undo2, Loader2 } from 'lucide-react'
 
 import { api, ApiError } from '@/lib/api'
 import { useCustomers } from '@/lib/hooks'
@@ -148,11 +148,98 @@ function AnularVentasDeHoyDialog({ onClose }: { onClose: () => void }): React.JS
   )
 }
 
+/** Texto corto de lo que supera el tope en una venta con importes inusuales. */
+const MOTIVO_INUSUAL: Record<string, string> = {
+  cantidad: 'Cantidad',
+  precio: 'Precio unitario',
+  descuento: 'Descuento',
+  renglon: 'Importe de un renglón',
+  total: 'Total',
+}
+
+/**
+ * VENTAS CON IMPORTES INUSUALES (19-oct-2026). Lista las ventas no anuladas con
+ * una cantidad, un precio, un descuento o un total por encima de lo razonable:
+ * casi siempre un código de barras leído en un casillero numérico, cargado antes
+ * de que el sistema pusiera topes. Es sólo lectura: la corrección se hace desde
+ * el detalle de la venta, anulándola (se devuelven el stock y la caja) y
+ * volviéndola a cargar.
+ */
+function ImportesInusualesDialog({ onClose, onVer }: { onClose: () => void; onVer: (saleId: string) => void }): React.JSX.Element {
+  const q = useQuery({ queryKey: ['salesHistory', 'unusual'], queryFn: () => api.sales.listUnusual() })
+  const filas = q.data ?? []
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-5xl">
+        <DialogHeader>
+          <DialogTitle>Ventas con importes inusuales</DialogTitle>
+        </DialogHeader>
+        <p className="text-sm text-muted-foreground">
+          Se listan las ventas con una cantidad, un precio, un descuento o un total por encima de lo habitual. Suele
+          tratarse de un código de barras leído por error en un casillero numérico. Para corregirlas, abra la venta,
+          anúlela (se devuelven el stock y los movimientos de caja) y vuelva a cargarla con los importes correctos.
+        </p>
+        {q.isPending ? (
+          <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" /> Buscando ventas con importes inusuales…
+          </div>
+        ) : q.isError ? (
+          <p className="py-6 text-sm text-destructive">No se pudo consultar. {q.error instanceof ApiError ? q.error.message : ''}</p>
+        ) : filas.length === 0 ? (
+          <p className="py-6 text-sm text-success" data-testid="sin-inusuales">No hay ventas con importes inusuales.</p>
+        ) : (
+          <div className="max-h-[60vh] overflow-auto rounded-md border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Fecha</TableHead>
+                  <TableHead>Comprobante</TableHead>
+                  <TableHead>Usuario</TableHead>
+                  <TableHead>Caja</TableHead>
+                  <TableHead className="text-right">Cantidad máx.</TableHead>
+                  <TableHead className="text-right">Precio máx.</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                  <TableHead>Supera</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filas.map((v) => (
+                  <TableRow key={v.id} data-testid="fila-inusual">
+                    <TableCell className="whitespace-nowrap">{formatDateTime(v.date)}</TableCell>
+                    <TableCell className="whitespace-nowrap">{v.type} #{v.number}{v.isAccountSale ? ' · cuenta corriente' : ''}</TableCell>
+                    <TableCell>{v.sellerName ?? '—'}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {v.cashNumber != null ? `N° ${v.cashNumber}` : '—'}
+                      {v.terminalName ? ` · ${v.terminalName}` : ''}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{Number(v.maxQuantity).toLocaleString('es-AR')}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatCurrency(v.maxUnitPrice)}</TableCell>
+                    <TableCell className="text-right tabular-nums font-medium">{formatCurrency(v.total)}</TableCell>
+                    <TableCell>{v.motivos.map((m) => MOTIVO_INUSUAL[m] ?? m).join(', ')}</TableCell>
+                    <TableCell>
+                      <Button size="sm" variant="outline" onClick={() => onVer(v.id)}>Ver venta</Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cerrar</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function HistorialVentas() {
   const { currentUser } = useAuth()
   const isAdmin = currentUser?.role === 'admin'
   const canWrite = useCanWrite()
   const canVoid = usePermission('void_sale') && canWrite
+  const verReportes = usePermission('view_reports')
   // Con dados de baja: el historial muestra a quién se le vendió aunque hoy no se le venda.
   const customersQuery = useCustomers(true)
   const usersQuery = useQuery({ queryKey: ['users'], queryFn: api.users.list, enabled: isAdmin })
@@ -169,6 +256,15 @@ export function HistorialVentas() {
   const [page, setPage] = useState(0)
   const [detailId, setDetailId] = useState<string | null>(null)
   const [anulandoHoy, setAnulandoHoy] = useState(false)
+  const [verInusuales, setVerInusuales] = useState(false)
+  // Cuántas ventas con importes inusuales hay (el botón lo avisa); se refresca al anular una.
+  const inusualesQuery = useQuery({
+    queryKey: ['salesHistory', 'unusual'],
+    queryFn: () => api.sales.listUnusual(),
+    enabled: verReportes,
+    staleTime: 60_000,
+  })
+  const cantInusuales = inusualesQuery.data?.length ?? 0
 
   // Deep-link: `?saleId=<id>` abre el detalle. Si la venta no está en el rango
   // actual, ampliamos el rango y resolvemos el cliente con get().
@@ -253,17 +349,36 @@ export function HistorialVentas() {
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-lg font-semibold">Historial de Ventas</h1>
-        {/* Sólo el administrador, y sólo si puede anular. Es para la puesta en
-            marcha de un local: limpiar las ventas de prueba del día. */}
-        {isAdmin && canVoid && (
-          <Button variant="outline" size="sm" onClick={() => setAnulandoHoy(true)}>
-            <Undo2 className="h-4 w-4" />
-            Anular ventas de hoy
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {/* Para quien puede ver reportes: ventas cargadas con un importe
+              fuera de lo razonable (código de barras en un casillero numérico). */}
+          {verReportes && (
+            <Button variant={cantInusuales > 0 ? 'destructive' : 'outline'} size="sm" onClick={() => setVerInusuales(true)}>
+              <AlertTriangle className="h-4 w-4" />
+              Importes inusuales{cantInusuales > 0 ? ` (${cantInusuales})` : ''}
+            </Button>
+          )}
+          {/* Sólo el administrador, y sólo si puede anular. Es para la puesta en
+              marcha de un local: limpiar las ventas de prueba del día. */}
+          {isAdmin && canVoid && (
+            <Button variant="outline" size="sm" onClick={() => setAnulandoHoy(true)}>
+              <Undo2 className="h-4 w-4" />
+              Anular ventas de hoy
+            </Button>
+          )}
+        </div>
       </div>
 
       {anulandoHoy && <AnularVentasDeHoyDialog onClose={() => setAnulandoHoy(false)} />}
+      {verInusuales && (
+        <ImportesInusualesDialog
+          onClose={() => setVerInusuales(false)}
+          onVer={(id) => {
+            setVerInusuales(false)
+            setDetailId(id)
+          }}
+        />
+      )}
 
       <Card>
         <CardContent className="grid grid-cols-2 gap-3 pt-4 md:grid-cols-6">
