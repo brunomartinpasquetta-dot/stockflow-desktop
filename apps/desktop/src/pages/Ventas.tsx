@@ -286,7 +286,7 @@ function ArticlePicker({
         <DialogHeader
           onMouseDown={empezarArrastre}
           className="-m-5 mb-0 cursor-move select-none border-b bg-muted/40 px-5 py-3"
-          title="Arrastra para mover la ventana. La esquina de abajo a la derecha la agranda."
+          title="Arrastre para mover la ventana. La esquina de abajo a la derecha la agranda."
         >
           <DialogTitle>Listado de artículos</DialogTitle>
         </DialogHeader>
@@ -529,7 +529,7 @@ function PromoPicker({
   function pick(articleId: string, name: string): void {
     const mirror = articles.find((a) => a.id === articleId)
     if (!mirror) {
-      toast.error(`No se encontró el artículo de la promo "${name}" — recargá la pantalla de Ventas`)
+      toast.error(`No se encontró el artículo de la promo "${name}" — recargue la pantalla de Ventas`)
       return
     }
     onPick(mirror)
@@ -1567,7 +1567,7 @@ function PDV() {
     if (voucherType !== 'X' && (!fiscalEnabled || effectiveSalePoint == null)) {
       toast.error(
         !fiscalEnabled
-          ? 'La facturación electrónica está DESACTIVADA: la venta quedó como comprobante interno, sin CAE. Activala en Contabilidad → Facturación Electrónica.'
+          ? 'La facturación electrónica está DESACTIVADA: la venta quedó como comprobante interno, sin CAE. Actívela en Contabilidad → Facturación Electrónica.'
           : `${avisoSinPuntoDeVenta(eleccionPuntoVenta) ?? 'Falta elegir el punto de venta.'} La venta quedó sin CAE.`,
         { duration: 15_000 },
       )

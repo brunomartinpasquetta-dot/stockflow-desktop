@@ -208,7 +208,7 @@ export function MenuBar() {
     const rol = currentUser ? (ROLE_LABELS[currentUser.role] ?? currentUser.role) : '—'
     toast.warning(`"${label}" no está habilitado para este usuario`, {
       description:
-        `Entraste como ${currentUser?.fullName || currentUser?.username} con rol ${rol}. ` +
+        `Entró como ${currentUser?.fullName || currentUser?.username} con rol ${rol}. ` +
         'Un Administrador puede cambiarlo en Configuración → Usuarios, o habilitar el área ' +
         'para ese rol en Configuración → Roles.',
       duration: 12000,

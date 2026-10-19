@@ -72,7 +72,7 @@ export async function licenseRoutes(app: FastifyInstance): Promise<void> {
       const fullName = typeof b.fullName === 'string' ? b.fullName.trim() : '';
       const phone = typeof b.phone === 'string' ? b.phone.trim() : '';
       if (!machineId || !companyName || !fullName || !phone) {
-        return reply.code(400).send({ error: 'Completá nombre, comercio y WhatsApp para empezar la prueba.' });
+        return reply.code(400).send({ error: 'Complete nombre, comercio y WhatsApp para empezar la prueba.' });
       }
       if (companyName.length > 255 || fullName.length > 255 || phone.length > 64 || machineId.length > 128) {
         return reply.code(400).send({ error: 'Datos demasiado largos.' });

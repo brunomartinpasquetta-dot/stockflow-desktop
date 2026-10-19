@@ -323,7 +323,7 @@ function RolesTab() {
       <CardHeader>
         <CardTitle>Permisos por rol</CardTitle>
         <p className="text-sm text-muted-foreground">
-          Habilitá o deshabilitá el acceso de cada rol a las distintas áreas del sistema. El administrador siempre tiene
+          Habilite o deshabilite el acceso de cada rol a las distintas áreas del sistema. El administrador siempre tiene
           acceso total.
         </p>
       </CardHeader>

@@ -20,7 +20,7 @@ function layout(title: string, bodyHtml: string): string {
     <h1 style="font-size:20px;color:#111827;margin:0 0 16px;">StockFlow</h1>
     <h2 style="font-size:16px;color:#374151;margin:0 0 16px;">${title}</h2>
     ${bodyHtml}
-    <p style="font-size:12px;color:#9ca3af;margin-top:32px;">Este es un mensaje automático, no respondas a este correo.</p>
+    <p style="font-size:12px;color:#9ca3af;margin-top:32px;">Este es un mensaje automático, no responda a este correo.</p>
   </div>
 </body></html>`;
 }
@@ -59,30 +59,30 @@ export class EmailService {
 
   async sendLicenseEmail(to: string, name: string, licenseKey: string, plan: string): Promise<void> {
     const html = layout(
-      '¡Tu licencia está lista!',
-      `<p style="color:#374151;">Hola ${name}, gracias por suscribirte al <strong>Plan ${plan}</strong> de StockFlow.</p>
-       <p style="color:#374151;">Tu clave de licencia es:</p>
+      '¡Su licencia está lista!',
+      `<p style="color:#374151;">Hola ${name}, gracias por suscribirse al <strong>Plan ${plan}</strong> de StockFlow.</p>
+       <p style="color:#374151;">Su clave de licencia es:</p>
        <p style="font-size:22px;font-weight:bold;letter-spacing:1px;background:#eef2ff;color:#1e3a8a;padding:16px;border-radius:8px;text-align:center;">${licenseKey}</p>
-       <p style="color:#374151;">Abrí StockFlow en tu PC, pegá esta clave en la pantalla de activación y listo. La licencia queda vinculada a esa computadora.</p>`,
+       <p style="color:#374151;">Abra StockFlow en su PC, pegue esta clave en la pantalla de activación y listo. La licencia queda vinculada a esa computadora.</p>`,
     );
-    await this.send(to, 'Tu licencia de StockFlow', html);
+    await this.send(to, 'Su licencia de StockFlow', html);
   }
 
   async sendSuspendedEmail(to: string, name: string): Promise<void> {
     const html = layout(
       'Suscripción suspendida',
-      `<p style="color:#374151;">Hola ${name}, detectamos pagos rechazados en tu suscripción de StockFlow y la suspendimos temporalmente.</p>
-       <p style="color:#374151;">Regularizá el pago para reactivar el acceso. Si necesitás ayuda, escribinos.</p>`,
+      `<p style="color:#374151;">Hola ${name}, detectamos pagos rechazados en su suscripción de StockFlow y la suspendimos temporalmente.</p>
+       <p style="color:#374151;">Regularice el pago para reactivar el acceso. Si necesita ayuda, escríbanos.</p>`,
     );
-    await this.send(to, 'Tu suscripción de StockFlow fue suspendida', html);
+    await this.send(to, 'Su suscripción de StockFlow fue suspendida', html);
   }
 
   async sendCancelledEmail(to: string, name: string): Promise<void> {
     const html = layout(
       'Suscripción cancelada',
-      `<p style="color:#374151;">Hola ${name}, tu suscripción de StockFlow fue cancelada y las licencias asociadas quedaron revocadas.</p>
-       <p style="color:#374151;">Cuando quieras volver, podés darte de alta nuevamente desde la web.</p>`,
+      `<p style="color:#374151;">Hola ${name}, su suscripción de StockFlow fue cancelada y las licencias asociadas quedaron revocadas.</p>
+       <p style="color:#374151;">Cuando quiera volver, puede darse de alta nuevamente desde la web.</p>`,
     );
-    await this.send(to, 'Tu suscripción de StockFlow fue cancelada', html);
+    await this.send(to, 'Su suscripción de StockFlow fue cancelada', html);
   }
 }

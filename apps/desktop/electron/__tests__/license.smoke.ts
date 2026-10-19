@@ -125,7 +125,7 @@ async function main(): Promise<void> {
     check('trial vencida + jwt vencido → readOnly (no unlicensed)', st3.status === 'readOnly', st3.status);
     // Prueba VIGENTE pero JWT vencido (offline >7 días) → readOnly pidiendo conexión (la re-activación silenciosa lo renueva al conectar).
     const st4 = mkTrialMgr(10 * 86_400, -60).getState();
-    check('trial vigente + jwt vencido → readOnly pidiendo internet', st4.status === 'readOnly' && (st4.lastError ?? '').includes('onectate'), `${st4.status} / ${st4.lastError ?? ''}`);
+    check('trial vigente + jwt vencido → readOnly pidiendo internet', st4.status === 'readOnly' && (st4.lastError ?? '').includes('onéctese'), `${st4.status} / ${st4.lastError ?? ''}`);
   }
 
   // --- activate() con fetch monkeypatcheado ---

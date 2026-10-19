@@ -305,7 +305,7 @@ export class LicenseManager {
           trial: true,
           lastError: trialOver
             ? 'La prueba gratis de 30 días terminó. Escríbanos por WhatsApp para activar la licencia — los datos están intactos.'
-            : 'No se pudo renovar la prueba (sin conexión). Conectate a internet para seguir operando.',
+            : 'No se pudo renovar la prueba (sin conexión). Conéctese a internet para seguir operando.',
         };
       }
       return {

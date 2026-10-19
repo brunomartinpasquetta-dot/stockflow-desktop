@@ -22,10 +22,10 @@ export function QrCartel({ data }: { data: QrCartelData }) {
 
   return (
     <div className="print-a4 text-center">
-      <div className="text-2xl font-bold uppercase">{company?.name ?? 'Pagá con Mercado Pago'}</div>
+      <div className="text-2xl font-bold uppercase">{company?.name ?? 'Pague con Mercado Pago'}</div>
 
-      <div className="mt-6 text-3xl font-bold">Pagá con tu celular</div>
-      <div className="mt-1 text-lg">Escaneá este código con la aplicación de Mercado Pago</div>
+      <div className="mt-6 text-3xl font-bold">Pague con su celular</div>
+      <div className="mt-1 text-lg">Escanee este código con la aplicación de Mercado Pago</div>
 
       <div className="mt-6 flex justify-center">
         {/* El QR tiene que salir grande: se escanea desde el otro lado del mostrador. */}

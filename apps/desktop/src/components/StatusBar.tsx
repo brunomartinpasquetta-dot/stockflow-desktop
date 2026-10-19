@@ -66,7 +66,7 @@ export function StatusBar() {
         {demoActive && (
           <span
             className="inline-flex shrink-0 items-center rounded-md border border-amber-500/60 bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800"
-            title="Datos de ejemplo cargados. Todo lo que cargues acá se descarta al quitar la demo (Configuración → Datos de ejemplo)."
+            title="Datos de ejemplo cargados. Todo lo que cargue acá se descarta al quitar la demo (Configuración → Datos de ejemplo)."
           >
             MODO DEMO
           </span>

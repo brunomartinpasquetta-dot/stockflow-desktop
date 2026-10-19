@@ -91,7 +91,7 @@ export class LicenseService {
       .limit(1);
     if (prev) {
       throw httpError(
-        'Esta computadora ya usó una licencia de StockFlow (de prueba o definitiva). Escribinos por WhatsApp y te ayudamos a seguir.',
+        'Esta computadora ya usó una licencia de StockFlow (de prueba o definitiva). Escríbanos por WhatsApp y le ayudamos a seguir.',
         409,
       );
     }
@@ -158,15 +158,15 @@ export class LicenseService {
     const [tenant] = await db.select().from(tenants).where(eq(tenants.id, license.tenantId)).limit(1);
     if (!tenant) throw httpError('Licencia no encontrada', 404);
 
-    if (license.status === 'revoked') throw httpError('Licencia revocada. Contactá soporte.', 403);
+    if (license.status === 'revoked') throw httpError('Licencia revocada. Contacte soporte.', 403);
     if (tenant.status === 'suspended') {
-      throw httpError('Suscripción suspendida. Regularizá el pago para reactivar.', 403);
+      throw httpError('Suscripción suspendida. Regularice el pago para reactivar.', 403);
     }
     if (tenant.status !== 'active' && tenant.status !== 'suspended') {
       throw httpError('La suscripción todavía no está activa.', 403);
     }
     if (license.machineId && license.machineId !== machineId) {
-      throw httpError('Licencia ya activada en otra PC. Contactá soporte.', 409);
+      throw httpError('Licencia ya activada en otra PC. Contacte soporte.', 409);
     }
 
     // Quota: contar licencias activas distintas a la que se está activando.
@@ -179,7 +179,7 @@ export class LicenseService {
       const quota = tenant.licensesQuota ?? 1;
       if (activeOther.length >= quota) {
         throw Object.assign(
-          new Error('Cuota de licencias alcanzada. Adquirí más cajas desde tu panel.'),
+          new Error('Cuota de licencias alcanzada. Adquiera más cajas desde su panel.'),
           { statusCode: 403, code: 'QUOTA_REACHED' },
         );
       }

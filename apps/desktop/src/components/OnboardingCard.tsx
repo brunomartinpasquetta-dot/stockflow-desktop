@@ -76,7 +76,7 @@ export function OnboardingCard() {
         ))}
       </ul>
       <div className="border-t px-4 py-2 text-xs text-muted-foreground">
-        ¿Preferís practicar primero? Preguntale a Flowy por los <b>datos de ejemplo</b>.
+        ¿Prefiere practicar primero? Pregúntele a Flowy por los <b>datos de ejemplo</b>.
       </div>
     </div>
   )

@@ -299,7 +299,7 @@ function PrinterSection() {
           </select>
           <p className="text-xs text-muted-foreground">
             StockFlow imprime usando la cola del sistema operativo. Configure la impresora desde
-            Preferencias del sistema → Impresoras y luego seleccionala acá.
+            Preferencias del sistema → Impresoras y luego selecciónela acá.
           </p>
 
           <div className="flex flex-col gap-1 border-t pt-3">
@@ -323,8 +323,8 @@ function PrinterSection() {
           </div>
           {systemPrinters.length === 0 && (
             <p className="text-xs text-muted-foreground">
-              No se detectaron impresoras instaladas en el sistema. Instalala primero desde el SO y
-              después refrescá.
+              No se detectaron impresoras instaladas en el sistema. Instálela primero desde el SO y
+              después refresque.
             </p>
           )}
           {directPrintName && (
@@ -525,7 +525,7 @@ function ScaleSection() {
             ))}
           </select>
           <Input
-            placeholder="o ingresá uno manualmente (ej: /dev/tty.usbserial-XYZ)"
+            placeholder="o ingrese uno manualmente (ej: /dev/tty.usbserial-XYZ)"
             value={portPath}
             onChange={(e) => setPortPath(e.target.value)}
           />

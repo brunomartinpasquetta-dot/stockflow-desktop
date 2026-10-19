@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>StockFlow — Sistema de gestión para tu comercio</title>
+  <title>StockFlow — Sistema de gestión para su comercio</title>
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-50 text-slate-800">
   <header class="bg-indigo-700 text-white">
     <div class="max-w-4xl mx-auto px-6 py-16 text-center">
-      <h1 class="text-4xl font-bold mb-3">StockFlow — Sistema de gestión para tu comercio</h1>
+      <h1 class="text-4xl font-bold mb-3">StockFlow — Sistema de gestión para su comercio</h1>
       <p class="text-lg text-indigo-100">Control de stock, ventas, caja y facturación electrónica. Simple, rápido y pensado para Argentina.</p>
     </div>
   </header>
@@ -29,13 +29,13 @@
           <li>✓ Copias de seguridad automáticas</li>
           <li>✓ Actualizaciones y soporte</li>
         </ul>
-        <p class="text-sm text-slate-500 mt-6">Probalo 30 días gratis, sin tarjeta.</p>
+        <p class="text-sm text-slate-500 mt-6">Pruébelo 30 días gratis, sin tarjeta.</p>
       </div>
     </section>
 
     <!-- Formulario de alta -->
     <section class="bg-white border border-slate-200 rounded-lg p-8 max-w-xl mx-auto">
-      <h2 class="text-2xl font-semibold mb-6">Empezá ahora</h2>
+      <h2 class="text-2xl font-semibold mb-6">Empiece ahora</h2>
       <form id="subscribe-form" class="space-y-4">
         <div>
           <label class="block text-sm font-medium mb-1" for="email">Email</label>
@@ -85,14 +85,14 @@
         });
         const data = await res.json();
         if (!res.ok) {
-          result.textContent = data.error || 'Ocurrió un error. Intentá de nuevo.';
+          result.textContent = data.error || 'Ocurrió un error. Intente de nuevo.';
           return;
         }
         if (data.initPoint) {
           window.location = data.initPoint;
           return;
         }
-        result.textContent = `Tu solicitud se registró (id ${data.tenantId}). Te contactamos para completar el pago.`;
+        result.textContent = `Su solicitud se registró (id ${data.tenantId}). Le contactamos para completar el pago.`;
       } catch (err) {
         result.textContent = 'No se pudo conectar con el servidor.';
       }

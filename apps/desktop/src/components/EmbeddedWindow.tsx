@@ -81,7 +81,7 @@ export function EmbeddedWindow() {
       <div className="flex h-screen flex-col items-center justify-center gap-3 bg-background px-8 text-center">
         <p className="text-sm font-medium">Sesión cerrada</p>
         <p className="text-xs text-muted-foreground">
-          Iniciá sesión para seguir trabajando.
+          Inicie sesión para seguir trabajando.
         </p>
         <button
           type="button"

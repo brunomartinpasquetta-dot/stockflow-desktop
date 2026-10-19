@@ -615,7 +615,7 @@ function QuoteForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => v
     })
     setFamilyPickerOpen(false)
     const famName = fams.find((f) => f.id === familyId)?.name ?? 'familia'
-    toast.success(added > 0 ? `Se agregaron ${added} artículo(s) de "${famName}" — ajustá las cantidades` : `Los artículos de "${famName}" ya estaban en el presupuesto`)
+    toast.success(added > 0 ? `Se agregaron ${added} artículo(s) de "${famName}" — ajuste las cantidades` : `Los artículos de "${famName}" ya estaban en el presupuesto`)
   }
 
   const lineInputs = cart.map((l) => ({ quantity: l.quantity, unitPrice: l.unitPrice, discount: lineDiscountAbs(l), vatRate: l.article.vatRate }))

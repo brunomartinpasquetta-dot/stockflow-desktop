@@ -289,7 +289,7 @@ export class PriceUpdateService {
         if (entries.length >= MAX_PREVIEW_ENTRIES) {
           throw new BusinessRuleError(
             'PREVIEW_TOO_LARGE',
-            `La previsualización excede ${MAX_PREVIEW_ENTRIES} cambios. Acotá los filtros.`,
+            `La previsualización excede ${MAX_PREVIEW_ENTRIES} cambios. Acote los filtros.`,
           );
         }
         entries.push({

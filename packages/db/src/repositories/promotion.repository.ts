@@ -249,7 +249,7 @@ export class PromotionRepository extends BaseRepository<Promotion, NewPromotion>
       } catch {
         throw new ConstraintError(
           'PROMO_IN_USE',
-          'La promoción ya tiene ventas registradas: no se puede eliminar. Desactivala para que deje de venderse (el historial se conserva).',
+          'La promoción ya tiene ventas registradas: no se puede eliminar. Desactívela para que deje de venderse (el historial se conserva).',
         );
       }
     });

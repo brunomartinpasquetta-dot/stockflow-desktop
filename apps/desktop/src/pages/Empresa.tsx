@@ -299,7 +299,7 @@ function EmpresaForm({ company }: { company: CompanyDTO }) {
               <span className="text-sm font-medium">Permitir vender sin stock</span>
               <span className="text-xs text-muted-foreground">
                 Si está activo, se puede vender aunque no haya stock suficiente (el stock queda en
-                negativo, como faltante). Si lo desactivás, la venta se bloquea cuando falta stock.
+                negativo, como faltante). Si lo desactiva, la venta se bloquea cuando falta stock.
               </span>
             </span>
           </label>

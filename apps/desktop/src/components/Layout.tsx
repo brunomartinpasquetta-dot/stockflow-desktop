@@ -91,7 +91,7 @@ function LayoutInner() {
         <div data-chrome="readonly-banner" className="shrink-0 bg-destructive px-4 py-1.5 text-center text-xs font-medium text-destructive-foreground">
           {isTrial
             ? '⏳ La prueba gratis de 30 días terminó — los datos están intactos, pero el sistema quedó en sólo lectura. Escríbanos por WhatsApp al +54 342 584 7340 y lo activamos en el día.'
-            : '⚠ Suscripción suspendida — regularizá el pago para volver a operar. Sólo lectura.'}
+            : '⚠ Suscripción suspendida — regularice el pago para volver a operar. Sólo lectura.'}
         </div>
       )}
       <OutdatedBanner />
