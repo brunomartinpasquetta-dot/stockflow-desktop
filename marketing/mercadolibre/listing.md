@@ -43,7 +43,7 @@ LO QUE INCLUYE ESTA COMPRA
 
 POR QUÉ STOCKFLOW
 • FUNCIONA SIN INTERNET: se instala en tu PC y seguís vendiendo aunque se corte la conexión. Tus datos quedan en tu computadora, no en la nube de un tercero.
-• FÁCIL DE USAR: pantalla de venta simple (escaneás, Enter y cobrás), con asistente virtual incluido que te explica cada pantalla paso a paso.
+• FÁCIL DE USAR: pantalla de venta simple (escaneás y cobrás con F2), con asistente virtual incluido que te explica cada pantalla paso a paso.
 • EL FIADO, ORDENADO: cuentas corrientes de clientes y proveedores con saldos al día, cobro por período y ticket con el detalle.
 • PRECIOS AL DÍA: actualización masiva de listas por porcentaje en un clic, con vista previa antes de aplicar.
 • CAJA CLARA: apertura, arqueo y cierre diario con efectivo esperado por medio de pago.
