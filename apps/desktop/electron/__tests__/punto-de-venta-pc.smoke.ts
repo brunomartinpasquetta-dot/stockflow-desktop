@@ -110,7 +110,8 @@ check(detalle.includes('guardarPuntoDeVentaPC(n)'), 'facturar después recuerda 
 check(ventas.includes('elegirPuntoDeVenta(activeSalePoints, salePoint') && ventas.includes('guardarPuntoDeVentaPC(n)'), 'Ventas usa la regla y recuerda el elegido');
 check(!/activeSalePoints\[0\]/.test(ventas), 'Ventas ya no adivina el primero');
 check(ventas.includes('Elija el punto de venta'), 'Ventas pide elegir');
-check((ventas.match(/!faltaPuntoDeVenta &&/g) ?? []).length === 2, 'Ventas no deja confirmar (ni cobrar con QR) un comprobante fiscal sin punto de venta');
+check((ventas.match(/!faltaPuntoDeVenta &&/g) ?? []).length === 0, 'Ventas NO frena la venta sin punto de venta: se registra sin factura y avisa (decisión de Bruno, 19-oct-2026)');
+check(ventas.includes('La venta se registrará sin factura.') && ventas.includes('La venta quedó sin CAE.'), 'Ventas avisa antes y después que la venta se registra sin factura');
 
 console.log(fallas ? `\n❌ ${fallas} FALLAS` : '\n✅ TODO OK');
 process.exit(fallas ? 1 : 0);

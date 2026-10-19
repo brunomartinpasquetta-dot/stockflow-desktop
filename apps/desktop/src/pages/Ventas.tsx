@@ -1355,7 +1355,6 @@ function PDV() {
     // sin CUIT hay que frenarla acá también, o el cliente paga y la venta
     // queda registrada como A sin CAE.
     !(fiscalEnabled && faltaCuitParaFacturaA) &&
-    !faltaPuntoDeVenta &&
     effectiveCustomerId != null
   const [qrModalOpen, setQrModalOpen] = useState(false)
 
@@ -1454,10 +1453,10 @@ function PDV() {
     !createSale.isPending &&
     !procesando &&
     // Una Factura A sin CUIT no sale: se frena acá, con el cliente adelante,
-    // y no después de cobrar con la venta ya registrada y sin CAE. Lo mismo
-    // sin punto de venta elegido.
+    // y no después de cobrar con la venta ya registrada y sin CAE. Sin punto de
+    // venta NO se frena (decisión de Bruno, 19-oct-2026): la venta se registra
+    // sin factura, con aviso, y se factura después desde el Historial.
     !(fiscalEnabled && faltaCuitParaFacturaA) &&
-    !faltaPuntoDeVenta &&
     (accountSale
       ? accountEligible && !overCredit
       : mixedMode
@@ -1996,7 +1995,9 @@ function PDV() {
             </Select>
           )}
           {faltaPuntoDeVenta && (
-            <span className="text-xs text-destructive">{avisoSinPuntoDeVenta(eleccionPuntoVenta)}</span>
+            <span className="text-xs text-destructive">
+              {avisoSinPuntoDeVenta(eleccionPuntoVenta)} La venta se registrará sin factura.
+            </span>
           )}
           {!fiscalEnabled && voucherType !== 'X' && (
             <span className="text-xs text-destructive">
