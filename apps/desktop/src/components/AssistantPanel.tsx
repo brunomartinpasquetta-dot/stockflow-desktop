@@ -151,7 +151,7 @@ export function AssistantPanel({ screen }: { screen?: string }) {
         const res = await api.assistant.ask([], convIdRef.current, screen)
         setMessages([{ role: 'assistant', content: res.reply, suggestions: res.suggestions, image: res.image, actions: res.actions }])
       } catch {
-        setMessages([{ role: 'assistant', content: '¡Hola! Soy Flowy, tu asistente de StockFlow. Escribime en qué te puedo ayudar.' }])
+        setMessages([{ role: 'assistant', content: '¡Hola! Soy Flowy, su asistente de StockFlow. Escríbame en qué le puedo ayudar.' }])
       }
       setTimeout(() => inputRef.current?.focus(), 100)
     })()
@@ -230,7 +230,7 @@ export function AssistantPanel({ screen }: { screen?: string }) {
           }
           reemplazarUltimo({ role: 'assistant', content: s.reply, escribiendo: true, ia: true })
           if (Date.now() > limite) {
-            reemplazarUltimo({ role: 'assistant', content: 'Se me hizo largo contestar. ¿Me lo preguntás de nuevo?' })
+            reemplazarUltimo({ role: 'assistant', content: 'Se me hizo largo contestar. ¿Me lo pregunta de nuevo?' })
             break
           }
         }
@@ -238,7 +238,7 @@ export function AssistantPanel({ screen }: { screen?: string }) {
     } catch {
       setMessages((prev) => {
         const sinPendiente = prev[prev.length - 1]?.escribiendo ? prev.slice(0, -1) : prev
-        return [...sinPendiente, { role: 'assistant', content: 'Uy, algo falló. Probá de nuevo.' }]
+        return [...sinPendiente, { role: 'assistant', content: 'Uy, algo falló. Pruebe de nuevo.' }]
       })
     } finally {
       setBusy(false)
@@ -259,7 +259,7 @@ export function AssistantPanel({ screen }: { screen?: string }) {
       <div
         className="flex cursor-move select-none items-center gap-2 border-b bg-primary px-3 py-2.5 text-primary-foreground"
         onPointerDown={beginGesture('move')}
-        title="Arrastrá para mover el chat"
+        title="Arrastre para mover el chat"
       >
         <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-foreground">
           <img src={BRANDING.iconSvg} alt="StockFlow" className="h-6 w-6" draggable={false} />
@@ -381,7 +381,7 @@ export function AssistantPanel({ screen }: { screen?: string }) {
               void send()
             }
           }}
-          placeholder="Escribí tu pregunta…"
+          placeholder="Escriba su pregunta…"
           className="h-9 flex-1 rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
         />
         <Button size="icon" className="h-9 w-9 shrink-0" onClick={() => void send()} disabled={busy || !input.trim()} title="Enviar pregunta">
@@ -393,7 +393,7 @@ export function AssistantPanel({ screen }: { screen?: string }) {
       <div
         className="absolute bottom-0 right-0 h-5 w-5 cursor-nwse-resize"
         onPointerDown={beginGesture('resize')}
-        title="Arrastrá para cambiar el tamaño"
+        title="Arrastre para cambiar el tamaño"
       >
         <svg viewBox="0 0 20 20" className="h-full w-full text-muted-foreground/60">
           <path d="M17 9v2h-2v2h-2v2h-2v2h2l6-6V9h-2zM17 3 3 17h2L19 3h-2z" fill="currentColor" opacity="0.35" />

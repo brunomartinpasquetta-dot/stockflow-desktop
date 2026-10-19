@@ -43,7 +43,7 @@ const run = async (): Promise<void> => {
   const ventasSeller = await responderConDatos({ repos, user: seller }, 'cuanto vendi hoy');
   check(
     'seller SIN view_reports no recibe las ventas del día',
-    ventasSeller != null && /permisos de tu usuario/i.test(ventasSeller) && !ventasSeller.includes('1'),
+    ventasSeller != null && /permisos de su usuario/i.test(ventasSeller) && !ventasSeller.includes('1'),
     ventasSeller?.slice(0, 60) ?? 'null',
   );
 
@@ -53,7 +53,7 @@ const run = async (): Promise<void> => {
   const cgSeller = await responderConDatos({ repos, user: seller }, 'cuanto hay en caja general');
   check(
     'seller SIN view_cash_general no recibe Caja General',
-    cgSeller != null && /permisos de tu usuario/i.test(cgSeller) && !cgSeller.includes('99'),
+    cgSeller != null && /permisos de su usuario/i.test(cgSeller) && !cgSeller.includes('99'),
     cgSeller?.slice(0, 60) ?? 'null',
   );
 

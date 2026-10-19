@@ -175,7 +175,9 @@ const REEXPLAIN_PH = [
   'no se de computadora', 'no soy experto', 'no se nada de', 'no se entiende', 'explicalo bien',
 ];
 const NEXT_PH = ['y despues', 'y ahora', 'que sigue', 'siguiente', 'y luego', 'continua', 'segui', 'y eso', 'proximo paso', 'ya esta', 'ya hice', 'hecho'];
-const GUIDE_PH = ['guiame', 'guia me', 'guiar', 'llevame paso', 'paso a paso', 'de a uno', 'uno por uno', 'acompaname', 'guiado', 'llevame de la mano'];
+const GUIDE_PH = ['guiame', 'guia me', 'guiar', 'llevame paso', 'paso a paso', 'de a uno', 'uno por uno', 'acompaname', 'guiado', 'llevame de la mano',
+  // formas de usted (lo que Flowy le propone escribir): se suman, no reemplazan a las informales
+  'guieme', 'guiarme', 'lleveme paso', 'lleveme de la mano', 'acompaneme'];
 const WALK_DONE_PH = ['listo', 'ya lo hice', 'hecho', 'ya esta', 'lo hice', 'ya', 'ok'];
 const AFFIRM = new Set(['si', 'sii', 'dale', 'ok', 'oka', 'okey', 'obvio', 'correcto', 'exacto', 'claro', 'sisi', 'buenisimo']);
 const HUMAN_PH = ['hablar con una persona', 'con un humano', 'llamar al tecnico', 'un tecnico', 'una persona real', 'atencion humana', 'hablar con alguien'];
@@ -466,7 +468,7 @@ function convo(id: string): Convo {
 
 /* ------------------------------ render ------------------------------ */
 
-const LEAD_INS = ['Dale, ', 'Mirá, ', 'Buenísimo. ', 'Tranqui, ', 'Genial. ', ''];
+const LEAD_INS = ['Claro, ', 'Mire, ', 'Con gusto, ', 'Sin apuro, ', 'Bien, ', ''];
 function leadIn(turn: number): string {
   return LEAD_INS[turn % LEAD_INS.length]!;
 }
@@ -475,13 +477,13 @@ function renderIntent(idx: Index, d: IntentDoc, c: Convo): string {
   let out = d.answer.trim();
   if (d.steps.length) {
     out += '\n\n' + d.steps.map((s, i) => `${i + 1}. ${s}`).join('\n');
-    if (d.steps.length >= 3) out += `\n\n¿Preferís que te lo lleve de a un paso a la vez? Decime "guiame" y arrancamos juntos.`;
+    if (d.steps.length >= 3) out += `\n\n¿Prefiere que se lo lleve de a un paso a la vez? Dígame "guíeme" y arrancamos juntos.`;
   }
   // Ofrecer un tema relacionado, como charla.
   c.offeredIdx = d.relatedIdx.slice(0, 2);
   if (c.offeredIdx.length) {
     const names = c.offeredIdx.map((j) => `«${idx.intents[j]!.canonical.replace(/^¿|\?$/g, '')}»`);
-    out += `\n\n(O si querés te muestro ${names.join(' o ')} — decime "sí".)`;
+    out += `\n\n(O si quiere le muestro ${names.join(' o ')} — dígame "sí".)`;
   }
   return out;
 }
@@ -571,11 +573,11 @@ function pasoCharla(p: Pregunta): AssistantAnswer | null {
     c.offeredIdx = [];
     c.clarify = [];
     c.walkIdx = -1;
-    return { reply: 'No hay drama 🙂 Contame qué otra cosa necesitás y lo vemos.', suggestions: idx.topSuggestions, kind: 'meta' };
+    return { reply: 'No hay drama 🙂 Cuénteme qué otra cosa necesita y lo vemos.', suggestions: idx.topSuggestions, kind: 'meta' };
   }
   if ((content.length === 0 || (raw.length <= 2 && has(raw, GREETING))) && !(pendingCtx && affirmish)) {
     if (raw.length && has(raw, GREETING)) c.lastArea = null;
-    return metaReply(idx, 'saludo', '¡Hola! Soy Flowy, tu asistente de StockFlow. Escribime en qué te puedo ayudar.');
+    return metaReply(idx, 'saludo', '¡Hola! Soy Flowy, su asistente de StockFlow. Escríbame en qué le puedo ayudar.');
   }
 
   // ── 1) Desambiguación pendiente ──
@@ -588,32 +590,32 @@ function pasoCharla(p: Pregunta): AssistantAnswer | null {
   }
 
   // ── 2) Charla / meta ──
-  if (phraseHas(low, THANKS_PH) && content.length <= 3) return metaReply(idx, 'agradecimiento', '¡De nada! Si te surge otra duda, acá estoy 😊');
-  if (phraseHas(low, BYE_PH)) return metaReply(idx, 'despedida', '¡Listo! Cualquier cosa me abrís de nuevo. Éxitos con el negocio 💪');
-  if (phraseHas(low, WHOAREYOU_PH)) return metaReply(idx, 'quien-sos', 'Soy Flowy, el asistente de StockFlow 🤖 Te enseño a usar cada parte del sistema, paso a paso.');
-  if (phraseHas(low, WHATCANDO_PH)) return metaReply(idx, 'que-podes-hacer', 'Te ayudo con todo el sistema: ventas, caja, artículos, clientes, precios, presupuestos y más. Preguntame lo que quieras.');
-  if (phraseHas(low, HUMAN_PH)) return metaReply(idx, 'pedir-humano', 'Puedo ayudarte con casi todo del uso del sistema. Si es algo que no logro resolver, anotá la duda y consultala con quien te instaló StockFlow.');
-  if (phraseHas(low, FRUSTRATION_PH)) return metaReply(idx, 'frustracion', '¡Tranqui, respirá que lo resolvemos juntos! Contame qué estabas haciendo y en qué momento se trabó, y lo vemos paso a paso.');
-  if (phraseHas(low, OFFTOPIC_PH)) return metaReply(idx, 'charla-fuera-de-tema', '¡Jaja! De eso no sé, yo soy para ayudarte con StockFlow 😊 ¿Con qué parte del sistema te doy una mano?');
+  if (phraseHas(low, THANKS_PH) && content.length <= 3) return metaReply(idx, 'agradecimiento', '¡De nada! Si le surge otra duda, acá estoy 😊');
+  if (phraseHas(low, BYE_PH)) return metaReply(idx, 'despedida', '¡Listo! Cualquier cosa me abre de nuevo. Éxitos con el negocio 💪');
+  if (phraseHas(low, WHOAREYOU_PH)) return metaReply(idx, 'quien-sos', 'Soy Flowy, el asistente de StockFlow 🤖 Le enseño a usar cada parte del sistema, paso a paso.');
+  if (phraseHas(low, WHATCANDO_PH)) return metaReply(idx, 'que-podes-hacer', 'Le ayudo con todo el sistema: ventas, caja, artículos, clientes, precios, presupuestos y más. Pregúnteme lo que quiera.');
+  if (phraseHas(low, HUMAN_PH)) return metaReply(idx, 'pedir-humano', 'Puedo ayudarle con casi todo del uso del sistema. Si es algo que no logro resolver, anote la duda y consúltela con quien le instaló StockFlow.');
+  if (phraseHas(low, FRUSTRATION_PH)) return metaReply(idx, 'frustracion', '¡Calma, respire que lo resolvemos juntos! Cuénteme qué estaba haciendo y en qué momento se trabó, y lo vemos paso a paso.');
+  if (phraseHas(low, OFFTOPIC_PH)) return metaReply(idx, 'charla-fuera-de-tema', '¡Jaja! De eso no sé, yo soy para ayudarle con StockFlow 😊 ¿Con qué parte del sistema le doy una mano?');
 
   // ── 3) Modo PASO A PASO (walkthrough) + próximo paso ──
   const last = c.lastIntentIdx != null ? idx.intents[c.lastIntentIdx] : null;
   const walkStep = (): AssistantAnswer => {
     if (c.walkIdx < c.lastSteps.length) {
       return {
-        reply: `Paso ${c.walkIdx + 1} de ${c.lastSteps.length}:\n${c.lastSteps[c.walkIdx]}\n\nAvisame con "listo" cuando lo hagas.`,
+        reply: `Paso ${c.walkIdx + 1} de ${c.lastSteps.length}:\n${c.lastSteps[c.walkIdx]}\n\nAvíseme con "listo" cuando lo haga.`,
         suggestions: [],
         kind: 'walk',
       };
     }
     c.walkIdx = -1;
-    return { reply: `¡Y con eso terminaste! 🎉 ¿Te ayudo con algo más?`, suggestions: last ? suggestionsFor(idx, last) : idx.topSuggestions, kind: 'walk' };
+    return { reply: `¡Y con eso terminó! 🎉 ¿Le ayudo con algo más?`, suggestions: last ? suggestionsFor(idx, last) : idx.topSuggestions, kind: 'walk' };
   };
   // "guiame" arranca el modo guiado desde el paso 1.
   if (phraseHas(low, GUIDE_PH) && last && c.lastSteps.length) {
     c.walkIdx = 0;
     return {
-      reply: `¡Dale! Vamos de a uno, sin apuro 🙂\n\nPaso 1 de ${c.lastSteps.length}:\n${c.lastSteps[0]}\n\nCuando lo hagas, decime "listo" o "siguiente" y te doy el que sigue.`,
+      reply: `¡Muy bien! Vamos de a uno, sin apuro 🙂\n\nPaso 1 de ${c.lastSteps.length}:\n${c.lastSteps[0]}\n\nCuando lo haga, dígame "listo" o "siguiente" y le doy el que sigue.`,
       suggestions: [],
       kind: 'walk',
     };
@@ -640,13 +642,13 @@ function pasoCharla(p: Pregunta): AssistantAnswer | null {
       if (num && c.lastSteps.length) {
         const i = Number(num[1]) - 1;
         if (i >= 0 && i < c.lastSteps.length)
-          return { reply: `Paso ${i + 1}, bien despacio:\n\n${c.lastSteps[i]}\n\n¿Se entiende así o te lo digo de otra forma?`, suggestions: [] };
+          return { reply: `Paso ${i + 1}, bien despacio:\n\n${c.lastSteps[i]}\n\n¿Se entiende así o se lo digo de otra forma?`, suggestions: [] };
       }
-      let out = `Dale, vamos tranqui con «${last.canonical.replace(/^¿|\?$/g, '')}»:\n\n${last.answer.trim()}`;
-      if (c.lastSteps.length) out += '\n\n' + c.lastSteps.map((s, i) => `${i + 1}. ${s}`).join('\n') + '\n\n¿En qué paso te trabaste? Decime el número y lo vemos.';
+      let out = `Con gusto, vamos despacio con «${last.canonical.replace(/^¿|\?$/g, '')}»:\n\n${last.answer.trim()}`;
+      if (c.lastSteps.length) out += '\n\n' + c.lastSteps.map((s, i) => `${i + 1}. ${s}`).join('\n') + '\n\n¿En qué paso se trabó? Dígame el número y lo vemos.';
       return { reply: out, suggestions: suggestionsFor(idx, last) };
     }
-    return metaReply(idx, 'no-entendi', 'Perdoná, no te entendí. ¿Lo podés decir con otras palabras? O decime de qué parte del sistema es la duda (ventas, caja, artículos…).');
+    return metaReply(idx, 'no-entendi', 'Perdone, no logré entenderle. ¿Puede decirlo con otras palabras? O dígame de qué parte del sistema es la duda (ventas, caja, artículos…).');
   }
 
   // ── 4) "sí/dale" → tomar el tema relacionado ofrecido ──
@@ -678,7 +680,7 @@ function pasoTema(p: Pregunta, screenArea: string | null): AssistantAnswer {
   // Seguimiento referencial muy corto sin match fuerte → pedir precisión en contexto.
   if (referential && best && best.s < INTENT_THRESHOLD * 1.5 && last) {
     return {
-      reply: `Se me perdió un poco el hilo 😅 ¿Sobre «${last.canonical.replace(/^¿|\?$/g, '')}» querés otra cosa, o es de otro tema? Decímelo completo y te ayudo.`,
+      reply: `Se me perdió un poco el hilo 😅 ¿Sobre «${last.canonical.replace(/^¿|\?$/g, '')}» quiere otra cosa, o es de otro tema? Dígamelo completo y le ayudo.`,
       suggestions: suggestionsFor(idx, last),
       kind: 'meta',
     };
@@ -710,7 +712,7 @@ function pasoTema(p: Pregunta, screenArea: string | null): AssistantAnswer {
 
   // ── 7) No sé (honesto) + sugerencias ──  → se registra como pregunta sin respuesta
   return {
-    reply: 'Uy, eso no lo tengo claro y no quiero mandarte cualquiera. ¿Alguna de estas te sirve? Si no, escribímelo con otras palabras.',
+    reply: 'Uy, eso no lo tengo claro y no quiero mandarle cualquiera. ¿Alguna de estas le sirve? Si no, escríbamelo con otras palabras.',
     suggestions: sugg.length ? sugg : idx.topSuggestions,
     kind: 'fallback',
   };
@@ -727,7 +729,7 @@ function aclarar(c: Convo, a: IntentDoc, b: IntentDoc): AssistantAnswer {
   c.lastIntentIdx = null;
   const nombre = (d: IntentDoc): string => `«${d.canonical.replace(/^¿|\?$/g, '')}»`;
   return {
-    reply: `Para no mandarte cualquiera: ¿te referís a ${nombre(a)} o a ${nombre(b)}? Tocá la opción, o decime "la primera" o "la segunda".`,
+    reply: `Para no mandarle cualquiera: ¿se refiere a ${nombre(a)} o a ${nombre(b)}? Toque la opción, o dígame "la primera" o "la segunda".`,
     suggestions: [a.canonical, b.canonical],
     kind: 'meta',
   };
@@ -736,7 +738,7 @@ function aclarar(c: Convo, a: IntentDoc, b: IntentDoc): AssistantAnswer {
 function answerIntentByIdx(idx: Index, j: number, c: Convo): AssistantAnswer {
   const d = idx.intents[j];
   if (!d || d.area === 'meta')
-    return { reply: 'Perdón, no encontré eso. ¿Lo reformulás?', suggestions: idx.topSuggestions, kind: 'fallback' };
+    return { reply: 'Perdón, no encontré eso. ¿Lo reformula?', suggestions: idx.topSuggestions, kind: 'fallback' };
   c.lastArea = d.area;
   c.lastIntentIdx = j;
   c.lastSteps = d.steps;
@@ -864,7 +866,7 @@ export function ofrecerTemas(reply: string, gidxs: number[], convId = 'default')
   c.offeredIdx = validos;
   if (!validos.length) return sinOferta;
   const nombres = validos.map((g) => `«${idx.intents[g]!.canonical.replace(/^¿|\?$/g, '')}»`);
-  return `${sinOferta}\n\n(O si querés te muestro ${nombres.join(' o ')} — decime "sí".)`;
+  return `${sinOferta}\n\n(O si quiere le muestro ${nombres.join(' o ')} — dígame "sí".)`;
 }
 
 /** Último tema de la charla (para que la IA entienda los seguimientos cortos). */

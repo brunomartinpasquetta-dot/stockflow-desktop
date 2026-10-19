@@ -122,7 +122,7 @@ export function buildAssistantHandlers(deps: HandlerDeps): HandlerMap {
           return {
             reply:
               'El asistente no está disponible en esta instalación: no se pudo cargar su base de conocimiento. ' +
-              'El resto de StockFlow funciona con normalidad. Avisá a soporte para repararlo.',
+              'El resto de StockFlow funciona con normalidad. Avise a soporte para repararlo.',
             suggestions: [],
             image: null,
           };
@@ -200,7 +200,7 @@ export function buildAssistantHandlers(deps: HandlerDeps): HandlerMap {
               try {
                 trabajo.resultado = cerrar(r);
               } catch {
-                trabajo.resultado = { reply: 'Uy, algo falló. Probá de nuevo.', suggestions: [] };
+                trabajo.resultado = { reply: 'Uy, algo falló. Pruebe de nuevo.', suggestions: [] };
               }
               trabajo.listo = true;
             })();
@@ -226,7 +226,7 @@ export function buildAssistantHandlers(deps: HandlerDeps): HandlerMap {
     'assistant:seguir': withSession(deps, (payload: { id?: string }): AssistantSeguirResult => {
       const id = payload?.id ?? '';
       const t = TRABAJOS.get(id);
-      if (!t) return { listo: true, reply: 'Se me perdió la respuesta. ¿Me lo preguntás de nuevo?', suggestions: [] };
+      if (!t) return { listo: true, reply: 'Se me perdió la respuesta. ¿Me lo pregunta de nuevo?', suggestions: [] };
       if (t.listo && t.resultado) {
         TRABAJOS.delete(id);
         return { listo: true, ...t.resultado };

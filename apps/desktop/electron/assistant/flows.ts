@@ -108,7 +108,7 @@ export function detectFlow(question: string): string | null {
 function render(node: Exclude<FlowNode, FlowNodeCheck>, convId: string): FlowReply {
   if (node.kind === 'ask') {
     return {
-      reply: node.text + '\n\n(Tocá una opción o escribime la respuesta. Si querés dejarlo, decime "salir".)',
+      reply: node.text + '\n\n(Toque una opción o escríbame la respuesta. Si quiere dejarlo, dígame "salir".)',
       suggestions: node.options.map((o) => o.label),
       actions: [],
       done: false,
@@ -144,7 +144,7 @@ async function advance(flow: Flow, nodeId: string, convId: string, checks: FlowC
   if (!cur || cur.kind === 'check') {
     // Nodo inexistente o cadena de checks sin salida (>10 saltos): abortar honesto.
     FLOW_SESSIONS.delete(convId);
-    return { reply: 'Uy, este diagnóstico tiene un paso que no encuentro. Contame el problema con tus palabras y te ayudo igual.', suggestions: [], actions: [], done: true, kind: 'flow' };
+    return { reply: 'Uy, este diagnóstico tiene un paso que no encuentro. Cuénteme el problema con sus palabras y le ayudo igual.', suggestions: [], actions: [], done: true, kind: 'flow' };
   }
   FLOW_SESSIONS.set(convId, { flowId: flow.id, nodeId: curId });
   prune();
@@ -174,7 +174,7 @@ export async function handleFlowAnswer(convId: string, question: string, checks:
   const n = norm(question);
   if (EXIT_PH.some((p) => n === norm(p) || n.startsWith(norm(p) + ' '))) {
     FLOW_SESSIONS.delete(convId);
-    return { reply: 'Dale, lo dejamos acá. Si querés retomarlo, escribime el problema de nuevo y arrancamos donde haga falta.', suggestions: [], actions: [], done: true, kind: 'flow' };
+    return { reply: 'Está bien, lo dejamos acá. Si quiere retomarlo, escríbame el problema de nuevo y arrancamos donde haga falta.', suggestions: [], actions: [], done: true, kind: 'flow' };
   }
   // Match de la opción: label exacto normalizado, contención, o número de opción.
   let elegida: { label: string; next: string } | null = null;

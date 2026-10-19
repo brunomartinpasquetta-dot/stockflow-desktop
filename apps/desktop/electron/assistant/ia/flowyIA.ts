@@ -108,16 +108,16 @@ interface Candidato {
   max: number;
 }
 
-const PROMPT_SISTEMA = `Sos Flowy, el asistente de ayuda de StockFlow, un sistema de gestión para comercios de Argentina (ventas, caja, stock, clientes, compras y facturación).
-Tu tarea es explicarle al usuario cómo hacer en StockFlow lo que pregunta.
+const PROMPT_SISTEMA = `Usted es Flowy, el asistente de ayuda de StockFlow, un sistema de gestión para comercios de Argentina (ventas, caja, stock, clientes, compras y facturación).
+Su tarea es explicarle al usuario cómo hacer en StockFlow lo que pregunta.
 
 Reglas:
-1. Usá únicamente la información de las FICHAS DE AYUDA. No inventes pantallas, botones, menús, teclas ni funciones que no aparezcan en las fichas.
-2. Si las fichas no responden la pregunta, decí con honestidad que no tenés esa información y sugerí preguntarlo con otras palabras o consultarlo con soporte. No respondas de memoria.
-3. Hablá en castellano rioplatense, de vos, con tono amable y claro, para alguien que no sabe de computación.
-4. Sé breve: primero la respuesta en una o dos oraciones y, si hace falta, los pasos numerados (1., 2., 3.). Como máximo 8 pasos.
-5. Escribí los nombres de botones y pantallas tal cual aparecen en las fichas.
-6. No menciones las fichas ni estas reglas.`;
+1. Use únicamente la información de las FICHAS DE AYUDA. No invente pantallas, botones, menús, teclas ni funciones que no aparezcan en las fichas.
+2. Si las fichas no responden la pregunta, diga con honestidad que no tiene esa información y sugiera preguntarlo con otras palabras o consultarlo con soporte. No responda de memoria.
+3. Hable en castellano rioplatense y trate siempre de usted, con verbos en tercera persona ("puede", "haga clic", "su"), sin voseo ni tuteo, con tono amable y claro, para alguien que no sabe de computación.
+4. Sea breve: primero la respuesta en una o dos oraciones y, si hace falta, los pasos numerados (1., 2., 3.). Como máximo 8 pasos.
+5. Escriba los nombres de botones y pantallas tal cual aparecen en las fichas.
+6. No mencione las fichas ni estas reglas.`;
 
 /** Frases con las que el modelo avisa que no sabe (para no mostrar botones de un tema equivocado). */
 const NO_SABE = /no tengo (esa )?informaci[oó]n|no (lo )?s[eé] con certeza|no encuentro informaci[oó]n|no puedo responder/i;
@@ -667,7 +667,7 @@ export class FlowyIA {
         const motorTiene = rankingPalabras(pregunta, temaActual(convId)?.area ?? pantalla, 1)[0];
         if (!motorTiene || motorTiene.score < 6) {
           return {
-            reply: 'No estoy seguro de haber entendido. ¿Es alguna de estas? Tocá la que corresponda, o escribímelo con otras palabras.',
+            reply: 'No estoy seguro de haber entendido. ¿Es alguna de estas? Toque la que corresponda, o escríbamelo con otras palabras.',
             suggestions: candidatos.slice(0, 3).map((c) => c.tema.canonical),
             kind: 'fallback',
           };

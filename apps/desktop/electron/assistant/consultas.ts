@@ -29,8 +29,8 @@ function puede(user: { role: UserRole }, permiso: PermissionAction): boolean {
 }
 
 const SIN_PERMISO =
-  'Esa información está limitada por los permisos de tu usuario, así que no te la puedo mostrar. ' +
-  'Si la necesitás, pedísela a quien administra StockFlow en tu comercio.';
+  'Esa información está limitada por los permisos de su usuario, así que no se la puedo mostrar. ' +
+  'Si la necesita, pídasela a quien administra StockFlow en su comercio.';
 
 /** Sin acentos y en minúsculas, para comparar como la gente escribe. */
 function norm(s: string): string {
@@ -80,7 +80,7 @@ const CONSULTAS: Consulta[] = [
       if (validas.length === 0) return 'Todavía no hay ventas registradas hoy.';
       const total = validas.reduce((a, v) => a + Number(v.total), 0);
       return (
-        `Hoy llevás ${validas.length} venta${validas.length === 1 ? '' : 's'} ` +
+        `Hoy usted lleva ${validas.length} venta${validas.length === 1 ? '' : 's'} ` +
         `por ${money(total)}.`
       );
     },
@@ -104,8 +104,8 @@ const CONSULTAS: Consulta[] = [
         efectivo += (m.type === 'income' ? 1 : -1) * Number(m.amount);
       }
       return (
-        `En la caja #${caja.number} tenés ${money(efectivo)} en efectivo ` +
-        `(abriste con ${money(caja.openingAmount)}).`
+        `En la caja #${caja.number} tiene ${money(efectivo)} en efectivo ` +
+        `(abrió con ${money(caja.openingAmount)}).`
       );
     },
   },
@@ -155,7 +155,7 @@ const CONSULTAS: Consulta[] = [
           }),
       );
       const resto = conDeuda.length > 5 ? `\n…y ${conDeuda.length - 5} más.` : '';
-      return `Te deben ${money(total)} entre ${conDeuda.length} cliente(s):\n${conNombre.join('\n')}${resto}`;
+      return `Le deben ${money(total)} entre ${conDeuda.length} cliente(s):\n${conNombre.join('\n')}${resto}`;
     },
   },
   {
@@ -218,7 +218,7 @@ async function consultarArticulo(ctx: ConsultaCtx, pregunta: string): Promise<st
   const encontrados = await ctx.repos.articles.searchByText(termino);
   if (!encontrados.length) {
     if (!estricto) return null; // pregunta ambigua sin match → sigue el motor
-    return `No encontré ningún artículo que se llame "${termino}". Probá con otra palabra.`;
+    return `No encontré ningún artículo que se llame "${termino}". Pruebe con otra palabra.`;
   }
   if (encontrados.length === 1) {
     const a = encontrados[0]!;
