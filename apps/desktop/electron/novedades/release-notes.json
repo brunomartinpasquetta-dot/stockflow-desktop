@@ -22,7 +22,13 @@
         "Configuración → Mercado Pago muestra los cobros con QR de los últimos 7 días con su estado y si tienen venta registrada. Ya no muestra una URL de notificaciones (webhook): el estado de cada cobro se verifica por consulta directa a Mercado Pago. El cobro aprobado vuelve a sonar.",
         "Caja General: las categorías de los movimientos se muestran en castellano en la grilla y en el Excel exportado (por ejemplo «Pago a proveedor» y «Cierre de caja»). Un rol con el área Caja consulta el saldo y los movimientos aunque no tenga el área Reportes.",
         "Avisos y mensajes de las pantallas revisados: tono formal en toda la aplicación.",
-        "Todos los textos pasan a trato formal: Flowy, el manual y el cartel del código QR.",
+        "Todos los textos pasan a trato formal: Flowy, el manual y el cartel del código QR."
+      ],
+      "internas": true
+    },
+    {
+      "version": "1.18.3",
+      "novedades": [
         "Ventas: al cambiar la cantidad de un renglón, el sistema ya no agrega otro producto cuyo código coincida con la cantidad escrita."
       ],
       "internas": true
