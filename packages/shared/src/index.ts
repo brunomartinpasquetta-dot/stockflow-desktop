@@ -65,3 +65,4 @@ export type {
 } from '@stockflow/db';
 export * from './fiscal/arca';
 export * from './fiscal/importes';
+export * from './fiscal/codigoBarras';

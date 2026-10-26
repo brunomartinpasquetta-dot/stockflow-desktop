@@ -28,6 +28,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { anchosI2de5, armarCodigoBarrasComprobante, codigoFacturaPorLetra } from '@stockflow/shared';
 
 export interface LineaFactura {
   descripcion: string;
@@ -64,6 +65,11 @@ export interface DatosFactura {
     fecha: number;
     cae: string;
     vencimientoCae: number | null;
+    /**
+     * Código de comprobante de ARCA (1 = Factura A, 6 = B, 11 = C…), para el
+     * código de barras. Si no viene y es una factura, sale de la letra.
+     */
+    tipoComprobante?: number | null;
   };
   lineas: LineaFactura[];
   totales: { neto?: string | null; iva?: string | null; total: string };
@@ -316,6 +322,32 @@ function construirPdf(d: DatosFactura): ArrayBuffer {
   y += 6;
   doc.setFontSize(7.5).setTextColor(110);
   doc.text('Comprobante autorizado por ARCA · Documento generado automáticamente por StockFlow', xPie, y);
+
+  // ── Código de barras del comprobante (RG 1702), debajo del CAE: el mismo
+  //    que el A4 que se imprime (packages/shared/src/fiscal/codigoBarras.ts).
+  //    Entra a la derecha del QR, dentro de su alto: no corre nada de lugar.
+  const letra = c.letra === 'A' || c.letra === 'B' || c.letra === 'C' ? c.letra : null;
+  const codigo = armarCodigoBarrasComprobante({
+    cuit: d.comercio.cuit,
+    tipoComprobante: c.tipoComprobante ?? (/^factura/i.test(c.etiqueta) ? codigoFacturaPorLetra(letra) : null),
+    puntoDeVenta: c.puntoVenta,
+    cae: c.cae,
+    vencimientoCae: c.vencimientoCae,
+  });
+  if (codigo) {
+    const modulo = 0.25; // mm (la norma pide 0,191 como mínimo)
+    const alto = 11;
+    const anchos = anchosI2de5(codigo);
+    const yB = y + 3;
+    let x = xPie;
+    doc.setFillColor(0, 0, 0);
+    anchos.forEach((w, i) => {
+      if (i % 2 === 0) doc.rect(x, yB, w * modulo, alto, 'F');
+      x += w * modulo;
+    });
+    doc.setFont('courier', 'normal').setFontSize(7.5).setTextColor(0);
+    doc.text(codigo, (xPie + x) / 2, yB + alto + 3, { align: 'center' });
+  }
 
   return doc.output('arraybuffer');
 }

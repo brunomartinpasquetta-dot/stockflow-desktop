@@ -330,6 +330,13 @@
       "when": 1786725690791,
       "tag": "0047_facturas_de_saldo",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "6",
+      "when": 1786725691791,
+      "tag": "0048_notas_adhesivas",
+      "breakpoints": true
     }
   ]
 }

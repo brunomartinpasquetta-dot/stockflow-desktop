@@ -103,6 +103,8 @@ export const LAN_ROUTED_GROUPS = new Set([
   'suppliers',
   'families',
   'promotions',
+  // Notas adhesivas del panel: son del comercio, viven en la base del servidor.
+  'notes',
   'returns',
   'users',
   'roles',
@@ -713,6 +715,12 @@ export function createApiBridge(
       update: (p) => c<never>('promotions:update', p),
       setActive: (p) => c<never>('promotions:setActive', p),
       delete: (p) => c<never>('promotions:delete', p),
+    },
+    notes: {
+      list: () => c<never>('notes:list'),
+      create: (p) => c<never>('notes:create', p),
+      update: (p) => c<never>('notes:update', p),
+      delete: (p) => c<never>('notes:delete', p),
     },
     quotes: {
       create: (p) => c<never>('quotes:create', p),

@@ -63,6 +63,8 @@ const EXPECTED_TABLES = [
   // Migración 0046: gastos del comercio y sus categorías.
   'expense_categories',
   'expenses',
+  // Migración 0048: notas adhesivas del panel principal.
+  'notes',
 ];
 
 let failures = 0;

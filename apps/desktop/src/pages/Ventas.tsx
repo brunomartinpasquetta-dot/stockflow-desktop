@@ -55,6 +55,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { ArticleDTO, CompanyDTO, CreateSaleResultDTO, CustomerDTO, DocType, PriceMode, PrinterConfigDTO, VoucherType } from '@/types/api'
 
+/** Explicación de los casilleros de descuento deshabilitados (permiso «Puede hacer descuentos»). */
+const SIN_PERMISO_DESCUENTO = 'Su usuario no tiene permiso para hacer descuentos.'
+
 interface CartLine {
   /**
    * Falta en el ARTÍCULO RÁPIDO: se está cobrando algo que no está en el
@@ -784,6 +787,10 @@ function PDV() {
   const [promoPickerOpen, setPromoPickerOpen] = useState(false)
   const [rapidoOpen, setRapidoOpen] = useState(false)
   const canDevolver = usePermission('void_sale') && canWrite
+  // «Puede hacer descuentos» (Usuarios → Roles). De fábrica lo tienen todos los
+  // que venden; sin él, los dos casilleros de descuento quedan deshabilitados y
+  // el servidor rechaza igual un descuento mayor a cero.
+  const puedeDescontar = usePermission('apply_discounts')
   const [devolucionPickerOpen, setDevolucionPickerOpen] = useState(false)
   const [returningSaleId, setReturningSaleId] = useState<string | null>(null)
   // Renglón elegido en el selector de Devolución: llega ya marcado en el diálogo.
@@ -2288,6 +2295,8 @@ function PDV() {
                           className="h-7 text-right tabular-nums"
                           sinGuardia
                           value={l.discount}
+                          disabled={!puedeDescontar}
+                          title={puedeDescontar ? undefined : SIN_PERMISO_DESCUENTO}
                           onFocus={() => {
                             importeAlEntrarRef.current = { i, campo: 'descuento', valor: l.discount, manual: l.priceManuallySet }
                           }}
@@ -2336,8 +2345,9 @@ function PDV() {
               <button
                 type="button"
                 onClick={() => { setDiscountIsPct((v) => !v); setGlobalDiscount('0') }}
-                className="h-7 w-7 shrink-0 rounded-md border text-xs font-semibold hover:bg-accent"
-                title={discountIsPct ? 'Cambiar a importe ($)' : 'Cambiar a porcentaje (%)'}
+                disabled={!puedeDescontar}
+                className="h-7 w-7 shrink-0 rounded-md border text-xs font-semibold hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+                title={!puedeDescontar ? SIN_PERMISO_DESCUENTO : discountIsPct ? 'Cambiar a importe ($)' : 'Cambiar a porcentaje (%)'}
               >
                 {discountIsPct ? '%' : '$'}
               </button>
@@ -2348,17 +2358,26 @@ function PDV() {
                   step="0.5"
                   value={globalDiscount}
                   onChange={setGlobalDiscount}
-                  className="h-7 w-28 rounded-md border bg-background px-2 text-right text-sm tabular-nums"
+                  disabled={!puedeDescontar}
+                  title={puedeDescontar ? undefined : SIN_PERMISO_DESCUENTO}
+                  className="h-7 w-28 rounded-md border bg-background px-2 text-right text-sm tabular-nums disabled:cursor-not-allowed disabled:opacity-50"
                 />
               ) : (
                 <CurrencyInput
                   className="h-7 w-28 text-right tabular-nums"
                   value={globalDiscount}
                   onChange={setGlobalDiscount}
+                  disabled={!puedeDescontar}
+                  title={puedeDescontar ? undefined : SIN_PERMISO_DESCUENTO}
                 />
               )}
             </div>
           </div>
+          {!puedeDescontar && (
+            <div data-testid="aviso-sin-permiso-descuento" className="text-right text-xs text-muted-foreground">
+              {SIN_PERMISO_DESCUENTO}
+            </div>
+          )}
           {discountIsPct && (Number(parseCurrencyInput(globalDiscount)) || 0) > 0 && (
             <div className="flex justify-between text-xs text-muted-foreground">
               <span>{parseCurrencyInput(globalDiscount)}% sobre subtotal</span>

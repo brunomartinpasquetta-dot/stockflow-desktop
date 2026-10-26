@@ -12,7 +12,7 @@ import type {
 import { TOPES, cmpDecimal, sumDecimals } from '@stockflow/shared';
 import { exigirDentroDelTope, exigirTotalesRazonables, type VentaConImporteInusual } from '@stockflow/db';
 
-import { requirePermission } from '../auth/permissions';
+import { hasPermission, requirePermission } from '../auth/permissions';
 import type { ServiceContext } from '../context';
 import { BusinessRuleError, NotFoundError, ValidationError } from '../errors';
 import {
@@ -125,6 +125,18 @@ export class SalesService {
     }
     exigirDentroDelTope('discount', draft.discount, 'importe');
     for (const p of payments) exigirDentroDelTope('amount', p.amount, 'importe');
+
+    // Permiso «Ventas: puede hacer descuentos» (1.19.0): sin él, cualquier
+    // descuento mayor a cero (renglón o global) se rechaza. Sin descuento no
+    // cambia nada. Vale también para un presupuesto que se convierte en venta.
+    const hayDescuento =
+      Number(draft.discount ?? 0) > 0 || lines.some((l) => Number(l.discount ?? 0) > 0);
+    if (hayDescuento && !hasPermission(currentUser.role, 'apply_discounts')) {
+      throw new BusinessRuleError(
+        'discount_not_allowed',
+        'Su usuario no tiene permiso para hacer descuentos. Quite el descuento o pida a un administrador que habilite «Ventas: puede hacer descuentos» para su rol (Usuarios, pestaña Roles).',
+      );
+    }
 
     const register = await this.resolveOpenRegister();
 

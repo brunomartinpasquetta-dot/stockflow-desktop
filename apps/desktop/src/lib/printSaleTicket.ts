@@ -15,6 +15,7 @@ import { SaleTicket, type SaleTicketData } from '@/print/SaleTicket'
 import { FormalDocA4, type FormalDocData } from '@/print/FormalDocA4'
 import { printNode, widthFromPaperFormat } from '@/lib/printService'
 import { formatDateTime } from '@/lib/format'
+import { armarCodigoBarrasComprobante, codigoFacturaPorLetra, datosDelQrArca } from '@/lib/codigoBarrasComprobante'
 import { api } from '@/lib/api'
 import type { PrinterConfigDTO, SaleTicketDataDTO, VoucherType } from '@/types/api'
 
@@ -134,6 +135,7 @@ function toFormalDocFromSale(data: SaleTicketData): FormalDocData {
             : null,
           qrDataUrl: data.fiscal.qrDataUrl ?? null,
           letter: data.fiscal.letter,
+          barcode: codigoDeBarras(data),
         }
       : null,
     // Leyendas al pie. Sólo en comprobantes fiscales: un remito X no las lleva.
@@ -146,6 +148,24 @@ function toFormalDocFromSale(data: SaleTicketData): FormalDocData {
         : null,
     footerNote: '¡Gracias por su compra!',
   }
+}
+
+/**
+ * Código de barras del comprobante (RG 1702) para el A4 de una venta
+ * facturada. Tipo, punto de venta y CUIT salen del QR de ARCA (lo que se
+ * autorizó); si el QR no está, la letra de la factura y el CUIT de Mi Empresa.
+ */
+function codigoDeBarras(data: SaleTicketData): string | null {
+  const f = data.fiscal
+  if (!f?.cae) return null
+  const qr = datosDelQrArca(f.qrUrl)
+  return armarCodigoBarrasComprobante({
+    cuit: qr?.cuit ?? data.company.cuit,
+    tipoComprobante: qr?.tipoCmp ?? codigoFacturaPorLetra(f.letter),
+    puntoDeVenta: qr?.ptoVta ?? f.salePoint,
+    cae: f.cae,
+    vencimientoCae: f.caeExpiry,
+  })
 }
 
 /**

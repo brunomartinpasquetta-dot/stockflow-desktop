@@ -46,10 +46,13 @@ const PERMISSION_AREA_KEYS = [
   'medios_pago',
   // Gastos del comercio (0046): el encargado la tiene habilitada de fábrica.
   'gastos',
+  // Descuentos en Ventas (1.19.0): de fábrica la tienen los roles que venden,
+  // así una instalación que se actualiza sigue descontando igual que antes.
+  'descuentos',
 ] as const;
 
 /** Áreas habilitadas por defecto para el rol seller. El resto queda denegado. */
-const SELLER_DEFAULT_AREAS: ReadonlySet<string> = new Set(['ventas', 'clientes', 'caja']);
+const SELLER_DEFAULT_AREAS: ReadonlySet<string> = new Set(['ventas', 'clientes', 'caja', 'descuentos']);
 
 /** Medios de pago pre-cargados (IDs fijos: referenciables sin lookup en migraciones). */
 const DEFAULT_PAYMENT_METHODS = [

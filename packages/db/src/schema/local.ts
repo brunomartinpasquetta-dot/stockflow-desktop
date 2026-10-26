@@ -964,6 +964,37 @@ export const arPriceAdjustments = sqliteTable(
 );
 export type ArPriceAdjustment = typeof arPriceAdjustments.$inferSelect;
 
+/* ------------------------------------------------------------------ */
+/* notes — notas adhesivas del panel principal (migración 0048)        */
+/* ------------------------------------------------------------------ */
+/**
+ * Los papelitos pegados al monitor («llamar al proveedor», «Fulano viene el
+ * viernes»), compartidos por todo el comercio: se ven desde todas las
+ * terminales. Posición en píxeles dentro del panel principal (cada pantalla
+ * la acota a su tamaño al dibujarla).
+ */
+export const notes = sqliteTable(
+  'notes',
+  {
+    id: pk(),
+    text: text('text').notNull(),
+    color: text('color', { enum: ['amarillo', 'rosa', 'celeste', 'verde'] }).notNull().default('amarillo'),
+    x: integer('x').notNull().default(24),
+    y: integer('y').notNull().default(24),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAtCol(),
+    updatedAt: updatedAtCol(),
+  },
+  (t) => ({
+    userIdx: index('idx_notes_user').on(t.userId),
+    colorCheck: check('notes_color_check', sql`${t.color} IN ('amarillo', 'rosa', 'celeste', 'verde')`),
+  }),
+);
+export type Note = typeof notes.$inferSelect;
+export type NewNote = typeof notes.$inferInsert;
+
 export const payments = sqliteTable(
   'payments',
   {
@@ -1840,6 +1871,7 @@ export const localSchema = {
   catalogoPedidos,
   articleSupplierCodes,
   scannedInvoices,
+  notes,
   fiscalConfig,
   salePoints,
   fiscalVouchers,

@@ -3389,6 +3389,32 @@
      "image": "main-window.png"
     },
     {
+     "id": "notas-adhesivas",
+     "canonical": "¿Cómo pego una nota en la pantalla principal?",
+     "patterns": [
+      "notas adhesivas",
+      "pegar una nota",
+      "post it",
+      "postit",
+      "anotar algo en la pantalla principal",
+      "dejar un recordatorio en la pantalla",
+      "nota para los empleados",
+      "como borro una nota",
+      "como muevo una nota",
+      "papelito en la pantalla",
+      "boton mas nota"
+     ],
+     "answer": "Arriba, al lado del botón de Flowy, está el botón '+ Nota'. Al tocarlo aparece un papelito en la pantalla principal: escriba lo que quiera recordar (por ejemplo 'Llamar al proveedor'), elija el color y toque 'Guardar'. La nota la ven todas las computadoras del comercio y también el acceso remoto, con el nombre de quien la escribió.",
+     "steps": [
+      "Toque '+ Nota', arriba, al lado de Flowy.",
+      "Escriba el texto. Si quiere, elija el color con los puntitos de arriba de la nota.",
+      "Toque 'Guardar' (o apriete Ctrl + Enter). Con 'Cancelar' o la tecla Esc no se guarda nada.",
+      "Para moverla, arrástrela tomándola de la franja de arriba, donde dice quién la escribió.",
+      "Para cambiar el texto de una nota suya, haga clic sobre el texto, corríjalo y haga clic afuera.",
+      "Para sacarla, toque la cruz de arriba a la derecha y confirme con 'Borrar'. Cada usuario borra las suyas; el administrador puede borrar cualquiera."
+     ]
+    },
+    {
      "id": "como-ingresar",
      "canonical": "¿Cómo ingreso a StockFlow?",
      "patterns": [
@@ -6978,10 +7004,21 @@
       "bloquear descuentos a un vendedor",
       "que el cajero no pueda hacer descuentos",
       "permiso para hacer descuentos",
-      "sacarle los descuentos a un empleado"
+      "sacarle los descuentos a un empleado",
+      "puede hacer descuentos",
+      "no me deja hacer descuento",
+      "el casillero de descuento esta gris",
+      "su usuario no tiene permiso para hacer descuentos"
      ],
-     "answer": "Hoy no se puede: StockFlow no tiene un permiso separado para los descuentos. Cualquier usuario que puede vender puede aplicar un descuento por producto o sobre el total. Lo que sí queda registrado es quién hizo cada venta, así que puede revisarlas en el Historial de Ventas (F7) filtrando por vendedor.",
-     "steps": []
+     "answer": "Los descuentos se habilitan por rol. En Usuarios (F12), pestaña 'Roles', justo debajo de 'Ventas', está la fila 'Ventas: puede hacer descuentos'. Si a un rol (Encargado o Vendedor) se le quita esa casilla, esos usuarios siguen vendiendo igual, pero en Ventas los dos casilleros de descuento (el de cada producto y el de abajo, sobre el total) aparecen deshabilitados con el aviso 'Su usuario no tiene permiso para hacer descuentos', y el sistema rechaza cualquier descuento que se intente mandar igual. Si a usted le aparece ese aviso, pídale al administrador que se lo habilite. De fábrica la tienen todos los roles que venden.",
+     "steps": [
+      "Entre con un usuario Administrador y abra Usuarios (tecla F12).",
+      "Arriba, haga clic en la pestaña 'Roles'.",
+      "Busque la fila 'Ventas: puede hacer descuentos' (está justo debajo de 'Ventas') y quite la casilla del rol que no debe hacer descuentos.",
+      "Toque 'Guardar cambios', debajo de la tabla.",
+      "El cambio vale para todos los usuarios de ese rol (el permiso se da por rol, no por persona) y se aplica cuando cada uno vuelva a iniciar sesión.",
+      "Ojo: el precio de cada producto se sigue pudiendo corregir en la venta. Si tampoco quiere eso, coménteselo a su proveedor del sistema."
+     ]
     },
     {
      "id": "corte-de-luz-venta",

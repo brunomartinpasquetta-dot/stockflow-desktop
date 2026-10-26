@@ -66,6 +66,9 @@ export const PERMISSION_ACTIONS = [
   'view_cash_general',
   'view_expenses',
   'manage_expenses',
+  // Hacer descuentos en Ventas (renglón y global). Área propia «descuentos»,
+  // listada debajo de Ventas; de fábrica habilitada para los roles que venden.
+  'apply_discounts',
 ] as const;
 
 export type PermissionAction = (typeof PERMISSION_ACTIONS)[number];
@@ -127,6 +130,19 @@ export const PERMISSION_AREAS: readonly PermissionArea[] = [
     actions: ['create_sale', 'void_sale', 'view_articles'],
   },
   {
+    // «Puede hacer descuentos» (1.19.0). Fila propia, justo debajo de Ventas en
+    // la pestaña Roles, porque los permisos se dan por área: dentro de `ventas`
+    // no se podría sacar sin sacar también el vender (Bruno, 1-oct-2026: «¿cómo
+    // hago para que un empleado no pueda hacer descuentos?»). Sin ella el
+    // vendedor sigue vendiendo; los casilleros de descuento quedan
+    // deshabilitados y el servidor rechaza un descuento mayor a cero. De
+    // fábrica la tienen los roles que venden (seed.ts): nada cambia para nadie
+    // hasta que el administrador la saque.
+    key: 'descuentos',
+    label: 'Ventas: puede hacer descuentos',
+    actions: ['apply_discounts'],
+  },
+  {
     key: 'presupuestos',
     label: 'Presupuestos',
     actions: ['view_quotes', 'manage_quotes'],
@@ -177,6 +193,7 @@ const SELLER_ACTIONS: ReadonlySet<PermissionAction> = new Set([
   'receive_payment',
   'view_quotes',
   'manage_quotes',
+  'apply_discounts',
 ]);
 
 /** Acciones que un manager NO puede ejecutar (admin sí). */

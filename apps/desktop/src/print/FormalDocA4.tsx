@@ -8,6 +8,7 @@
  */
 import type { CompanyDTO } from '@/types/api'
 import { formatCurrency, formatQty } from '@/lib/format'
+import { CodigoBarrasI2de5 } from '@/print/CodigoBarrasI2de5'
 
 export interface FormalDocLine {
   description: string
@@ -90,6 +91,12 @@ export interface FormalDocData {
     letter?: 'A' | 'B' | 'C'
     /** Código de comprobante ARCA, va debajo de la letra. */
     voucherCode?: number
+    /**
+     * Los 42 dígitos del código de barras del comprobante (RG 1702, ver
+     * lib/codigoBarrasComprobante.ts), ya con el verificador. Si no viene, no
+     * se dibuja: el QR sigue siendo el dato obligatorio.
+     */
+    barcode?: string | null
   } | null
 }
 
@@ -288,6 +295,12 @@ export function FormalDocA4({ data }: { data: FormalDocData }) {
             <div><strong>CAE N°:</strong> {fiscal.cae}</div>
             {fiscal.caeExpiry && <div><strong>Vencimiento del CAE:</strong> {fiscal.caeExpiry}</div>}
             <div className="doc-fiscal-note">Comprobante autorizado por ARCA</div>
+            {/* Código de barras del comprobante (RG 1702), debajo del CAE. */}
+            {fiscal.barcode && (
+              <div style={{ marginTop: '1.5mm' }}>
+                <CodigoBarrasI2de5 digitos={fiscal.barcode} />
+              </div>
+            )}
           </div>
         </div>
       )}

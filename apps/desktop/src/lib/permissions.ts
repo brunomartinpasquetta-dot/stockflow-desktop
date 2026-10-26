@@ -40,6 +40,7 @@ export type PermissionAction =
   | 'view_cash_general'
   | 'view_expenses'
   | 'manage_expenses'
+  | 'apply_discounts'
 
 /**
  * Check de permiso contra la lista de acciones EFECTIVAS del usuario logueado

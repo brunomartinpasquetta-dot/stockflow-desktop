@@ -12,6 +12,7 @@ import { api } from '@/lib/api'
 import { estaEnOscuro, guardarTema } from '@/lib/tema'
 import { GlobalSearchBar } from '@/components/GlobalSearchBar'
 import { LanStatusIndicator } from '@/components/LanStatusIndicator'
+import { BotonNotaNueva } from '@/components/NotasAdhesivas'
 import { useAuth } from '@/contexts/AuthContext'
 import { useAssistant } from '@/contexts/AssistantContext'
 import { useLicense } from '@/contexts/LicenseContext'
@@ -62,6 +63,8 @@ export function StatusBar() {
           <img src={BRANDING.iconSvg} alt="" className="h-5 w-5" draggable={false} />
           <span className="hidden md:inline">Flowy</span>
         </button>
+        {/* Notas adhesivas del panel principal (1.19.0), al lado de Flowy */}
+        <BotonNotaNueva />
         {/* MODO DEMO: distintivo permanente mientras los datos de ejemplo estén cargados */}
         {demoActive && (
           <span

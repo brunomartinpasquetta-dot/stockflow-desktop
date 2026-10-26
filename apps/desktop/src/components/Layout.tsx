@@ -18,6 +18,7 @@ import { AssistantProvider } from '@/contexts/AssistantContext'
 import { AssistantPanel } from '@/components/AssistantPanel'
 import { OverlaysInicio } from '@/components/guia/OverlaysInicio'
 import { OnboardingCard } from '@/components/OnboardingCard'
+import { NotasAdhesivas } from '@/components/NotasAdhesivas'
 import { useGlobalShortcuts } from '@/lib/useGlobalShortcuts'
 import { useMdiShortcuts } from '@/lib/useMdiShortcuts'
 import { useDeepLinkRouter } from '@/lib/useDeepLinkRouter'
@@ -101,6 +102,8 @@ function LayoutInner() {
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <WelcomeScreen />
         <OnboardingCard />
+        {/* Notas adhesivas (1.19.0): se pegan con «+ Nota», al lado de Flowy. */}
+        <NotasAdhesivas />
       </div>
       <OverlaysInicio />
       <Taskbar />

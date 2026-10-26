@@ -574,6 +574,27 @@ export interface PromotionItemDTO {
   stock: string;
 }
 
+/** Nota adhesiva del panel principal (migración 0048). */
+export interface NoteDTO {
+  id: string;
+  text: string;
+  color: 'amarillo' | 'rosa' | 'celeste' | 'verde';
+  /** Posición en píxeles dentro del panel principal. */
+  x: number;
+  y: number;
+  userId: string;
+  authorName: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface NoteWritePayload {
+  text?: string;
+  color?: NoteDTO['color'];
+  x?: number;
+  y?: number;
+}
+
 export interface PromotionDTO {
   id: string;
   /** Artículo espejo con el que se vende la promo en el PDV. */
@@ -2741,6 +2762,12 @@ export interface ApiSurface {
     create(payload: PromotionWritePayload): Res<PromotionDTO>;
     update(payload: { id: string; data: PromotionWritePayload }): Res<PromotionDTO>;
     setActive(payload: { id: string; active: boolean }): Res<PromotionDTO>;
+    delete(payload: IdPayload): Res<{ deleted: true }>;
+  };
+  notes: {
+    list(): Res<NoteDTO[]>;
+    create(payload: NoteWritePayload): Res<NoteDTO>;
+    update(payload: { id: string; data: NoteWritePayload }): Res<NoteDTO>;
     delete(payload: IdPayload): Res<{ deleted: true }>;
   };
   quotes: {

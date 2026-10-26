@@ -21,6 +21,7 @@ import { PurchaseRepository } from './purchase.repository';
 import { PurchaseLineRepository } from './purchaseLine.repository';
 import { ExpenseRepository } from './expense.repository';
 import { RolePermissionRepository } from './rolePermission.repository';
+import { NoteRepository } from './note.repository';
 import { PromotionRepository } from './promotion.repository';
 import { ReturnRepository } from './return.repository';
 import { AuditRepository } from './audit.repository';
@@ -70,6 +71,7 @@ export {
   type ConfigurableRole,
 } from './rolePermission.repository';
 export { PromotionRepository, type PromotionDetail, type PromotionItemDetail, type PromotionWriteInput } from './promotion.repository';
+export { NoteRepository, type NoteWithAuthor, type NoteColor, type CreateNoteInput as CreateNoteRepoInput, type UpdateNoteInput as UpdateNoteRepoInput } from './note.repository';
 export { AuditRepository, type InsertAuditInput, type ListAuditInput } from './audit.repository';
 export {
   CatalogoRepository,
@@ -115,6 +117,8 @@ export interface Repositories {
   saleLines: SaleLineRepository;
   salePayments: SalePaymentRepository;
   promotions: PromotionRepository;
+  /** Notas adhesivas del panel principal (0048). */
+  notes: NoteRepository;
   returns: ReturnRepository;
   audit: AuditRepository;
   catalogo: CatalogoRepository;
@@ -156,6 +160,7 @@ export function createRepositories(db: LocalDatabase): Repositories {
     saleLines: new SaleLineRepository(db),
     salePayments: new SalePaymentRepository(db),
     promotions: new PromotionRepository(db),
+    notes: new NoteRepository(db),
     returns: new ReturnRepository(db),
     audit: new AuditRepository(db),
     catalogo: new CatalogoRepository(db),

@@ -10,6 +10,7 @@ import QRCode from 'qrcode'
 import type { FormalDocData } from '@/print/FormalDocA4'
 import type { CompanyDTO, FiscalCategory, FiscalVoucherDTO, SaleDTO, SaleLineDTO } from '@/types/api'
 import { formatDate } from '@/lib/format'
+import { armarCodigoBarrasComprobante, datosDelQrArca } from '@/lib/codigoBarrasComprobante'
 
 /**
  * Condición del cliente frente al IVA, tal como sale impresa en el comprobante:
@@ -124,6 +125,10 @@ export async function buildFiscalDoc(input: BuildFiscalDocInput): Promise<Formal
           quantity: l.quantity,
           unitPrice: l.unitPrice,
           lineTotal: l.lineTotal,
+          // Sin esto, un renglón con descuento salía «2 × $3.499,99 = $6.500,00»
+          // sin explicar la diferencia. La columna sólo aparece si algún
+          // renglón tiene descuento (FormalDocA4): sin descuentos, igual que antes.
+          discount: l.discount,
         }))
       : [
           {
@@ -179,6 +184,15 @@ export async function buildFiscalDoc(input: BuildFiscalDocInput): Promise<Formal
       qrDataUrl,
       letter: voucher.letter,
       voucherCode: voucher.voucherCode,
+      // Código de barras (RG 1702) con lo que autorizó ARCA: el CUIT sale del
+      // QR (el emisor informado); si el QR no está, el de Mi Empresa.
+      barcode: armarCodigoBarrasComprobante({
+        cuit: datosDelQrArca(voucher.qrUrl)?.cuit ?? company.cuit,
+        tipoComprobante: voucher.voucherCode,
+        puntoDeVenta: voucher.salePoint,
+        cae: voucher.cae,
+        vencimientoCae: voucher.caeExpiry,
+      }),
     },
   }
 }

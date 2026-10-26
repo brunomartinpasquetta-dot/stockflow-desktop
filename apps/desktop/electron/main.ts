@@ -54,6 +54,12 @@ let hardwareManager: HardwareManager | null = null;
 let backupService: BackupService | null = null;
 let lanServer: LanServer | null = null;
 let tunel: TunelManager | null = null;
+// Red de seguridad: `app.exit()` (reiniciar tras restaurar un respaldo, la
+// demo, aplicar la configuración de red) NO pasa por before-quit, pero sí por
+// el `exit` del proceso. Sin esto el túnel quedaba huérfano. Es idempotente.
+process.on('exit', () => {
+  try { tunel?.cerrarAlSalir(); } catch { /* */ }
+});
 let facturas: FacturasTelefono | null = null;
 /** Foto del artículo con el celular (QR en la ficha). Sólo donde está la base. */
 let fotosArticulo: FotosArticuloCelular | null = null;
@@ -86,6 +92,7 @@ export async function prepararseParaActualizar(): Promise<void> {
   try { await hardwareManager?.dispose(); } catch { /* */ }
   if (facturasTimer) { clearTimeout(facturasTimer); facturasTimer = null; }
   try { await facturas?.apagar(); } catch { /* */ }   // corta la lectura en curso (sigue al reabrir)
+  try { tunel?.cerrarAlSalir(); } catch { /* */ }     // el acceso remoto no queda huérfano (vuelve solo al reabrir)
   try { fotosArticulo?.apagar(); } catch { /* */ }
   if (escuchaTelefono) {
     try { await escuchaTelefono.detener(); } catch { /* */ }
@@ -432,6 +439,9 @@ function bootstrap(): { lanArgs: string[] } {
   // applyAndRestart: usado por lan:applyAndRestart y wizard.
   const applyAndRestart = (): void => {
     try {
+      // app.exit no pasa por before-quit: el túnel se cierra acá (y, por las
+      // dudas, en el `exit` del proceso).
+      try { tunel?.cerrarAlSalir(); } catch { /* */ }
       app.relaunch();
       app.exit(0);
     } catch (err) {
@@ -651,6 +661,13 @@ function bootstrap(): { lanArgs: string[] } {
         error: (m) => console.error(m),
       },
     });
+    // Un túnel que haya quedado vivo de una sesión anterior (StockFlow cerrado
+    // de golpe, o actualizado desde una versión que no lo cerraba) seguiría
+    // publicando el sistema aunque ahora el acceso remoto esté apagado: se
+    // cierra ANTES de levantar otro (`iniciar` espera a que termine).
+    void tunel.limpiarHuerfanos().then((n) => {
+      if (n > 0) console.info(`[remoto] se cerraron ${n} túnel(es) que habían quedado abiertos de una sesión anterior`);
+    });
     // Se respeta la INTENCIÓN guardada: si el comercio lo dejó prendido, vuelve
     // solo al reiniciar la PC, aunque en ese momento no haya internet.
     if (lanCfg.remotoActivado && tunel.estaAprovisionado()) {
@@ -818,6 +835,9 @@ if (!app.requestSingleInstanceLock()) {
     // con la base todavía abierta) y libera el puerto del teléfono.
     if (facturasTimer) { clearTimeout(facturasTimer); facturasTimer = null; }
     void facturas?.apagar();
+    // Acceso remoto: el túnel se cierra con StockFlow (antes quedaba huérfano,
+    // publicando el sistema con la app cerrada). Vuelve solo al reabrir.
+    try { tunel?.cerrarAlSalir(); } catch { /* */ }
     try { fotosArticulo?.apagar(); } catch { /* */ }
     if (escuchaTelefono) {
       void escuchaTelefono.detener();

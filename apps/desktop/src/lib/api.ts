@@ -96,6 +96,8 @@ import type {
   FamilyDTO,
   PromotionDTO,
   PromotionWritePayload,
+  NoteDTO,
+  NoteWritePayload,
   SaleReturnDraftDTO,
   SaleReturnPreviewDTO,
   SaleReturnResultDTO,
@@ -468,6 +470,12 @@ export const api = {
     setActive: (id: string, active: boolean): Promise<PromotionDTO> =>
       unwrap(sf().promotions.setActive({ id, active })),
     delete: (id: string): Promise<{ deleted: true }> => unwrap(sf().promotions.delete({ id })),
+  },
+  notes: {
+    list: (): Promise<NoteDTO[]> => unwrap(sf().notes.list()),
+    create: (data: NoteWritePayload): Promise<NoteDTO> => unwrap(sf().notes.create(data)),
+    update: (id: string, data: NoteWritePayload): Promise<NoteDTO> => unwrap(sf().notes.update({ id, data })),
+    delete: (id: string): Promise<{ deleted: true }> => unwrap(sf().notes.delete({ id })),
   },
   quotes: {
     create: (input: CreateQuoteInputDTO): Promise<QuoteWithLinesDTO> => unwrap(sf().quotes.create(input)),

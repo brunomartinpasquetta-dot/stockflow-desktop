@@ -52,6 +52,7 @@ const AREA_BY_GROUP: Record<string, string> = {
   suppliers: 'Proveedores',
   families: 'Artículos',
   promotions: 'Promociones',
+  notes: 'Notas',
   cash: 'Caja',
   cashGeneral: 'Caja General',
   accounts: 'Cuentas Corrientes',
@@ -70,7 +71,12 @@ const AREA_BY_GROUP: Record<string, string> = {
   expenses: 'Gastos',
 };
 
-type Describe = (payload: unknown, result: unknown) => string;
+/**
+ * Arma el renglón de Auditoría. Devolver `null` deja la operación SIN renglón
+ * (pero igual avisa a las ventanas que refresquen): es para acomodos de
+ * pantalla que no cambian ningún dato del comercio, como mover una nota.
+ */
+type Describe = (payload: unknown, result: unknown) => string | null;
 const g = (o: unknown, k: string): unknown => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined);
 const s = (v: unknown): string => (v == null ? '' : String(v));
 
@@ -135,6 +141,15 @@ const DESCRIBE: Record<string, Describe> = {
   'facturas:cargarPdf': (_p, r) => {
     const n = (g(r, 'facturas') as unknown[] | undefined)?.length ?? 0;
     return `Factura en PDF cargada: ${n} comprobante(s)${Number(g(r, 'omitidas')) > 0 ? `, ${s(g(r, 'omitidas'))} página(s) omitidas por ser copias` : ''}`;
+  },
+  'notes:create': (_p, r) => `Nota creada: «${s(g(r, 'text')).slice(0, 60)}»`,
+  'notes:delete': (p) => `Nota borrada (${s(g(p, 'id'))})`,
+  // Mover una nota es acomodar el panel: no deja renglón (sería uno por cada
+  // arrastre). Cambiar el texto o el color sí.
+  'notes:update': (p, r) => {
+    const data = g(p, 'data');
+    if (g(data, 'text') === undefined && g(data, 'color') === undefined) return null;
+    return `Nota modificada: «${s(g(r, 'text')).slice(0, 60)}»`;
   },
   'promotions:create': (_p, r) => `Promoción creada: ${s(g(g(r, 'promotion'), 'name') ?? g(r, 'name'))}`,
   'promotions:update': (_p, r) => `Promoción modificada: ${s(g(g(r, 'promotion'), 'name') ?? g(r, 'name'))}`,
@@ -209,6 +224,8 @@ export function withAudit(channel: string, handler: HandlerFn, deps: HandlerDeps
         /* el aviso nunca debe romper la operación */
       }
       try {
+        const description = describe ? describe(payload, res.data) : fallbackDescription(channel);
+        if (description === null) return res;
         const session = deps.sessionStore.getSession();
         const user = session?.user ?? (channel === 'auth:login' ? (res.data as { user?: { id: string; fullName?: string; username?: string } })?.user : null);
         deps.repos.audit.insert({
@@ -216,7 +233,7 @@ export function withAudit(channel: string, handler: HandlerFn, deps: HandlerDeps
           username: (user && ('fullName' in user ? user.fullName : undefined)) || user?.username || '—',
           channel,
           area,
-          description: describe ? describe(payload, res.data) : fallbackDescription(channel),
+          description,
         });
       } catch {
         // la auditoría nunca rompe la operación original

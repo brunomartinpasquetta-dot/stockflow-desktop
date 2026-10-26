@@ -41,6 +41,7 @@ import { buildPurchasesHandlers } from './handlers/purchases.handlers';
 import { buildReportsHandlers } from './handlers/reports.handlers';
 import { buildRolesHandlers } from './handlers/roles.handlers';
 import { buildPromotionsHandlers } from './handlers/promotions.handlers';
+import { buildNotesHandlers } from './handlers/notes.handlers';
 import { buildReturnsHandlers } from './handlers/returns.handlers';
 import { buildAuditHandlers } from './handlers/audit.handlers';
 import { buildMaintenanceHandlers } from './handlers/maintenance.handlers';
@@ -72,6 +73,7 @@ const BUILDERS: HandlerBuilder[] = [
   buildCompanyHandlers,
   buildSalesHandlers,
   buildPromotionsHandlers,
+  buildNotesHandlers,
   buildReturnsHandlers,
   buildQuotesHandlers,
   buildPurchasesHandlers,

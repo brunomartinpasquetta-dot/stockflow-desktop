@@ -38,6 +38,7 @@ export {
   type SalePaymentDraft,
 } from './sales.service';
 export { PromotionsService } from './promotions.service';
+export { NotesService } from './notes.service';
 export {
   FiscalService,
   fechaArcaLocal,
