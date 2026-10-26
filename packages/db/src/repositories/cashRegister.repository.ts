@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, like, lte, max, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, like, lte, max, or } from 'drizzle-orm';
 import {
   CloseCashRegisterSchema,
   OpenCashRegisterSchema,
@@ -250,6 +250,38 @@ export class CashRegisterRepository extends BaseRepository<
    */
   static esImportada(r: { openDate: number; terminalId?: string | null }, fechaMigracion: number | null): boolean {
     return fechaMigracion != null && r.terminalId == null && r.openDate <= fechaMigracion;
+  }
+
+  /**
+   * Ventas COMPLETADAS de cada caja (cantidad e importe), en una sola consulta
+   * para todo el listado del historial. Las anuladas no cuentan, mismo criterio
+   * que el arqueo. El importe se suma con decimales exactos, no con el SUM de
+   * SQLite (que suma en coma flotante los textos decimales).
+   */
+  async ventasCompletadasPorCaja(ids: string[]): Promise<Map<string, { count: number; total: string }>> {
+    const out = new Map<string, { count: number; total: string }>();
+    if (ids.length === 0) return out;
+    try {
+      const totales = new Map<string, string[]>();
+      // De a 500: SQLite limita la cantidad de parámetros por consulta.
+      for (let i = 0; i < ids.length; i += 500) {
+        const lote = ids.slice(i, i + 500);
+        const filas = this.db
+          .select({ cashRegisterId: sales.cashRegisterId, total: sales.total })
+          .from(sales)
+          .where(and(inArray(sales.cashRegisterId, lote), eq(sales.status, 'completed')))
+          .all();
+        for (const f of filas) {
+          const arr = totales.get(f.cashRegisterId) ?? [];
+          arr.push(f.total);
+          totales.set(f.cashRegisterId, arr);
+        }
+      }
+      for (const [id, arr] of totales) out.set(id, { count: arr.length, total: sumDecimals(arr) });
+      return out;
+    } catch (err) {
+      return rethrowDbError(err);
+    }
   }
 
   async findByDateRange(opts: {

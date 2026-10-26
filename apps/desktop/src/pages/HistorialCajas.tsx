@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useWindowNav } from '@/lib/useWindowNav'
 import { toast } from 'sonner'
-import { Loader2, Printer, History } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Loader2, Printer } from 'lucide-react'
 
 import {
   useHistoricalCashRegisters,
@@ -135,20 +135,99 @@ function DiaCuadro({
 }
 
 /**
- * Pestaña "Por día": la planilla de papel, en pantalla — un cuadrado por día,
- * y al tocarlo, el detalle que antes se anotaba a mano: turno, cajero, hora
- * de apertura, hora de cierre y saldo final.
+ * Qué pasó con el cierre de una caja en Caja General. UN estado, una palabra:
+ * Ingresado / Parcial / Sin ingresar / Importada; «—» si la caja sigue abierta.
+ * Con permiso de escritura, el botón para ingresar (o completar) lo que falta.
+ * Lo usan el listado y la vista por día, así los dos dicen exactamente lo mismo.
+ */
+function EstadoCajaGeneral({
+  r,
+  canWrite,
+  onIngresar,
+}: {
+  r: HistoricalCashRegisterDTO
+  canWrite: boolean
+  onIngresar: (r: HistoricalCashRegisterDTO) => void
+}) {
+  if (r.status !== 'closed') return <span className="text-xs text-muted-foreground">—</span>
+  if (r.importada) {
+    // Caja del sistema anterior (migración): la Caja General arranca en cero
+    // el día de la migración y estas cajas no se ingresan. Un estado, una
+    // palabra; el porqué, al pasar el mouse.
+    return (
+      <Badge variant="outline" className="text-muted-foreground" title="Importada del sistema anterior: no se ingresa a Caja General">
+        Importada
+      </Badge>
+    )
+  }
+  if (r.depositedToGeneral) return <Badge variant="success">Ingresado</Badge>
+  const parcial = Number(r.depositedAmount) > 0
+  return (
+    <div className="flex items-center gap-2">
+      {parcial && (
+        <span className="text-xs text-amber-700">
+          falta {formatCurrency((Number(r.depositableAmount) - Number(r.depositedAmount)).toFixed(2))}
+        </span>
+      )}
+      {canWrite ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-7 text-xs"
+          onClick={(e) => { e.stopPropagation(); onIngresar(r) }}
+        >
+          {parcial ? 'Completar' : 'Ingresar'}
+        </Button>
+      ) : (
+        <Badge variant="outline" className="bg-amber-100 text-amber-800">
+          {parcial ? 'Parcial' : 'Sin ingresar'}
+        </Badge>
+      )}
+    </div>
+  )
+}
+
+/** «lunes 20/10/2026», para el encabezado del día. */
+function nombreDelDia(iso: string): string {
+  const d = new Date(`${iso}T00:00:00`)
+  const dia = d.toLocaleDateString('es-AR', { weekday: 'long' })
+  return `${dia.charAt(0).toUpperCase()}${dia.slice(1)} ${formatDate(d)}`
+}
+function sumarDias(iso: string, n: number): string {
+  return isoDeFecha(new Date(`${iso}T00:00:00`).getTime() + n * 86_400_000)
+}
+
+/**
+ * Pestaña "Por día": la planilla de papel, en pantalla. Se elige un día (con
+ * la fecha, las flechas o tocando un cuadrado del calendario) y se ven las
+ * cajas de ese día, una por turno: horario, quién abrió y quién cerró, ventas,
+ * apertura, cierre, diferencia y qué pasó a Caja General.
+ *
+ * El día elegido se consulta aparte del rango (pedido de Bruno, 7-oct-2026:
+ * «buscar fácil una caja por fecha»): se puede ir a cualquier fecha sin tocar
+ * Desde/Hasta ni apretar Calcular, y el día se ve completo, con todos los
+ * cajeros y turnos, aunque el listado esté filtrado.
  */
 function PorDiaTab({
   list,
   fromIso,
   toIso,
+  canWrite,
+  onVerDetalle,
+  onVerMercaderia,
+  onIngresar,
 }: {
   list: HistoricalCashRegisterDTO[]
   fromIso: string
   toIso: string
+  canWrite: boolean
+  onVerDetalle: (r: HistoricalCashRegisterDTO) => void
+  onVerMercaderia: (r: HistoricalCashRegisterDTO) => void
+  onIngresar: (r: HistoricalCashRegisterDTO) => void
 }) {
-  const [diaSel, setDiaSel] = useState<string | null>(null)
+  // Arranca en el último día del rango (hoy, de fábrica): lo primero que se
+  // quiere ver es la caja de hoy o la de ayer.
+  const [diaSel, setDiaSel] = useState<string>(toIso)
 
   const porDia = useMemo(() => {
     const map = new Map<string, HistoricalCashRegisterDTO[]>()
@@ -162,62 +241,151 @@ function PorDiaTab({
   }, [list])
 
   const dias = useMemo(() => diasEntre(fromIso, toIso), [fromIso, toIso])
-  const registrosDelDia = useMemo(
-    () => (diaSel ? (porDia.get(diaSel) ?? []).slice().sort((a, b) => a.openDate - b.openDate) : []),
-    [diaSel, porDia],
-  )
 
-  if (dias.length === 0) {
-    return <p className="text-sm text-muted-foreground">Seleccione un rango de fechas para ver el calendario.</p>
-  }
+  const diaQuery = useQuery<HistoricalCashRegisterDTO[]>({
+    queryKey: ['cash', 'historical', 'dia', diaSel],
+    queryFn: () => api.cash.listHistorical(dayStart(diaSel), dayEnd(diaSel)),
+    enabled: /^\d{4}-\d{2}-\d{2}$/.test(diaSel),
+  })
+  const registrosDelDia = useMemo(
+    () => (diaQuery.data ?? []).slice().sort((a, b) => a.openDate - b.openDate),
+    [diaQuery.data],
+  )
+  const totalesDia = useMemo(
+    () => ({
+      ventas: registrosDelDia.reduce((a, r) => a + r.salesCount, 0),
+      importe: registrosDelDia.reduce((a, r) => a + Number(r.salesTotal), 0),
+    }),
+    [registrosDelDia],
+  )
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap gap-1.5">
-        {dias.map((iso) => (
-          <DiaCuadro
-            key={iso}
-            iso={iso}
-            registros={porDia.get(iso) ?? []}
-            seleccionado={diaSel === iso}
-            onClick={() => setDiaSel((cur) => (cur === iso ? null : iso))}
-          />
-        ))}
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="cajas-dia">Día</Label>
+          <div className="flex items-center gap-1">
+            <Button variant="outline" size="icon" className="h-9 w-9" title="Día anterior" onClick={() => setDiaSel((d) => sumarDias(d, -1))}>
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <Input id="cajas-dia" type="date" className="w-44" value={diaSel} onChange={(e) => { if (e.target.value) setDiaSel(e.target.value) }} />
+            <Button variant="outline" size="icon" className="h-9 w-9" title="Día siguiente" onClick={() => setDiaSel((d) => sumarDias(d, 1))}>
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+            <Button variant="outline" size="sm" className="h-9" onClick={() => setDiaSel(todayIso())}>Hoy</Button>
+          </div>
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border border-emerald-300 bg-emerald-50" /> cerrada, sin diferencia</span>
-        <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border border-amber-300 bg-amber-50" /> cerrada, con diferencia</span>
-        <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border border-blue-300 bg-blue-50" /> abierta</span>
-        <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border border-dashed border-muted-foreground/30 bg-muted/20" /> sin cajas</span>
-      </div>
+      {dias.length > 0 && (
+        <>
+          <div className="flex flex-wrap gap-1.5">
+            {dias.map((iso) => (
+              <DiaCuadro
+                key={iso}
+                iso={iso}
+                registros={porDia.get(iso) ?? []}
+                seleccionado={diaSel === iso}
+                onClick={() => setDiaSel(iso)}
+              />
+            ))}
+          </div>
 
-      {diaSel && (
-        <Card>
-          <CardContent className="flex flex-col gap-2 pt-4">
-            <span className="text-sm font-medium">{formatDate(dayStart(diaSel))}</span>
-            {registrosDelDia.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Sin cajas este día.</p>
-            ) : (
-              <div className="flex flex-col divide-y">
-                {registrosDelDia.map((r) => (
-                  <div key={r.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
-                    <TurnoBadge turno={inferirTurno(r.openDate)} />
-                    <span className="min-w-32 font-medium">{r.userName}</span>
-                    <span className="tabular-nums text-muted-foreground">
-                      {horaDe(r.openDate)} – {r.closeDate ? horaDe(r.closeDate) : 'en curso'}
-                    </span>
-                    <span className="ml-auto tabular-nums">
-                      {r.closingAmount ? formatCurrency(r.closingAmount) : '—'}
-                    </span>
-                    <StatusBadge r={r} />
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+          <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border border-emerald-300 bg-emerald-50" /> cerrada, sin diferencia</span>
+            <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border border-amber-300 bg-amber-50" /> cerrada, con diferencia</span>
+            <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border border-blue-300 bg-blue-50" /> abierta</span>
+            <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border border-dashed border-muted-foreground/30 bg-muted/20" /> sin cajas</span>
+          </div>
+        </>
       )}
+
+      <Card>
+        <CardContent className="flex flex-col gap-2 p-0">
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b px-3 py-2 text-sm">
+            <span className="font-medium">{nombreDelDia(diaSel)}</span>
+            {registrosDelDia.length > 0 && (
+              <span className="text-muted-foreground tabular-nums">
+                {registrosDelDia.length === 1 ? '1 caja' : `${registrosDelDia.length} cajas`}
+                {' · '}Ventas: {totalesDia.ventas}
+                {' · '}<span className="font-medium text-foreground">{formatCurrency(totalesDia.importe.toFixed(2))}</span>
+              </span>
+            )}
+          </div>
+          {diaQuery.isLoading ? (
+            <p className="px-3 pb-3 text-sm text-muted-foreground">Cargando…</p>
+          ) : diaQuery.isError ? (
+            <p className="px-3 pb-3 text-sm text-destructive">No se pudieron consultar las cajas de ese día.</p>
+          ) : registrosDelDia.length === 0 ? (
+            <p className="px-3 pb-3 text-sm text-muted-foreground">Sin cajas este día.</p>
+          ) : (
+            <div className="overflow-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Turno</TableHead>
+                    <TableHead>Horario</TableHead>
+                    <TableHead>Abrió</TableHead>
+                    <TableHead>Cerró</TableHead>
+                    <TableHead className="text-right">Ventas</TableHead>
+                    <TableHead className="text-right">Apertura</TableHead>
+                    <TableHead className="text-right">Cierre</TableHead>
+                    <TableHead className="text-right">Cambio dejado</TableHead>
+                    <TableHead>Estado</TableHead>
+                    <TableHead>Caja General</TableHead>
+                    <TableHead>Mercadería</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {registrosDelDia.map((r) => (
+                    <TableRow
+                      key={r.id}
+                      className="cursor-pointer"
+                      title="Ver los movimientos de esta caja"
+                      onClick={() => onVerDetalle(r)}
+                    >
+                      <TableCell><TurnoBadge turno={inferirTurno(r.openDate)} /></TableCell>
+                      <TableCell className="whitespace-nowrap text-xs tabular-nums">
+                        {/* Una caja abierta otro día y cerrada en éste (turno
+                            noche) también figura: se aclara la fecha de cada punta. */}
+                        {isoDeFecha(r.openDate) !== diaSel && `${formatDate(r.openDate)} `}
+                        {horaDe(r.openDate)} – {r.closeDate
+                          ? `${isoDeFecha(r.closeDate) !== diaSel ? `${formatDate(r.closeDate)} ` : ''}${horaDe(r.closeDate)}`
+                          : 'en curso'}
+                      </TableCell>
+                      <TableCell className="text-xs">{r.userName}</TableCell>
+                      <TableCell className="text-xs">
+                        {r.status === 'open' ? <span className="text-muted-foreground">—</span> : (r.closedByName ?? r.userName)}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-right text-xs tabular-nums">
+                        {r.salesCount}{' · '}<span className="text-success">{formatCurrency(r.salesTotal)}</span>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">{formatCurrency(r.openingAmount)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{r.closingAmount ? formatCurrency(r.closingAmount) : '—'}</TableCell>
+                      <TableCell className="text-right tabular-nums">{r.changeLeft != null ? formatCurrency(r.changeLeft) : '—'}</TableCell>
+                      <TableCell><StatusBadge r={r} /></TableCell>
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <EstadoCajaGeneral r={r} canWrite={canWrite} onIngresar={onIngresar} />
+                      </TableCell>
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 whitespace-nowrap text-xs"
+                          title="Ver qué artículos se vendieron en esta caja"
+                          onClick={() => onVerMercaderia(r)}
+                        >
+                          Ver mercadería vendida
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }
@@ -255,11 +423,9 @@ function movementKindLabel(m: HistoricalCashMovementDTO): string {
 
 function HistoricalCashReportDialog({
   cashRegisterId,
-  closedByName,
   onClose,
 }: {
   cashRegisterId: string
-  closedByName: string
   onClose: () => void
 }) {
   const reportQuery = useHistoricalCashReport(cashRegisterId)
@@ -268,6 +434,9 @@ function HistoricalCashReportDialog({
   const abrirVenta = useAbrirVenta()
 
   const r = reportQuery.data
+  // El impreso rotula «Cajero» a quien CERRÓ (igual que el original del
+  // cierre); si la caja sigue abierta o no se guardó quién cerró, quien abrió.
+  const cajero = r?.closedByName ?? r?.openedByName ?? '—'
 
   /**
    * Filtro de la grilla de movimientos: por MEDIO de pago y/o SÓLO VENTAS.
@@ -302,7 +471,7 @@ function HistoricalCashReportDialog({
   async function handlePrint(): Promise<void> {
     if (!r || !companyQuery.data) return
     try {
-      await printCashClose({ company: companyQuery.data, report: r, closedBy: closedByName })
+      await printCashClose({ company: companyQuery.data, report: r, closedBy: cajero })
     } catch {
       toast.warning('No se pudo imprimir el reporte')
     }
@@ -316,14 +485,23 @@ function HistoricalCashReportDialog({
             {r ? `Caja #${r.register.number} — ${formatDateTime(r.register.openDate)}` : 'Detalle de caja'}
           </DialogTitle>
         </DialogHeader>
-        {reportQuery.isLoading || !r ? (
+        {reportQuery.isError ? (
+          <p className="py-6 text-center text-sm text-destructive">
+            No se encontró esa caja o no se pudo consultar.
+          </p>
+        ) : reportQuery.isLoading || !r ? (
           <div className="py-10 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" /></div>
         ) : (
           <div className="flex flex-col gap-3 text-sm">
             <div className="grid grid-cols-2 gap-2 rounded-md border bg-muted/30 p-3 md:grid-cols-3">
               <div><span className="text-muted-foreground">Apertura: </span>{formatDateTime(r.register.openDate)}</div>
               <div><span className="text-muted-foreground">Cierre: </span>{r.register.closeDate ? formatDateTime(r.register.closeDate) : '—'}</div>
-              <div><span className="text-muted-foreground">Cajero: </span>{closedByName}</div>
+              <div>
+                <span className="text-muted-foreground">Abrió: </span>{r.openedByName}
+                {r.closedByName && r.closedByName !== r.openedByName && (
+                  <> <span className="text-muted-foreground">· Cerró: </span>{r.closedByName}</>
+                )}
+              </div>
               <div><span className="text-muted-foreground">Apertura: </span><span className="tabular-nums">{formatCurrency(r.openingAmount)}</span></div>
               <div><span className="text-muted-foreground">Ingresos: </span><span className="tabular-nums">{formatCurrency(r.incomeTotal)}</span></div>
               <div><span className="text-muted-foreground">Egresos: </span><span className="tabular-nums">{formatCurrency(r.expenseTotal)}</span></div>
@@ -574,7 +752,18 @@ function DepositarCierreDialog({
   )
 }
 
-export function HistorialCajas() {
+/**
+ * Pestaña «Cajas diarias» de Caja General. `abrirCajaId`: caja cuyo detalle se
+ * abre al llegar por un enlace (`?registerId=`); `onCajaAbierta` avisa que ya se
+ * atendió el pedido, así un segundo enlace a la misma caja vuelve a abrirla.
+ */
+export function HistorialCajas({
+  abrirCajaId,
+  onCajaAbierta,
+}: {
+  abrirCajaId?: string | null
+  onCajaAbierta?: () => void
+} = {}) {
   const { currentUser } = useAuth()
   const isAdmin = currentUser?.role === 'admin'
 
@@ -583,7 +772,8 @@ export function HistorialCajas() {
   const [userId, setUserId] = useState('')
   const [turnoFiltro, setTurnoFiltro] = useState<Turno | ''>('')
   const [detailId, setDetailId] = useState<string | null>(null)
-  const [depositRegId, setDepositRegId] = useState<string | null>(null)
+  /** Caja cuyo cierre se está ingresando a Caja General (del listado o de la vista por día). */
+  const [depositReg, setDepositReg] = useState<HistoricalCashRegisterDTO | null>(null)
   /** Caja cuya mercadería vendida se está mirando (pedido de Bruno, 8-oct-2026). */
   const [mercaderiaReg, setMercaderiaReg] = useState<{ id: string; numero: number; fecha: number } | null>(null)
   const canWrite = useCanWrite()
@@ -592,6 +782,13 @@ export function HistorialCajas() {
     to: dayEnd(todayIso()),
     userId: '' as string | undefined,
   })
+
+  useEffect(() => {
+    if (!abrirCajaId) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDetailId(abrirCajaId)
+    onCajaAbierta?.()
+  }, [abrirCajaId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const usersQuery = useUsers()
   const companyQuery = useCompany()
@@ -638,12 +835,6 @@ export function HistorialCajas() {
 
   return (
     <div className="flex h-full flex-col gap-3">
-      <div className="flex items-center gap-2">
-        <History className="h-5 w-5 text-muted-foreground" />
-        <h1 className="text-lg font-semibold">Historial de cajas diarias</h1>
-      </div>
-
-
       <Card>
         <CardContent className="grid grid-cols-2 items-end gap-3 pt-4 md:grid-cols-6">
           <div className="flex flex-col gap-1">
@@ -688,7 +879,8 @@ export function HistorialCajas() {
           <TabsTrigger value="por-dia">Por día</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="listado" className="flex min-h-0 flex-1 flex-col gap-0">
+        {/* forceMount: «Por día» conserva el día elegido al ir al listado y volver. */}
+        <TabsContent value="listado" forceMount className="flex min-h-0 flex-1 flex-col gap-0">
       <Card className="flex min-h-0 flex-1 flex-col">
         <CardContent className="flex min-h-0 flex-1 flex-col p-0">
           <div className="min-h-0 flex-1 overflow-auto">
@@ -724,7 +916,12 @@ export function HistorialCajas() {
                     >
                       <TableCell className="whitespace-nowrap text-xs">{formatDateTime(r.openDate)}</TableCell>
                       <TableCell><TurnoBadge turno={inferirTurno(r.openDate)} /></TableCell>
-                      <TableCell className="text-xs">{r.userName}</TableCell>
+                      <TableCell
+                        className="text-xs"
+                        title={r.closedByName && r.closedByName !== r.userName ? `Abrió ${r.userName} · cerró ${r.closedByName}` : undefined}
+                      >
+                        {r.userName}
+                      </TableCell>
                       <TableCell className="text-right tabular-nums">{formatCurrency(r.openingAmount)}</TableCell>
                       <TableCell className="text-right tabular-nums text-success">{formatCurrency(r.totalIncome)}</TableCell>
                       <TableCell className="text-right tabular-nums text-destructive">{formatCurrency(r.totalExpense)}</TableCell>
@@ -732,6 +929,12 @@ export function HistorialCajas() {
                       <TableCell className="text-right tabular-nums">{r.closingAmount ? formatCurrency(r.closingAmount) : '—'}</TableCell>
                       <TableCell className="text-right tabular-nums">{r.difference ? formatCurrency(r.difference) : '—'}</TableCell>
                       <TableCell><StatusBadge r={r} /></TableCell>
+                      {/* Mismo orden que el encabezado (Caja General, después
+                          Mercadería): estaban cruzadas y el botón «Ver mercadería
+                          vendida» caía bajo la columna «Caja General». */}
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <EstadoCajaGeneral r={r} canWrite={canWrite} onIngresar={setDepositReg} />
+                      </TableCell>
                       <TableCell onClick={(e) => e.stopPropagation()}>
                         <Button
                           variant="outline"
@@ -742,44 +945,6 @@ export function HistorialCajas() {
                         >
                           Ver mercadería vendida
                         </Button>
-                      </TableCell>
-                      <TableCell>
-                        {r.status !== 'closed' ? (
-                          <span className="text-xs text-muted-foreground">—</span>
-                        ) : r.importada ? (
-                          // Caja del sistema anterior (migración): la Caja General
-                          // arranca en cero el día de la migración y estas cajas no
-                          // se ingresan. Un estado, una palabra; el porqué, al pasar el mouse.
-                          <Badge variant="outline" className="text-muted-foreground" title="Importada del sistema anterior: no se ingresa a Caja General">
-                            Importada
-                          </Badge>
-                        ) : r.depositedToGeneral ? (
-                          <Badge variant="success">Ingresado</Badge>
-                        ) : (
-                          <div className="flex items-center gap-2">
-                            {Number(r.depositedAmount) > 0 && (
-                              <span className="text-xs text-amber-700">
-                                falta {formatCurrency(
-                                  (Number(r.depositableAmount) - Number(r.depositedAmount)).toFixed(2),
-                                )}
-                              </span>
-                            )}
-                            {canWrite ? (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="h-7 text-xs"
-                                onClick={(e) => { e.stopPropagation(); setDepositRegId(r.id) }}
-                              >
-                                {Number(r.depositedAmount) > 0 ? 'Completar' : 'Ingresar'}
-                              </Button>
-                            ) : (
-                              <Badge variant="outline" className="bg-amber-100 text-amber-800">
-                                {Number(r.depositedAmount) > 0 ? 'Parcial' : 'Sin ingresar'}
-                              </Badge>
-                            )}
-                          </div>
-                        )}
                       </TableCell>
                     </TableRow>
                   ))
@@ -799,20 +964,25 @@ export function HistorialCajas() {
       </Card>
         </TabsContent>
 
-        <TabsContent value="por-dia" className="min-h-0 flex-1 overflow-auto">
-          <PorDiaTab list={list} fromIso={isoDeFecha(appliedRange.from)} toIso={isoDeFecha(appliedRange.to)} />
+        <TabsContent value="por-dia" forceMount className="min-h-0 flex-1 overflow-auto">
+          <PorDiaTab
+            list={list}
+            fromIso={isoDeFecha(appliedRange.from)}
+            toIso={isoDeFecha(appliedRange.to)}
+            canWrite={canWrite}
+            onVerDetalle={(r) => setDetailId(r.id)}
+            onVerMercaderia={(r) => setMercaderiaReg({ id: r.id, numero: r.number, fecha: r.openDate })}
+            onIngresar={setDepositReg}
+          />
         </TabsContent>
       </Tabs>
 
       {/* SIN panel de detalle en la página: el detalle por movimiento vive en
           el diálogo (doble clic sobre la caja), con su propio filtro por medio
           de pago. Pedido de Bruno (20-ago-2026): la página es la grilla. */}
-      {depositRegId && (() => {
-        const reg = list.find((r) => r.id === depositRegId)
-        return reg ? (
-          <DepositarCierreDialog register={reg} onClose={() => setDepositRegId(null)} />
-        ) : null
-      })()}
+      {depositReg && (
+        <DepositarCierreDialog register={depositReg} onClose={() => setDepositReg(null)} />
+      )}
 
       {mercaderiaReg && (
         <MercaderiaVendidaDialog
@@ -823,7 +993,6 @@ export function HistorialCajas() {
       {detailId && (
         <HistoricalCashReportDialog
           cashRegisterId={detailId}
-          closedByName={list.find((r) => r.id === detailId)?.userName ?? '—'}
           onClose={() => setDetailId(null)}
         />
       )}

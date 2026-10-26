@@ -805,6 +805,14 @@ export interface HistoricalCashRegisterDTO {
   difference: string | null;
   status: CashStatus;
   movementCount: number;
+  /** Quién cerró la caja (con turnos no es quien la abrió); null si sigue abierta. */
+  closedByUserId: string | null;
+  closedByName: string | null;
+  /** Cambio que quedó en el cajón para la próxima apertura (null si no se cargó). */
+  changeLeft: string | null;
+  /** Ventas completadas de esa caja (las anuladas no cuentan). */
+  salesCount: number;
+  salesTotal: string;
   /** true si el cierre ya fue ingresado COMPLETO a Caja General. */
   depositedToGeneral: boolean;
   /** Cuánto de ese cierre ya se ingresó a Caja General. */
@@ -851,6 +859,9 @@ export interface HistoricalCashReportDTO {
   byPaymentMethod: PaymentMethodBreakdownDTO[];
   movements: CashMovementDTO[];
   movementsDetail: HistoricalCashMovementDTO[];
+  /** Quién abrió y quién cerró, ya resueltos (la pantalla no puede listar usuarios sin `manage_users`). */
+  openedByName: string;
+  closedByName: string | null;
 }
 
 export interface CashReportDTO {

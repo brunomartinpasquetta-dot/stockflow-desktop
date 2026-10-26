@@ -5,8 +5,18 @@
  * diarias y los ingresos/egresos manuales. Gateada por el permiso
  * `view_cash_general` (área Caja) — así se puede bloquear sin tocar los
  * historiales de ventas/cajas (pedido de Bruno, 2026-07).
+ *
+ * Dos pestañas (pedido de Bruno, 13-oct-2026): «Caja General» (saldo, desglose,
+ * movimientos, ingresos y egresos) y «Cajas diarias» (el historial de cajas
+ * con su arqueo, por día y turno, y lo que pasó a Caja General). La segunda
+ * pide `view_reports`, el mismo permiso que ya exige el servidor para listar
+ * cajas: quien no lo tiene ve Caja General sola, sin la pestaña.
+ *
+ * Enlaces: `?tab=cajas-diarias` abre la segunda pestaña y `?registerId=<id>`
+ * abre además el detalle de esa caja. Sin parámetros abre «Caja General».
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Loader2, PlusCircle, MinusCircle, Wallet, Scale } from 'lucide-react'
 
@@ -25,6 +35,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { CurrencyInput } from '@/components/ui/currency-input'
 import type { CashGeneralCategoryDTO } from '@/types/api'
@@ -37,15 +48,72 @@ import {
 import { SinPermiso } from '@/components/SinPermiso'
 import { HistorialCajas } from './HistorialCajas'
 
+type Pestana = 'caja-general' | 'cajas-diarias'
+
 export function CajaGeneral() {
   const canView = usePermission('view_cash_general')
+  const puedeVerCajas = usePermission('view_reports')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [pestana, setPestana] = useState<Pestana>('caja-general')
+  /** Caja cuyo detalle hay que abrir al llegar por un enlace (`?registerId=`). */
+  const [abrirCajaId, setAbrirCajaId] = useState<string | null>(null)
+
+  // Enlaces a una caja del historial: abren «Cajas diarias» (y el detalle de
+  // esa caja). Quien no puede ver el historial se queda en «Caja General».
+  // El parámetro se consume y se saca de la URL, como hace `?saleId=` en el
+  // Historial de Ventas: así un segundo enlace vuelve a disparar la apertura.
+  useEffect(() => {
+    const tab = searchParams.get('tab')
+    const registerId = searchParams.get('registerId')
+    if (!tab && !registerId) return
+    if (puedeVerCajas && (tab === 'cajas-diarias' || registerId)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPestana('cajas-diarias')
+      if (registerId) setAbrirCajaId(registerId)
+    } else if (canView && registerId) {
+      // Llegó por un enlace a una caja sin permiso para verlas: se queda en
+      // Caja General, pero se le dice por qué no se abrió el detalle.
+      toast.info('Su usuario no tiene permiso para ver las cajas diarias.')
+    }
+    const next = new URLSearchParams(searchParams)
+    next.delete('tab')
+    next.delete('registerId')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams, puedeVerCajas, canView])
+
   if (!canView) return <SinPermiso area="Caja General" />
   return (
-    <div className="flex h-full flex-col gap-3 overflow-y-auto p-4">
-      {/* El historial de cajas diarias va PRIMERO: es lo que el comercio abre
-          esta pantalla a mirar. Los movimientos de Caja General, abajo. */}
-      <HistorialCajas />
-      <CajaGeneralInner />
+    <div className="flex h-full flex-col gap-3 p-4">
+      <div className="flex items-center gap-2">
+        <Wallet className="h-5 w-5 text-muted-foreground" />
+        <h1 className="text-lg font-semibold">Caja General</h1>
+      </div>
+
+      {puedeVerCajas ? (
+        // Las dos pestañas quedan montadas (la inactiva sólo se oculta): cada
+        // una conserva sus fechas, filtros y día elegido al ir y volver.
+        <Tabs
+          value={pestana}
+          onValueChange={(v) => setPestana(v as Pestana)}
+          className="flex min-h-0 flex-1 flex-col gap-2"
+        >
+          <TabsList className="self-start">
+            <TabsTrigger value="caja-general">Caja General</TabsTrigger>
+            <TabsTrigger value="cajas-diarias">Cajas diarias</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="caja-general" forceMount className="mt-0 min-h-0 flex-1 overflow-y-auto">
+            <CajaGeneralInner />
+          </TabsContent>
+          <TabsContent value="cajas-diarias" forceMount className="mt-0 flex min-h-0 flex-1 flex-col">
+            <HistorialCajas abrirCajaId={abrirCajaId} onCajaAbierta={() => setAbrirCajaId(null)} />
+          </TabsContent>
+        </Tabs>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <CajaGeneralInner />
+        </div>
+      )}
     </div>
   )
 }
@@ -247,14 +315,12 @@ function CajaGeneralInner() {
   return (
     <Card>
       <CardContent className="flex flex-col gap-3 pt-4">
-        {/* Título, botones y saldos en UNA sola fila: cada fila de encabezado
-            que se ahorra es un renglón más de la grilla a la vista (pedido de
-            Bruno, 20-ago-2026). */}
+        {/* Botones y saldos en UNA sola fila: cada fila de encabezado que se
+            ahorra es un renglón más de la grilla a la vista (pedido de Bruno,
+            20-ago-2026). El título ya lo dan la pantalla y la pestaña. */}
         <div className="flex flex-wrap items-center gap-2">
-          <Wallet className="h-5 w-5 shrink-0 text-primary" />
-          <h2 className="whitespace-nowrap text-base font-semibold">Caja General</h2>
           {canManage && (
-            <div className="ml-2 flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
               <Button size="sm" onClick={() => setOpenDialog('income')} className="bg-success text-success-foreground hover:bg-success/90">
                 <PlusCircle className="h-4 w-4" />
                 Ingreso

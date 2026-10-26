@@ -63,6 +63,17 @@ export interface HistoricalCashRegisterSummary {
   status: 'open' | 'closed';
   movementCount: number;
   number: number;
+  /**
+   * Quién CERRÓ la caja (con turnos no es quien la abrió); null si sigue
+   * abierta o si la cerró una versión anterior a la migración 0040.
+   */
+  closedByUserId: string | null;
+  closedByName: string | null;
+  /** Cambio que quedó en el cajón para la próxima apertura (null si no se cargó). */
+  changeLeft: string | null;
+  /** Ventas completadas de esa caja (las anuladas no cuentan). */
+  salesCount: number;
+  salesTotal: string;
   /** true si el cierre ya fue ingresado COMPLETO a Caja General. */
   depositedToGeneral: boolean;
   /** Cuánto de ese cierre ya se ingresó a Caja General. */
@@ -306,8 +317,11 @@ export class CashService {
     });
     if (registers.length === 0) return [];
 
-    // Cargamos en paralelo: usuarios involucrados + movimientos por caja.
-    const userIds = [...new Set(registers.map((r) => r.userId))];
+    // Cargamos en paralelo: usuarios involucrados (quien abrió y quien cerró)
+    // + movimientos por caja.
+    const userIds = [
+      ...new Set(registers.flatMap((r) => (r.closedByUserId ? [r.userId, r.closedByUserId] : [r.userId]))),
+    ];
     const users = await Promise.all(userIds.map((id) => repos.users.findById(id)));
     const userNameById = new Map<string, string>();
     for (const u of users) {
@@ -322,6 +336,9 @@ export class CashService {
     const depositedIds = await repos.cashGeneral.closeDepositRefIds(registers.map((r) => r.id));
     // Cajas importadas del sistema anterior (base migrada): no se ingresan.
     const fechaMigracion = await repos.cashRegisters.fechaDeMigracion();
+    // Ventas de cada caja: mismo criterio que el arqueo (buildReport), sólo las
+    // completadas; las anuladas no pesan. Una consulta para todo el listado.
+    const ventasPorCaja = await repos.cashRegisters.ventasCompletadasPorCaja(registers.map((r) => r.id));
 
     const summaries: HistoricalCashRegisterSummary[] = [];
     for (const r of registers) {
@@ -386,6 +403,7 @@ export class CashService {
       const deposito = depositedIds.get(r.id);
       const yaDepositado = deposito?.total ?? '0';
       const importada = CashRegisterRepository.esImportada(r, fechaMigracion);
+      const ventas = ventasPorCaja.get(r.id) ?? { count: 0, total: '0' };
       summaries.push({
         id: r.id,
         number: r.number,
@@ -393,6 +411,11 @@ export class CashService {
         closeDate: r.closeDate,
         userId: r.userId,
         userName: userNameById.get(r.userId) ?? r.userId,
+        closedByUserId: r.closedByUserId ?? null,
+        closedByName: r.closedByUserId ? (userNameById.get(r.closedByUserId) ?? r.closedByUserId) : null,
+        changeLeft: r.changeLeft ?? null,
+        salesCount: ventas.count,
+        salesTotal: ventas.total,
         openingAmount: r.openingAmount,
         totalIncome,
         totalExpense,
@@ -420,7 +443,14 @@ export class CashService {
    */
   async getHistoricalCashReport(
     cashRegisterId: string,
-  ): Promise<CashReport & { movementsDetail: HistoricalCashMovement[] }> {
+  ): Promise<
+    CashReport & {
+      movementsDetail: HistoricalCashMovement[];
+      /** Quién abrió y quién cerró, ya resueltos: la pantalla no puede listar usuarios sin `manage_users`. */
+      openedByName: string;
+      closedByName: string | null;
+    }
+  > {
     const { repos, currentUser } = this.ctx;
     requirePermission(currentUser, 'view_reports');
 
@@ -428,6 +458,8 @@ export class CashService {
     if (!register) throw new NotFoundError('Caja', cashRegisterId);
 
     const report = await this.buildReport(register);
+    const abrio = await repos.users.findById(register.userId);
+    const cerro = register.closedByUserId ? await repos.users.findById(register.closedByUserId) : null;
     const enriched = await repos.cashRegisters.getMovementsByCashRegister(cashRegisterId);
     const movementsDetail: HistoricalCashMovement[] = enriched.map((m) => ({
       id: m.id,
@@ -444,7 +476,12 @@ export class CashService {
       saleType: m.saleType,
       purchaseNumber: m.purchaseNumber,
     }));
-    return { ...report, movementsDetail };
+    return {
+      ...report,
+      movementsDetail,
+      openedByName: abrio?.fullName ?? register.userId,
+      closedByName: register.closedByUserId ? (cerro?.fullName ?? register.closedByUserId) : null,
+    };
   }
 
   /** Registra un movimiento manual de caja (ingreso/egreso). */
