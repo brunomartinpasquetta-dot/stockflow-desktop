@@ -1341,6 +1341,11 @@ export const fiscalVouchers = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id),
+    /**
+     * Renglón único de un comprobante SIN venta (factura del saldo de una
+     * cuenta corriente, 0047). NULL en los que nacen de una venta.
+     */
+    concept: text('concept'),
     createdAt: createdAtCol(),
     updatedAt: updatedAtCol(),
   },

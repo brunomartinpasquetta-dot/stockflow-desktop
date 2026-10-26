@@ -361,8 +361,12 @@ export class AccountingService {
       r.type = v.letter;
     }
 
+    // También las facturas del SALDO de una cuenta corriente (sin venta, 0047):
+    // son comprobantes con CAE y van al libro como cualquier factura. Estas
+    // filas propias respetan el filtro de letra (las de venta ya lo hacen).
     for (const v of vouchers) {
-      if (v.kind === 'invoice') continue;
+      if (v.kind === 'invoice' && v.saleId) continue;
+      if (filter !== 'all' && v.letter !== filter) continue;
       const vat = this.ctx.repos.fiscal.vatDetailsFor(v.id);
       const bucket = (id: number) => vat.filter((x) => x.vatId === id);
       const sumOf = (id: number) => sumDecimals(bucket(id).map((x) => x.vatAmount));

@@ -7,6 +7,10 @@ import { urlDePing } from '@/lib/direccionServidor'
 import type {
   CreateExpenseInputDTO,
   ListExpensesInputDTO,
+  FacturaDeVentaDTO,
+  FacturarSaldoInputDTO,
+  PasarCobroInputDTO,
+  PasarCobroResultDTO,
   FacturasEmitidasPaginaDTO,
   FacturasEmitidasTotalesDTO,
   ItemParaDevolucionDTO,
@@ -393,6 +397,9 @@ export const api = {
       /** Documento del receptor cargado en la venta; pisa el de la ficha. */
       receiverDoc?: { docType: string | null; docNumber: string | null }
     }): Promise<IssuedVoucherDTO> => unwrap(sf().fiscal.issueInvoice(payload)),
+    /** Factura del saldo de una cuenta corriente: sólo el comprobante fiscal, sin venta. */
+    facturarSaldo: (payload: FacturarSaldoInputDTO): Promise<IssuedVoucherDTO> =>
+      unwrap(sf().fiscal.facturarSaldo(payload)),
     issueNote: (payload: {
       relatedVoucherId: string
       kind: 'credit_note' | 'debit_note'
@@ -403,6 +410,13 @@ export const api = {
       unwrap(sf().fiscal.getVoucherForSale({ saleId })),
     listVouchers: (payload: { from?: number; to?: number; limit?: number } = {}): Promise<FiscalVoucherDTO[]> =>
       unwrap(sf().fiscal.listVouchers(payload)),
+    getVoucher: (id: string): Promise<FiscalVoucherDTO | null> => unwrap(sf().fiscal.getVoucher({ id })),
+    /** Factura aprobada de cada venta pedida (sólo las que tienen). */
+    facturasDeVentas: (saleIds: string[]): Promise<FacturaDeVentaDTO[]> =>
+      unwrap(sf().fiscal.facturasDeVentas({ saleIds })),
+    /** Facturas del saldo de la cuenta ya emitidas a un cliente. */
+    facturasDeSaldo: (customerId: string): Promise<FiscalVoucherDTO[]> =>
+      unwrap(sf().fiscal.facturasDeSaldo({ customerId })),
     archivarPendientes: (): Promise<{ archivadas: number; total: number }> =>
       unwrap(sf().fiscal.archivarPendientes()),
     getPdfFolder: (): Promise<{ folder: string }> => unwrap(sf().fiscal.getPdfFolder()),
@@ -528,6 +542,8 @@ export const api = {
       unwrap(sf().accounts.receivePaymentToCustomer(input)),
     anularCobro: (input: { paymentId: string; motivo: string }): Promise<{ anulados: number; total: string; customerId: string; cajaUsada: string }> =>
       unwrap(sf().accounts.anularCobro(input)),
+    /** Pasa una cobranza a otro cliente (anula + registra en la cuenta correcta, una transacción). */
+    pasarCobro: (input: PasarCobroInputDTO): Promise<PasarCobroResultDTO> => unwrap(sf().accounts.pasarCobro(input)),
     getDeudasAPrecioActual: (): Promise<{ activa: boolean; cuentasTraidas: number }> => unwrap(sf().accounts.getDeudasAPrecioActual()),
     setDeudasAPrecioActual: (activa: boolean): Promise<{ activa: boolean; actualizadas: number; diferencia: string; cuentasTraidas: number }> =>
       unwrap(sf().accounts.setDeudasAPrecioActual({ activa })),

@@ -21,6 +21,7 @@ import { exportFacturasEmitidasToExcel } from '@/lib/excelExport'
 import {
   agruparPorCliente,
   armarFilas,
+  esFacturaDeSaldo,
   etiquetaTipo,
   filtrarFilas,
   nombreCliente,
@@ -30,6 +31,7 @@ import {
 } from '@/lib/facturasEmitidas'
 import { cn } from '@/lib/utils'
 import { SaleDetailDialog } from '@/components/SaleDetailDialog'
+import { ComprobanteSaldoDialog } from '@/components/FacturaSaldo'
 import { SinPermiso } from '@/components/SinPermiso'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -103,6 +105,8 @@ export function FacturasEmitidas() {
   const [vista, setVista] = useState<Vista>('fecha')
   const [incluirAnuladas, setIncluirAnuladas] = useState(false)
   const [detailId, setDetailId] = useState<string | null>(null)
+  // Factura del saldo de una cuenta corriente (sin venta): su propio detalle.
+  const [saldoId, setSaldoId] = useState<string | null>(null)
   const [exportando, setExportando] = useState(false)
 
   const filtro = useMemo(
@@ -200,6 +204,7 @@ export function FacturasEmitidas() {
   if (!canView) return <SinPermiso area="Facturas emitidas" />
 
   const detalle = detailId ? filas.find((r) => r.saleId === detailId) : undefined
+  const comprobanteSaldo = saldoId ? (totalesQuery.data?.notas ?? []).find((n) => n.id === saldoId) : undefined
   const cargando = paginasQuery.isLoading
 
   /** Excel con TODO lo filtrado (no sólo lo cargado), trayendo las páginas que falten. */
@@ -239,14 +244,23 @@ export function FacturasEmitidas() {
 
   function filaFactura(r: FacturaEmitidaFila, conCliente: boolean) {
     const voided = r.status === 'voided'
+    const deSaldo = esFacturaDeSaldo(r)
+    // Comprobante sin venta (factura del saldo o la nota emitida sobre ella): su propio detalle.
+    const sinVenta = !r.saleId && r.voucherId != null
     return (
       <TableRow
         key={r.id}
-        className={cn(r.saleId && 'cursor-pointer', voided && 'line-through opacity-60')}
-        onDoubleClick={() => { if (r.saleId) setDetailId(r.saleId) }}
+        className={cn((r.saleId || sinVenta) && 'cursor-pointer', voided && 'line-through opacity-60')}
+        onDoubleClick={() => {
+          if (r.saleId) setDetailId(r.saleId)
+          else if (sinVenta) setSaldoId(r.voucherId)
+        }}
+        data-testid={deSaldo ? 'fila-factura-saldo' : undefined}
       >
         <TableCell>{formatDate(r.date)}</TableCell>
-        <TableCell><Badge variant="outline">{etiquetaTipo(r)}</Badge></TableCell>
+        <TableCell>
+          <Badge variant="outline" title={r.concepto ?? undefined}>{etiquetaTipo(r)}</Badge>
+        </TableCell>
         <TableCell><NumeroCell fila={r} /></TableCell>
         {conCliente && <TableCell>{r.customerName}</TableCell>}
         <TableCell className="text-right tabular-nums">{importe(r.net)}</TableCell>
@@ -254,9 +268,11 @@ export function FacturasEmitidas() {
         <TableCell className="text-right font-medium tabular-nums">{importe(r.total)}</TableCell>
         <TableCell><EstadoBadge fila={r} /></TableCell>
         <TableCell className="text-right">
-          {r.saleId && (
+          {r.saleId ? (
             <Button variant="ghost" size="sm" onClick={() => setDetailId(r.saleId)}>Ver</Button>
-          )}
+          ) : sinVenta ? (
+            <Button variant="ghost" size="sm" onClick={() => setSaldoId(r.voucherId)}>Ver</Button>
+          ) : null}
         </TableCell>
       </TableRow>
     )
@@ -422,6 +438,15 @@ export function FacturasEmitidas() {
           )}
         </CardContent>
       </Card>
+
+      {comprobanteSaldo && (
+        <ComprobanteSaldoDialog
+          key={comprobanteSaldo.id}
+          voucher={comprobanteSaldo}
+          puedeNota={canVoid}
+          onClose={() => setSaldoId(null)}
+        />
+      )}
 
       {detailId && (
         <SaleDetailDialog

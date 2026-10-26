@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowLeft, ChevronDown, ChevronRight, FileDown, FileSpreadsheet, Landmark, Loader2, Printer, ReceiptText, Search, Undo2 } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight, FileCheck2, FileDown, FileSpreadsheet, Landmark, Loader2, Printer, ReceiptText, Search, Undo2 } from 'lucide-react'
 
 import { api, ApiError } from '@/lib/api'
 import { useArticles, useCompany, useCustomerBalances, usePaymentMethods } from '@/lib/hooks'
@@ -9,6 +9,8 @@ import { usePaymentSplit } from '@/lib/usePaymentSplit'
 import { printSaleTicketSilent } from '@/lib/printSaleTicket'
 import { ReturnSaleDialog } from '@/components/ReturnDialogs'
 import { AnularPagoBoton } from '@/components/AnularPagoBoton'
+import { PasarCobroBoton } from '@/components/PasarCobroBoton'
+import { FacturarSaldoDialog } from '@/components/FacturaSaldo'
 import { DeudasPrecioActualSwitch } from '@/components/DeudasPrecioActualSwitch'
 import { exportReceiptPdf } from '@/lib/receiptDoc'
 import { exportStatementPdf, exportStatementExcel } from '@/lib/statementDoc'
@@ -333,6 +335,16 @@ function CustomerDetail({ customerId, onBack }: { customerId: string; onBack: ()
   const [cobrandoCuenta, setCobrandoCuenta] = useState(false)
   const [cobrandoPeriodo, setCobrandoPeriodo] = useState(false)
   const [returningSaleId, setReturningSaleId] = useState<string | null>(null)
+  const [facturandoSaldo, setFacturandoSaldo] = useState(false)
+  // FACTURAR SALDO (regla de Bruno, 20-ago-2026): sólo el comprobante fiscal
+  // por un importe (tope: el saldo); la cuenta no cambia. Con la facturación
+  // electrónica activa y para quien puede facturar.
+  const fiscalCfgQuery = useQuery({
+    queryKey: ['fiscal', 'configPublic'],
+    queryFn: () => api.fiscal.getConfigPublic(),
+    staleTime: 60_000,
+  })
+  const canFacturar = usePermission('create_sale') && canWrite && fiscalCfgQuery.data?.enabled === true
   const qc = useQueryClient()
   const [expandedId, setExpandedId] = useState<string | null>(null)
   // Filtro de movimientos por rango de fechas (YYYY-MM-DD; vacío = sin límite).
@@ -370,6 +382,21 @@ function CustomerDetail({ customerId, onBack }: { customerId: string; onBack: ()
     if (!rangeActive) return all
     return all.filter((e) => (fromMs == null || e.date >= fromMs) && (toMs == null || e.date <= toMs))
   }, [statementQuery.data, fromMs, toMs, rangeActive])
+  // Una cobranza puede tener varias filas (varios medios o varios
+  // comprobantes), todas del mismo instante: «Pasar a otro cliente» mueve la
+  // cobranza COMPLETA, así que el aviso muestra el total y el detalle por medio.
+  const cobranzaPorInstante = useMemo(() => {
+    const m = new Map<number, { total: number; medios: Map<string, number> }>()
+    for (const e of statementQuery.data?.entries ?? []) {
+      if (e.kind !== 'payment' || e.voided) continue
+      const c = m.get(e.date) ?? { total: 0, medios: new Map<string, number>() }
+      c.total += Number(e.credit)
+      const nombre = e.paymentMethodName ?? 'Cobranza'
+      c.medios.set(nombre, (c.medios.get(nombre) ?? 0) + Number(e.credit))
+      m.set(e.date, c)
+    }
+    return m
+  }, [statementQuery.data])
   const periodCharges = useMemo(
     () => filteredEntries.reduce((n, e) => n + Number(e.debit || 0), 0),
     [filteredEntries],
@@ -557,6 +584,11 @@ function CustomerDetail({ customerId, onBack }: { customerId: string; onBack: ()
           >
             <FileSpreadsheet className="mr-1.5 h-4 w-4" /> Resumen Excel
           </Button>
+          {canFacturar && hasBalance && customer && (
+            <Button variant="outline" onClick={() => setFacturandoSaldo(true)} data-testid="facturar-saldo">
+              <FileCheck2 className="mr-1.5 h-4 w-4" /> Facturar saldo
+            </Button>
+          )}
           <Button
             disabled={!canCobrar || !hasBalance}
             title={
@@ -759,6 +791,17 @@ function CustomerDetail({ customerId, onBack }: { customerId: string; onBack: ()
                           <FileDown className="h-4 w-4" />
                         </Button>
                         {/* Anular la cobranza (p. ej. se cobró al cliente equivocado). */}
+                        {e.paymentId && !e.voided && canCobrar && (
+                          <PasarCobroBoton
+                            paymentId={e.paymentId}
+                            customerIdOrigen={customerId}
+                            nombreOrigen={name}
+                            total={cobranzaPorInstante.get(e.date)?.total ?? Number(e.credit)}
+                            medios={[...(cobranzaPorInstante.get(e.date)?.medios ?? new Map<string, number>()).entries()].map(
+                              ([nombre, importe]) => ({ nombre, importe }),
+                            )}
+                          />
+                        )}
                         {e.paymentId && !e.voided && (
                           <AnularPagoBoton tipo="cobro" paymentId={e.paymentId} amount={e.credit} />
                         )}
@@ -807,6 +850,9 @@ function CustomerDetail({ customerId, onBack }: { customerId: string; onBack: ()
         />
       )}
       {cobrando && <CobranzaDialog account={cobrando} customerId={customerId} onClose={() => setCobrando(null)} />}
+      {facturandoSaldo && customer && (
+        <FacturarSaldoDialog customer={customer} saldo={balance} onClose={() => setFacturandoSaldo(false)} />
+      )}
       {cobrandoCuenta && (
         <CobranzaCuentaDialog
           customerId={customerId}

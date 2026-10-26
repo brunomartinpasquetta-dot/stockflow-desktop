@@ -13,6 +13,7 @@
 import {
   DOC_TYPES,
   RECEIVER_VAT_CONDITION_IDS,
+  VAT_IDS,
   VAT_RATE_BY_ID,
   arcaAmounts,
   defaultReceiverVatConditionForLetter,
@@ -102,6 +103,23 @@ export interface IssueInvoiceInput {
    * momento, sin darlo de alta como cliente.
    */
   receiverDoc?: { docType?: string | null; docNumber?: string | null };
+}
+
+/**
+ * Factura del SALDO (parcial o total) de una cuenta corriente: un comprobante
+ * por CONCEPTO e importe libre, sin venta detrás. Regla de Bruno (20-ago-2026):
+ * «un remito es un remito, una factura es una factura»: es SÓLO el comprobante
+ * fiscal por ese importe. No crea una venta, no toca la cuenta ni los remitos.
+ */
+export interface IssueAccountBalanceInvoiceInput {
+  customerId: string;
+  salePoint: number;
+  /** Importe TOTAL del comprobante (con IVA), texto decimal. Tope: el saldo de la cuenta. */
+  total: string;
+  /** Texto del renglón único («Mercadería según remitos del mes»). */
+  concept: string;
+  /** Alícuota del importe: '21.00' (defecto), '10.50', '27.00' o '0.00'. En Factura C no se discrimina. */
+  vatRate?: string;
 }
 
 export interface IssueNoteInput {
@@ -499,6 +517,256 @@ export class FiscalService {
           });
           throw err;
         }
+      },
+    );
+  }
+
+  /**
+   * FACTURA DEL SALDO de una cuenta corriente (parcial o total): un
+   * comprobante por CONCEPTO e importe libre, sin venta detrás. Regla de
+   * Bruno (20-ago-2026): «un remito es un remito, una factura es una
+   * factura». No crea una venta, no toca la cuenta corriente ni los remitos,
+   * no mueve caja: el saldo del cliente sigue igual hasta que pague.
+   *
+   * Validado contra el manual oficial de ARCA «Manuales para el desarrollador
+   * – Facturación Electrónica – RG 4291 – Proyecto FE v4.0» (revisión del 17
+   * de marzo de 2025), método `FECAESolicitar`, tabla `FeDetReq` (págs.
+   * 24-28) y validaciones 10016 y 10049:
+   *  - el pedido NO lleva renglones de productos: sólo totales (ImpTotal,
+   *    ImpNeto, ImpIVA, ImpTotConc, ImpOpEx, ImpTrib) y el array `Iva` por
+   *    alícuota. Un importe libre es, para ARCA, lo mismo que el total de una
+   *    venta; el concepto es sólo el renglón del PDF;
+   *  - `Concepto` = 1 (Productos): `FchServDesde`, `FchServHasta` y
+   *    `FchVtoPago` son obligatorios «para concepto 2 o 3» (10049), así que
+   *    con 1 no se informan; `CbteFch` puede ir de N−5 a N+5 (se manda hoy);
+   *  - `ImpTotal` = no gravado + exento + neto gravado + IVA + tributos;
+   *    en comprobantes C `ImpNeto` es el subtotal e `ImpIVA` = 0.
+   *
+   * El tope es el saldo de la cuenta, releído de la base (con «Deudas a
+   * precio actual» ya aplicadas), no el que mostraba la pantalla.
+   *
+   * Mismo orden que `issueInvoiceForSale`: todo lo local primero, el CAE
+   * después, y recién ahí se persiste (con `saleId` NULL y el concepto). Si un
+   * intento anterior se quedó SIN respuesta, antes de pedir otro número se
+   * consulta si ARCA lo autorizó igual, para no facturar dos veces.
+   */
+  async issueInvoiceForAccountBalance(input: IssueAccountBalanceInvoiceInput): Promise<IssuedVoucher> {
+    const { repos, currentUser } = this.ctx;
+    requirePermission(currentUser, "create_sale");
+    const cfg = this.requireConfig();
+
+    const concept = (input.concept ?? "").trim();
+    if (!concept) {
+      throw new ValidationError("concept", "Indique el concepto del comprobante.");
+    }
+    if (concept.length > 200) {
+      throw new ValidationError("concept", "El concepto no puede superar los 200 caracteres.");
+    }
+    const totalPedido = Math.round(Number(input.total) * 100) / 100;
+    if (!Number.isFinite(totalPedido) || totalPedido <= 0) {
+      throw new ValidationError("total", "El importe a facturar debe ser mayor a cero.");
+    }
+    const vatRate = input.vatRate ?? "21.00";
+    if (!Object.prototype.hasOwnProperty.call(VAT_IDS, vatRate)) {
+      throw new ValidationError("vatRate", `Alícuota de IVA no admitida: ${vatRate}.`);
+    }
+
+    const customer = await repos.customers.findById(input.customerId);
+    if (!customer) throw new NotFoundError("Cliente", input.customerId);
+
+    // Tope: el saldo de la cuenta HOY. Con «Deudas a precio actual» activa,
+    // primero se lleva la deuda al precio de hoy (lo mismo que hace la
+    // pantalla antes de mostrarla); un error ahí no impide facturar.
+    try {
+      repos.deudasPrecioActual.sincronizar({ customerId: customer.id });
+    } catch {
+      /* se sigue con el saldo guardado */
+    }
+    const saldo = Number(await repos.accountsReceivable.getTotalBalance(customer.id));
+    if (!(saldo > 0.005)) {
+      throw new ValidationError("total", "El cliente no tiene saldo en cuenta corriente para facturar.");
+    }
+    if (totalPedido > saldo + 0.005) {
+      throw new ValidationError(
+        "total",
+        `El importe a facturar (${totalPedido.toFixed(2)}) supera el saldo de la cuenta (${saldo.toFixed(2)}).`,
+      );
+    }
+
+    const issuer = cfg.vatCondition as IssuerVatCondition;
+    const letter = resolveVoucherLetter(issuer, customer.category as CustomerVatCategory);
+    if (issuer === "MT" ? letter !== "C" : letter === "C") {
+      throw new ValidationError(
+        "letter",
+        issuer === "MT"
+          ? "Un emisor Monotributista sólo puede emitir Factura C."
+          : "Un emisor Responsable Inscripto emite Factura A o B, no C.",
+      );
+    }
+    // El documento es el de la ficha: la factura del saldo es del cliente de
+    // la cuenta, no de alguien que pasa por el mostrador.
+    const doc = resolveCustomerDoc(
+      customer.docType as Parameters<typeof resolveCustomerDoc>[0],
+      customer.docNumber,
+    );
+    const receiverVatConditionId = resolveReceiverVatConditionId(
+      customer.category as CustomerVatCategory,
+    );
+    const check = validateForLetter(letter, doc, receiverVatConditionId);
+    if (!check.ok) throw new ValidationError("customer", check.reason);
+
+    const voucherCode = resolveVoucherCode(letter, "invoice");
+
+    // Un solo renglón por el total, con la alícuota elegida: mismas identidades
+    // al centavo que una factura de venta (neto + IVA = total, Σ bases = neto).
+    const amounts = arcaAmounts(
+      [{ lineTotal: totalPedido.toFixed(2), vatRate }],
+      "0",
+      "gross",
+    );
+    const total = amounts.total;
+    const isC = letter === "C";
+    const netAmount = isC ? total : amounts.netAmount;
+    const vatAmount = isC ? 0 : amounts.vatAmount;
+    const vatDetails = isC ? [] : amounts.vatDetails;
+    const customerName = customer.firstName
+      ? `${customer.lastName}, ${customer.firstName}`
+      : customer.lastName;
+
+    const persistir = (
+      res: { cae: string; caeExpiry: string; number: number; observations: string[] },
+      date: number,
+    ): IssuedVoucher => {
+      const qrUrl = this.gateway.buildQrUrl({
+        cuit: cfg.cuit,
+        ptoVta: input.salePoint,
+        tipoCmp: voucherCode,
+        nroCmp: res.number,
+        importe: total,
+        tipoDocRec: doc.docType,
+        nroDocRec: doc.docNumber,
+        codAut: res.cae,
+        fecha: fechaArcaLocal(date),
+      });
+      const saved = repos.fiscal.createVoucher(
+        {
+          voucherCode,
+          letter,
+          kind: "invoice",
+          salePoint: input.salePoint,
+          number: res.number,
+          date,
+          saleId: null,
+          customerId: customer.id,
+          customerDocType: doc.docType,
+          customerDocNumber: doc.docNumber,
+          customerName,
+          customerVatConditionId: receiverVatConditionId,
+          netAmount: String(netAmount),
+          vatAmount: String(vatAmount),
+          total: total.toFixed(4),
+          userId: currentUser.id,
+          vatDetails: vatDetails.map((v) => ({
+            vatId: v.id,
+            baseAmount: String(v.baseAmount),
+            vatAmount: String(v.amount),
+          })),
+          concept,
+        },
+        {
+          cae: res.cae,
+          caeExpiry: res.caeExpiry ? this.parseArcaDate(res.caeExpiry) : null,
+          observations: res.observations,
+          qrUrl,
+        },
+      );
+      return {
+        id: saved.id,
+        label: voucherLabel(letter, "invoice"),
+        letter,
+        salePoint: input.salePoint,
+        number: res.number,
+        cae: res.cae,
+        caeExpiry: saved.caeExpiry,
+        total: total.toFixed(4),
+        qrUrl,
+        observations: res.observations,
+      };
+    };
+
+    return conCandadoDeEmision(
+      `${input.salePoint}:${voucherCode}`,
+      async () => {
+        const last = await this.gateway.lastAuthorized(input.salePoint, voucherCode);
+
+        // REINTENTO tras una respuesta perdida (misma regla que en las ventas):
+        // si un intento anterior de facturarle el saldo a ESTE cliente se quedó
+        // sin respuesta, ARCA pudo haberlo autorizado. Se consulta ese número y,
+        // si coincide en importe, fecha y documento, se adopta en vez de emitir
+        // otro comprobante por lo mismo.
+        if (this.gateway.findVoucher) {
+          for (const intento of repos.fiscal.findFailuresSinVenta(customer.id)) {
+            const nro = intento.requestedNumber;
+            if (intento.status !== "error" || nro == null || nro > last) continue;
+            if (intento.voucherCode !== voucherCode || intento.salePoint !== input.salePoint) continue;
+            if (repos.fiscal.findVoucherByNumber(voucherCode, input.salePoint, nro)) continue;
+            const emitido = await this.gateway.findVoucher(input.salePoint, voucherCode, nro);
+            if (
+              emitido &&
+              emitido.cae &&
+              n2(emitido.total) === total &&
+              emitido.date === fechaArcaLocal(intento.date) &&
+              emitido.docType === doc.docType &&
+              emitido.docNumber.replace(/\D/g, "") === doc.docNumber.replace(/\D/g, "")
+            ) {
+              return persistir(
+                { cae: emitido.cae, caeExpiry: emitido.caeExpiry, number: nro, observations: [] },
+                intento.date,
+              );
+            }
+          }
+        }
+
+        const nextNumber = last + 1;
+        const date = Date.now();
+        let res: { cae: string; caeExpiry: string; number: number; observations: string[] };
+        try {
+          res = await this.gateway.requestCae({
+            salePoint: input.salePoint,
+            voucherCode,
+            number: nextNumber,
+            date,
+            docType: doc.docType,
+            docNumber: doc.docNumber,
+            receiverVatConditionId,
+            netAmount,
+            vatAmount,
+            exemptAmount: 0,
+            untaxedAmount: 0,
+            total,
+            vatDetails,
+          });
+        } catch (err) {
+          repos.fiscal.recordFailure({
+            voucherCode,
+            letter,
+            kind: "invoice",
+            salePoint: input.salePoint,
+            number: nextNumber,
+            customerId: customer.id,
+            customerDocType: doc.docType,
+            customerDocNumber: doc.docNumber,
+            customerName: customer.lastName,
+            customerVatConditionId: receiverVatConditionId,
+            total: total.toFixed(4),
+            userId: currentUser.id,
+            errors: [err instanceof Error ? err.message : String(err)],
+            saleId: null,
+            responseLost: respuestaPerdida(err),
+          });
+          throw err;
+        }
+        return persistir(res, date);
       },
     );
   }

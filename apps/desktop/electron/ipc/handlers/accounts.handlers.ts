@@ -6,6 +6,8 @@ import type {
   AccountReceivableDTO,
   CustomerBalanceDTO,
   CustomerStatementDTO,
+  PasarCobroInputDTO,
+  PasarCobroResultDTO,
   ReceivePaymentInputDTO,
   ReceivePaymentResultDTO,
   ReceivePaymentToCustomerInputDTO,
@@ -29,6 +31,11 @@ export function buildAccountsHandlers(deps: HandlerDeps): HandlerMap {
       deps,
       (payload: { paymentId: string; motivo: string; cashRegisterId?: string | null }, ctx) =>
         new AccountsReceivableService(ctx).anularCobro(payload),
+    ),
+    'accounts:pasarCobro': withSession(
+      deps,
+      (payload: PasarCobroInputDTO, ctx): Promise<PasarCobroResultDTO> =>
+        new AccountsReceivableService(ctx).pasarCobro(payload) as Promise<PasarCobroResultDTO>,
     ),
     'accounts:receivePaymentToCustomer': withSession(
       deps,

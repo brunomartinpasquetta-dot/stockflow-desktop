@@ -12,10 +12,12 @@ import type { HandlerDeps, HandlerFn } from './handler-context';
 
 /** Verbos de método que marcan una operación de escritura auditable. */
 export const MUTATING_VERBS =
-  /^(create|update|delete|void|add|receive|pay|transfer|open|close|apply|rollback|convert|import|adjust|activate|deactivate|toggle|restore|change|set(?!tings)|register|send|reset|anular|corregir|vincular|recrear|marcar|guardar|aplicar)/i;
+  /^(create|update|delete|void|add|receive|pay|transfer|open|close|apply|rollback|convert|import|adjust|activate|deactivate|toggle|restore|change|set(?!tings)|register|send|reset|anular|corregir|vincular|recrear|marcar|guardar|aplicar|pasar|facturar)/i;
 // Verbos en castellano (13-oct-2026): «anularCobro», «anularPago» y
 // «corregirOrigenDePago» NO quedaban en Auditoría, y tampoco avisaban a los
 // puestos por navegador que refrescaran. La misma expresión la usa LanServer.ts.
+// 25-oct-2026: «pasarCobro» (cobranza a otro cliente) y «facturarSaldo»
+// (factura del saldo de una cuenta) emiten comprobantes y mueven caja: se auditan.
 
 /** Canales que, aunque matcheen un verbo, NO se auditan (ruido de UI/hardware). */
 const IGNORED_CHANNELS = new Set([
@@ -61,6 +63,7 @@ const AREA_BY_GROUP: Record<string, string> = {
   import: 'Importación',
   mpQr: 'MercadoPago',
   accounting: 'Contabilidad',
+  fiscal: 'Facturación',
   expenses: 'Gastos',
 };
 
@@ -144,6 +147,10 @@ const DESCRIBE: Record<string, Describe> = {
       ? `Activó «Deudas a precio actual» (${s(g(r, 'actualizadas'))} deuda(s) actualizada(s), diferencia $${s(g(r, 'diferencia'))})`
       : 'Desactivó «Deudas a precio actual»',
   'accounts:anularCobro': (p, r) => `Anulación de cobranza por $${s(g(r, 'total'))} — motivo: ${s(g(p, 'motivo'))}`,
+  'accounts:pasarCobro': (p, r) =>
+    `Cobranza de $${s(g(r, 'total'))} pasada de «${s(g(r, 'nombreOrigen'))}» a «${s(g(r, 'nombreDestino'))}» — motivo: ${s(g(p, 'motivo'))}`,
+  'fiscal:facturarSaldo': (p, r) =>
+    `${s(g(r, 'label'))} ${s(g(r, 'salePoint')).padStart(5, '0')}-${s(g(r, 'number')).padStart(8, '0')} por $${s(g(r, 'total'))} — saldo de cuenta corriente: ${s(g(p, 'concept'))}`,
   'supplierAccounts:anularPago': (p, r) => `Anulación de pago a proveedor por $${s(g(r, 'total'))} (vuelve a ${g(r, 'destino') === 'general' ? 'Caja General' : 'la caja diaria'}) — motivo: ${s(g(p, 'motivo'))}`,
   'supplierAccounts:payInvoice': (_p, r) => `Pago a proveedor por $${s(g(r, 'totalApplied') ?? g(r, 'amount'))}`,
   'supplierAccounts:payToSupplier': (_p, r) => `Pago a la cuenta del proveedor por $${s(g(r, 'totalApplied'))}`,

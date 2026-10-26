@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { AlertTriangle, Undo2, Loader2 } from 'lucide-react'
+import { AlertTriangle, FileCheck2, Undo2, Loader2 } from 'lucide-react'
 
 import { api, ApiError } from '@/lib/api'
 import { useCustomers } from '@/lib/hooks'
@@ -11,8 +11,10 @@ import { useCanWrite } from '@/contexts/LicenseContext'
 import { formatCurrency, formatDateTime, parseCurrencyInput } from '@/lib/format'
 import { dayEnd, dayStart, todayIso } from '@/lib/periodPresets'
 import { cn } from '@/lib/utils'
+import { numeroFiscal, sePuedeFacturarEnLote } from '@/lib/facturarLote'
 import { Card, CardContent } from '@/components/ui/card'
 import { SaleDetailDialog } from '@/components/SaleDetailDialog'
+import { FacturarLoteDialog } from '@/components/FacturarLoteDialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PorCajaToggle, usePorCaja } from '@/components/PorCajaToggle'
@@ -21,7 +23,7 @@ import { Select } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import type { SaleDTO, VoucherType } from '@/types/api'
+import type { CustomerDTO, FacturaDeVentaDTO, SaleDTO, VoucherType } from '@/types/api'
 
 const PAGE_SIZE = 50
 
@@ -266,6 +268,20 @@ export function HistorialVentas() {
   })
   const cantInusuales = inusualesQuery.data?.length ?? 0
 
+  // FACTURAR EN LOTE (13-ago-2026): remitos X seleccionados → una factura por
+  // venta. Sólo con la facturación electrónica activa y para quien puede
+  // facturar (el mismo permiso que «Emitir factura» en el detalle de la venta).
+  const fiscalCfgQuery = useQuery({
+    queryKey: ['fiscal', 'configPublic'],
+    queryFn: () => api.fiscal.getConfigPublic(),
+    staleTime: 60_000,
+  })
+  const puedeFacturar = usePermission('create_sale') && canWrite && fiscalCfgQuery.data?.enabled === true
+  const [seleccion, setSeleccion] = useState<Set<string>>(() => new Set())
+  // Lo que se factura queda FIJO al abrir el diálogo: mientras se emite, las
+  // ventas facturadas dejan de ser «facturables» y no pueden desaparecer de la lista.
+  const [lote, setLote] = useState<SaleDTO[] | null>(null)
+
   // Deep-link: `?saleId=<id>` abre el detalle. Si la venta no está en el rango
   // actual, ampliamos el rango y resolvemos el cliente con get().
   const [searchParams, setSearchParams] = useSearchParams()
@@ -284,6 +300,30 @@ export function HistorialVentas() {
     queryKey: ['salesHistory', fromIso, toIso, porCaja],
     queryFn: () => api.sales.listByDateRange(dayStart(fromIso), dayEnd(toIso), porCaja),
   })
+  // Remitos X del rango que ya se facturaron DESPUÉS (desde el detalle o en
+  // lote): la venta sigue siendo X, la factura es un comprobante aparte.
+  const idsX = useMemo(
+    () => (salesQuery.data ?? []).filter((s) => s.type === 'X' && s.status === 'completed').map((s) => s.id),
+    [salesQuery.data],
+  )
+  const facturasQuery = useQuery({
+    // Bajo ['fiscal', 'vouchers']: emitir desde el detalle de la venta ya
+    // invalida ese prefijo, y la marca «Factura A» aparece sin recargar.
+    queryKey: ['fiscal', 'vouchers', 'facturasDeVentas', idsX],
+    queryFn: () => api.fiscal.facturasDeVentas(idsX),
+    enabled: idsX.length > 0,
+  })
+  const facturaDe = useMemo(() => {
+    const m = new Map<string, FacturaDeVentaDTO>()
+    for (const f of facturasQuery.data ?? []) m.set(f.saleId, f)
+    return m
+  }, [facturasQuery.data])
+  const facturadas = useMemo(() => new Set(facturaDe.keys()), [facturaDe])
+  const clientePorId = useMemo(() => {
+    const m = new Map<string, CustomerDTO>()
+    for (const c of customersQuery.data ?? []) m.set(c.id, c)
+    return m
+  }, [customersQuery.data])
 
   const customerName = useMemo(() => {
     const map = new Map<string, string>()
@@ -339,6 +379,35 @@ export function HistorialVentas() {
   )
   const pageRows = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+
+  // Lo seleccionado que sigue a la vista y se puede facturar (si cambia el
+  // filtro, o una venta se facturó desde otra PC, deja de contar sola).
+  // Mientras no se sabe cuáles ya tienen factura, no se ofrece ninguna.
+  const facturasListas = idsX.length === 0 || facturasQuery.isSuccess
+  const facturable = (s: SaleDTO) => puedeFacturar && facturasListas && sePuedeFacturarEnLote(s, facturadas)
+  const seleccionadas = filtered.filter((s) => seleccion.has(s.id) && facturable(s))
+  const totalSeleccionado = seleccionadas.reduce((acc, s) => acc + Number(s.total), 0)
+  const facturablesDePagina = pageRows.filter(facturable)
+  const todaLaPaginaElegida = facturablesDePagina.length > 0 && facturablesDePagina.every((s) => seleccion.has(s.id))
+  const columnas = puedeFacturar ? 9 : 8
+  function alternar(id: string): void {
+    setSeleccion((prev) => {
+      const n = new Set(prev)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+  }
+  function alternarPagina(): void {
+    setSeleccion((prev) => {
+      const n = new Set(prev)
+      for (const s of facturablesDePagina) {
+        if (todaLaPaginaElegida) n.delete(s.id)
+        else n.add(s.id)
+      }
+      return n
+    })
+  }
 
   function resetPage(fn: () => void): void {
     fn()
@@ -443,11 +512,44 @@ export function HistorialVentas() {
         </CardContent>
       </Card>
 
+      {seleccionadas.length > 0 && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-sm"
+          data-testid="barra-lote"
+        >
+          <span>
+            {seleccionadas.length} remito(s) seleccionado(s) por{' '}
+            <span className="font-semibold tabular-nums">{formatCurrency(totalSeleccionado.toFixed(2))}</span>
+          </span>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setSeleccion(new Set())}>Quitar selección</Button>
+            <Button size="sm" onClick={() => setLote(seleccionadas)}>
+              <FileCheck2 className="h-4 w-4" />
+              Facturar en lote
+            </Button>
+          </div>
+        </div>
+      )}
+
       <Card>
         <CardContent className="p-0">
           <Table>
             <TableHeader>
               <TableRow>
+                {puedeFacturar && (
+                  <TableHead className="w-8">
+                    {facturablesDePagina.length > 0 && (
+                      <input
+                        type="checkbox"
+                        aria-label="Seleccionar los remitos de la página para facturar"
+                        title="Seleccionar los remitos de esta página para facturar en lote"
+                        checked={todaLaPaginaElegida}
+                        onChange={alternarPagina}
+                        data-testid="elegir-pagina"
+                      />
+                    )}
+                  </TableHead>
+                )}
                 <TableHead>Fecha</TableHead>
                 <TableHead className="text-right">N°</TableHead>
                 <TableHead>Tipo</TableHead>
@@ -460,21 +562,48 @@ export function HistorialVentas() {
             </TableHeader>
             <TableBody>
               {salesQuery.isLoading ? (
-                <TableRow><TableCell colSpan={8} className="py-8 text-center text-sm text-muted-foreground">Cargando…</TableCell></TableRow>
+                <TableRow><TableCell colSpan={columnas} className="py-8 text-center text-sm text-muted-foreground">Cargando…</TableCell></TableRow>
               ) : pageRows.length === 0 ? (
-                <TableRow><TableCell colSpan={8} className="py-10 text-center text-sm text-muted-foreground">No hay ventas en el rango seleccionado.</TableCell></TableRow>
+                <TableRow><TableCell colSpan={columnas} className="py-10 text-center text-sm text-muted-foreground">No hay ventas en el rango seleccionado.</TableCell></TableRow>
               ) : (
                 pageRows.map((s) => {
                   const voided = s.status === 'voided'
+                  const factura = facturaDe.get(s.id)
                   return (
                     <TableRow
                       key={s.id}
                       className={cn('cursor-pointer', voided && 'line-through opacity-60')}
                       onDoubleClick={() => setDetailId(s.id)}
+                      data-testid="fila-venta"
                     >
+                      {puedeFacturar && (
+                        <TableCell className="w-8" onDoubleClick={(e) => e.stopPropagation()}>
+                          {facturable(s) && (
+                            <input
+                              type="checkbox"
+                              aria-label={`Seleccionar el remito X #${s.number} para facturar`}
+                              checked={seleccion.has(s.id)}
+                              onChange={() => alternar(s.id)}
+                              data-testid="elegir-venta"
+                            />
+                          )}
+                        </TableCell>
+                      )}
                       <TableCell className="text-xs text-muted-foreground">{formatDateTime(s.date)}</TableCell>
                       <TableCell className="text-right tabular-nums">{s.number}</TableCell>
-                      <TableCell><Badge variant="outline">{s.type}</Badge></TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <Badge variant="outline">{s.type}</Badge>
+                        {factura && (
+                          <Badge
+                            variant="success"
+                            className="ml-1"
+                            title={`Factura ${factura.letter} ${numeroFiscal(factura.salePoint, factura.number)} — CAE ${factura.cae}`}
+                            data-testid="badge-facturada"
+                          >
+                            Factura {factura.letter}
+                          </Badge>
+                        )}
+                      </TableCell>
                       <TableCell>{customerName.get(s.customerId) ?? '—'}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">{sellerName.get(s.sellerId) ?? (isAdmin ? '—' : '')}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">{s.isAccountSale ? 'Cuenta cte.' : 'Contado'}</TableCell>
@@ -511,6 +640,17 @@ export function HistorialVentas() {
           </div>
         )}
       </div>
+
+      {lote && (
+        <FacturarLoteDialog
+          ventas={lote}
+          clientes={clientePorId}
+          onClose={() => {
+            setLote(null)
+            setSeleccion(new Set())
+          }}
+        />
+      )}
 
       {detailId && (
         <SaleDetailDialog

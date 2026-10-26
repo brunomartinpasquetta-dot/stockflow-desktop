@@ -127,8 +127,11 @@ export async function buildFiscalDoc(input: BuildFiscalDocInput): Promise<Formal
         }))
       : [
           {
-            description:
-              voucher.kind === 'credit_note'
+            // Factura del saldo de una cuenta corriente (sin venta): su único
+            // renglón es el concepto que se escribió al emitirla.
+            description: voucher.concept
+              ? voucher.concept
+              : voucher.kind === 'credit_note'
                 ? 'Nota de crédito sobre comprobante asociado'
                 : voucher.kind === 'debit_note'
                   ? 'Nota de débito sobre comprobante asociado'

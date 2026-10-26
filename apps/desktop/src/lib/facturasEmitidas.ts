@@ -14,8 +14,11 @@
  *    toma la letra, el punto de venta, el número fiscal y el CAE (la verdad
  *    ante ARCA). Las notas de crédito/débito no nacen de una venta: son filas
  *    propias (NC/ND), con importe negativo las de crédito.
+ *  - Las facturas del SALDO de una cuenta corriente (0047) tampoco nacen de
+ *    una venta: son filas propias, con el cliente y su concepto.
  */
-import type { CustomerDTO, FiscalVoucherDTO, SaleDTO, VoucherType } from '@/types/api'
+// Ruta relativa (no el alias @/): lo importan también las pruebas de Electron.
+import type { CustomerDTO, FiscalVoucherDTO, SaleDTO, VoucherType } from '../../electron/ipc/types'
 
 type EstadoFactura = 'completed' | 'voided' | 'pending'
 type ClaseComprobante = FiscalVoucherDTO['kind']
@@ -25,6 +28,10 @@ export interface FacturaEmitidaFila {
   id: string
   /** Venta de origen (para abrir el detalle). Las notas heredan la de su factura. */
   saleId: string | null
+  /** Comprobante fiscal de las filas propias (notas y facturas del saldo); null en las ventas. */
+  voucherId: string | null
+  /** Concepto de la factura del saldo de una cuenta corriente; null en las demás. */
+  concepto: string | null
   date: number
   kind: ClaseComprobante
   /** Letra del comprobante: la fiscal si tiene CAE; si no, la de la venta. */
@@ -118,10 +125,16 @@ function numeroFiscal(salePoint: number, number: number): string {
   return `${String(salePoint).padStart(5, '0')}-${String(number).padStart(8, '0')}`
 }
 
-/** "A", "NC B", "ND A": lo que se muestra en la columna Tipo y en el Excel. */
-export function etiquetaTipo(fila: Pick<FacturaEmitidaFila, 'kind' | 'type'>): string {
+/** Factura del saldo de una cuenta corriente: factura sin venta detrás. */
+export function esFacturaDeSaldo(fila: Pick<FacturaEmitidaFila, 'kind' | 'saleId' | 'voucherId'>): boolean {
+  return fila.kind === 'invoice' && fila.saleId == null && fila.voucherId != null
+}
+
+/** "A", "NC B", "ND A", "A (saldo cta. cte.)": lo que se muestra en la columna Tipo y en el Excel. */
+export function etiquetaTipo(fila: Pick<FacturaEmitidaFila, 'kind' | 'type' | 'saleId' | 'voucherId'>): string {
   if (fila.kind === 'credit_note') return `NC ${fila.type}`
   if (fila.kind === 'debit_note') return `ND ${fila.type}`
+  if (esFacturaDeSaldo(fila)) return `${fila.type} (saldo cta. cte.)`
   return fila.type
 }
 
@@ -150,6 +163,8 @@ export function armarFilas(
     return {
       id: s.id,
       saleId: s.id,
+      voucherId: null,
+      concepto: null,
       date: s.date,
       kind: 'invoice',
       type,
@@ -169,14 +184,17 @@ export function armarFilas(
     }
   })
 
-  // Notas de crédito/débito del período: filas propias, con el signo de la nota.
+  // Notas de crédito/débito y facturas del saldo de una cuenta corriente del
+  // período: filas propias, con el signo del comprobante (la NC resta).
   for (const v of vouchers) {
-    if (v.kind === 'invoice' || v.date < op.from || v.date > op.to) continue
+    if ((v.kind === 'invoice' && v.saleId) || v.date < op.from || v.date > op.to) continue
     const signo = v.kind === 'credit_note' ? -1 : 1
     const c = porId.get(v.customerId)
     filas.push({
       id: `nota:${v.id}`,
       saleId: v.saleId,
+      voucherId: v.id,
+      concepto: v.kind === 'invoice' ? (v.concept ?? null) : null,
       date: v.date,
       kind: v.kind,
       type: v.letter,

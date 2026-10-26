@@ -42,6 +42,7 @@ export {
   FiscalService,
   fechaArcaLocal,
   type ArcaGateway,
+  type IssueAccountBalanceInvoiceInput,
   type IssueInvoiceInput,
   type IssueNoteInput,
   type IssuedVoucher,

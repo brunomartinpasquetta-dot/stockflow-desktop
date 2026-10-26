@@ -7,7 +7,7 @@
  * índice único en la tabla: si dos terminales facturan al mismo tiempo, la
  * segunda falla en vez de duplicar el número.
  */
-import { and, desc, eq, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 
 import { rethrowDbError } from '../errors';
@@ -68,6 +68,8 @@ export interface CreateVoucherInput {
   total: string;
   userId: string;
   vatDetails: { vatId: number; baseAmount: string; vatAmount: string }[];
+  /** Renglón único de un comprobante sin venta (factura del saldo de una cuenta). */
+  concept?: string | null;
 }
 
 export interface ListVouchersInput {
@@ -249,6 +251,7 @@ export class FiscalRepository {
           errors: null,
           qrUrl: cae.qrUrl ?? null,
           userId: input.userId,
+          concept: input.concept ?? null,
           createdAt: now,
           updatedAt: now,
         };
@@ -423,6 +426,63 @@ export class FiscalRepository {
     }
   }
 
+  /**
+   * Intentos fallidos de facturarle el SALDO de la cuenta a un cliente
+   * (comprobantes sin venta), el más reciente primero. Es el equivalente de
+   * `findFailuresBySale` para las facturas del saldo: sirve para no emitir dos
+   * veces cuando un intento se quedó sin respuesta de ARCA.
+   */
+  findFailuresSinVenta(customerId: string): (FiscalVoucher & { requestedNumber: number | null })[] {
+    try {
+      return this.db
+        .select()
+        .from(fiscalVouchers)
+        .where(
+          and(
+            isNull(fiscalVouchers.saleId),
+            eq(fiscalVouchers.customerId, customerId),
+            eq(fiscalVouchers.kind, 'invoice'),
+            inArray(fiscalVouchers.status, ['rejected', 'error']),
+          ),
+        )
+        .orderBy(desc(fiscalVouchers.date))
+        .all()
+        .map((row) => {
+          const n = row.observations?.startsWith(NUMERO_SOLICITADO)
+            ? Number(row.observations.slice(NUMERO_SOLICITADO.length))
+            : NaN;
+          return { ...row, requestedNumber: Number.isInteger(n) && n > 0 ? n : null };
+        });
+    } catch (err) {
+      return rethrowDbError(err);
+    }
+  }
+
+  /**
+   * Facturas del SALDO de la cuenta ya emitidas a un cliente (aprobadas, sin
+   * venta), la más nueva primero. La pantalla de «Facturar saldo» las muestra
+   * para que no se facture dos veces lo mismo.
+   */
+  facturasDeSaldo(customerId: string): FiscalVoucher[] {
+    try {
+      return this.db
+        .select()
+        .from(fiscalVouchers)
+        .where(
+          and(
+            isNull(fiscalVouchers.saleId),
+            eq(fiscalVouchers.customerId, customerId),
+            eq(fiscalVouchers.kind, 'invoice'),
+            eq(fiscalVouchers.status, 'approved'),
+          ),
+        )
+        .orderBy(desc(fiscalVouchers.date))
+        .all();
+    } catch (err) {
+      return rethrowDbError(err);
+    }
+  }
+
   vatDetailsFor(voucherId: string): FiscalVoucherVat[] {
     try {
       return this.db
@@ -456,11 +516,19 @@ export class FiscalRepository {
     }
   }
 
-  /** Notas de crédito y débito aprobadas con los filtros de "Facturas emitidas". */
+  /**
+   * Comprobantes aprobados que NO nacen de una venta, con los filtros de
+   * "Facturas emitidas": las notas de crédito y débito, y las facturas del
+   * saldo de una cuenta corriente (`sale_id` NULL, 0047). La pantalla los
+   * muestra como filas propias; las notas de crédito restan.
+   */
   notasEmitidas(f: { from?: number | null; to?: number | null; customerId?: string | null; letter?: 'A' | 'B' | 'C' | null }): FiscalVoucher[] {
     try {
       const conds: SQL[] = [
-        inArray(fiscalVouchers.kind, ['credit_note', 'debit_note']),
+        or(
+          inArray(fiscalVouchers.kind, ['credit_note', 'debit_note']),
+          and(eq(fiscalVouchers.kind, 'invoice'), isNull(fiscalVouchers.saleId)),
+        )!,
         eq(fiscalVouchers.status, 'approved'),
       ];
       if (f.from != null) conds.push(gte(fiscalVouchers.date, f.from));

@@ -206,6 +206,47 @@ export class AccountsReceivableService {
   }
 
   /**
+   * Pasa una cobranza a OTRO cliente en un solo paso: la anula en la cuenta
+   * equivocada y la registra en la correcta con los mismos medios, importes y
+   * caja, en UNA transacción (el repositorio arma el método compuesto para no
+   * anidar transacciones). Motivo obligatorio; queda en Auditoría. Mismo
+   * permiso que cobrar.
+   */
+  async pasarCobro(input: {
+    paymentId: string;
+    customerIdDestino: string;
+    motivo: string;
+    cashRegisterId?: string | null;
+  }): Promise<{
+    anulados: number;
+    total: string;
+    customerId: string;
+    customerIdDestino: string;
+    nombreOrigen: string;
+    nombreDestino: string;
+    cajaUsada: string;
+    payments: Payment[];
+  }> {
+    const { repos, currentUser } = this.ctx;
+    requirePermission(currentUser, 'receive_payment');
+    if (!input.motivo?.trim()) {
+      throw new ValidationError('motivo', 'Indique el motivo.');
+    }
+    const destino = await repos.customers.findById(input.customerIdDestino);
+    if (!destino) throw new NotFoundError('Cliente', input.customerIdDestino);
+    // «Deudas a precio actual»: la cuenta correcta se lleva a hoy antes de
+    // aplicarle el cobro, igual que en cualquier cobranza.
+    this.sincronizarPrecios(input.customerIdDestino);
+    return repos.payments.pasarCobro({
+      paymentId: input.paymentId,
+      customerIdDestino: input.customerIdDestino,
+      motivo: input.motivo,
+      cashRegisterId: input.cashRegisterId ?? this.ctx.currentCashRegister?.id ?? null,
+      userId: currentUser.id,
+    });
+  }
+
+  /**
    * Registra una cobranza a NIVEL CUENTA: el monto se aplica al saldo total del
    * cliente, distribuyéndose automáticamente entre sus comprobantes abiertos en
    * orden FIFO (del más viejo al más nuevo). El repositorio hace la transacción

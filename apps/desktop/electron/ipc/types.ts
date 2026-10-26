@@ -2348,6 +2348,8 @@ export interface FiscalVoucherDTO {
   errors: string | null;
   qrUrl: string | null;
   userId: string;
+  /** Renglón único de un comprobante sin venta (factura del saldo de una cuenta corriente); null en los demás. */
+  concept: string | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -2363,6 +2365,51 @@ export interface IssuedVoucherDTO {
   total: string;
   qrUrl: string | null;
   observations: string[];
+}
+
+/**
+ * Factura del SALDO de una cuenta corriente (parcial o total). Sólo el
+ * comprobante fiscal por ese importe: no crea venta ni toca la cuenta.
+ */
+export interface FacturarSaldoInputDTO {
+  customerId: string;
+  salePoint: number;
+  /** Importe total (con IVA), texto decimal. */
+  total: string;
+  /** Texto del renglón único del comprobante. */
+  concept: string;
+  /** '21.00' (defecto), '10.50', '27.00' o '0.00'. En Factura C no se discrimina. */
+  vatRate?: string;
+}
+
+/** Factura aprobada de una venta (Historial de Ventas: remitos ya facturados). */
+export interface FacturaDeVentaDTO {
+  saleId: string;
+  letter: 'A' | 'B' | 'C';
+  salePoint: number;
+  number: number;
+  cae: string;
+}
+
+/** Pasar una cobranza a OTRO cliente en un solo paso (anula + registra, una transacción). */
+export interface PasarCobroInputDTO {
+  paymentId: string;
+  customerIdDestino: string;
+  motivo: string;
+  cashRegisterId?: string | null;
+}
+
+export interface PasarCobroResultDTO {
+  anulados: number;
+  total: string;
+  /** Cliente de la cuenta equivocada. */
+  customerId: string;
+  customerIdDestino: string;
+  /** Nombres de las dos cuentas, para el aviso y la Auditoría. */
+  nombreOrigen: string;
+  nombreDestino: string;
+  cajaUsada: string;
+  payments: PaymentDTO[];
 }
 
 export interface AuditEntryDTO {
@@ -2486,10 +2533,18 @@ export interface ApiSurface {
     fetchSalePointsFromArca(): Res<{ number: number; type: string; blocked: boolean }[]>;
     saveSalePoint(payload: { number: number; description: string; terminalId?: string | null; active?: boolean }): Res<SalePointDTO>;
     deleteSalePoint(payload: { id: string }): Res<{ ok: true }>;
-    issueInvoice(payload: { saleId: string; salePoint: number; letter?: 'A' | 'B' | 'C' }): Res<IssuedVoucherDTO>;
+    issueInvoice(payload: { saleId: string; salePoint: number; letter?: 'A' | 'B' | 'C'; receiverDoc?: { docType: string | null; docNumber: string | null } }): Res<IssuedVoucherDTO>;
+    /** Factura del saldo de una cuenta corriente: sólo el comprobante fiscal, sin venta. */
+    facturarSaldo(payload: FacturarSaldoInputDTO): Res<IssuedVoucherDTO>;
     issueNote(payload: { relatedVoucherId: string; kind: 'credit_note' | 'debit_note'; total?: string; reason?: string }): Res<IssuedVoucherDTO>;
     getVoucherForSale(payload: { saleId: string }): Res<FiscalVoucherDTO | null>;
     listVouchers(payload: { from?: number; to?: number; limit?: number }): Res<FiscalVoucherDTO[]>;
+    /** Un comprobante por su id (para imprimir la factura del saldo de una cuenta). */
+    getVoucher(payload: { id: string }): Res<FiscalVoucherDTO | null>;
+    /** Factura aprobada de cada venta pedida (sólo las que tienen). */
+    facturasDeVentas(payload: { saleIds: string[] }): Res<FacturaDeVentaDTO[]>;
+    /** Facturas del saldo de la cuenta ya emitidas a un cliente, la más nueva primero. */
+    facturasDeSaldo(payload: { customerId: string }): Res<FiscalVoucherDTO[]>;
     /** Genera los PDF que falten de comprobantes ya emitidos. */
     archivarPendientes(): Res<{ archivadas: number; total: number }>;
     /** Carpeta donde se archivan los PDF de los comprobantes. */
@@ -2712,6 +2767,8 @@ export interface ApiSurface {
     setDeudasAPrecioActual(payload: { activa: boolean }): Res<{ activa: boolean; actualizadas: number; diferencia: string; cuentasTraidas: number }>;
     /** Anula una cobranza: la deuda vuelve al cliente y el dinero sale de la caja abierta. */
     anularCobro(payload: { paymentId: string; motivo: string; cashRegisterId?: string | null }): Res<{ anulados: number; total: string; customerId: string; cajaUsada: string }>;
+    /** Pasa una cobranza a otro cliente: la anula en la cuenta equivocada y la registra en la correcta, en una transacción. */
+    pasarCobro(payload: PasarCobroInputDTO): Res<PasarCobroResultDTO>;
     getStatement(payload: { customerId: string; dateRange?: DateRangeDTO }): Res<CustomerStatementDTO>;
     getTotalReceivables(): Res<{ total: string }>;
     listBalances(): Res<CustomerBalanceDTO[]>;

@@ -28,6 +28,8 @@ import {
 } from '../../fiscal/archivoFacturas';
 import { type HandlerDeps, type HandlerMap, withSession } from '../handler-context';
 import type {
+  FacturaDeVentaDTO,
+  FacturarSaldoInputDTO,
   FiscalConfigDTO,
   FiscalVoucherDTO,
   IssuedVoucherDTO,
@@ -330,6 +332,80 @@ async function archivar(
   }
 }
 
+/**
+ * PDF de una factura del SALDO de una cuenta corriente (sin venta detrás):
+ * un solo renglón con el concepto y el importe. Todo sale del comprobante
+ * persistido (importes, alícuotas, documento y condición del receptor tal
+ * como se informaron a ARCA). Best-effort, como `archivar`.
+ */
+async function archivarSaldo(deps: HandlerDeps, voucherId: string, soloSiFalta = false): Promise<boolean> {
+  try {
+    const v = deps.repos.fiscal.findVoucherById(voucherId);
+    if (!v || v.status !== 'approved' || !v.cae) return false;
+    const empresa = await deps.repos.company.getOrCreate();
+    const cfg = deps.repos.fiscal.getConfig();
+    const cliente = await deps.repos.customers.findById(v.customerId);
+    const condicionIvaId = v.customerVatConditionId ?? null;
+    const detalle = v.letter === 'A' ? deps.repos.fiscal.vatDetailsFor(v.id) : [];
+    const alicuotas = detalle
+      .map((d) => ({ tasa: Number(VAT_RATE_BY_ID[d.vatId] ?? '21.00'), base: Number(d.baseAmount), importe: Number(d.vatAmount) }))
+      .sort((a, b) => a.tasa - b.tasa);
+    const docEmitido =
+      v.customerDocType !== DOC_TYPES.CONSUMIDOR_FINAL
+        ? `${v.customerDocType === DOC_TYPES.CUIT ? 'CUIT' : v.customerDocType === DOC_TYPES.CUIL ? 'CUIL' : v.customerDocType === DOC_TYPES.DNI ? 'DNI' : 'Doc'}: ${v.customerDocNumber}`
+        : null;
+    const datos: DatosFactura = {
+      comercio: {
+        nombre: cfg?.businessName || empresa?.name || 'StockFlow',
+        logoDataUrl: empresa?.logoDataUrl ?? null,
+        domicilio: cfg?.address ?? empresa?.address ?? null,
+        cuit: cfg?.cuit ?? empresa?.cuit ?? null,
+        ingBrutos: cfg?.grossIncome ?? null,
+        condicionIva: cfg?.vatCondition === 'RI' ? 'IVA Responsable Inscripto' : 'Monotributo',
+        inicioActividad: null,
+      },
+      cliente: {
+        nombre: cliente ? `${cliente.lastName}${cliente.firstName ? ' ' + cliente.firstName : ''}`.trim() : v.customerName,
+        documento: docEmitido,
+        condicionIva:
+          (condicionIvaId != null ? RECEIVER_VAT_CONDITION_LABELS[condicionIvaId] : null) ??
+          (cliente ? CONDICION_IVA_CLIENTE[cliente.category] : null) ??
+          null,
+      },
+      leyenda: v.letter === 'A' && condicionIvaId === RECEIVER_VAT_CONDITION_IDS.MT ? MONOTRIBUTO_CLASS_A_LEGEND : null,
+      comprobante: {
+        etiqueta: `Factura ${v.letter}`,
+        letra: v.letter,
+        puntoVenta: v.salePoint,
+        numero: v.number,
+        fecha: v.date,
+        cae: v.cae,
+        vencimientoCae: v.caeExpiry ?? null,
+      },
+      lineas: [
+        {
+          descripcion: v.concept ?? 'Saldo de cuenta corriente',
+          cantidad: '1',
+          precioUnitario: v.total,
+          total: v.total,
+          alicuota: alicuotas.length === 1 ? String(alicuotas[0]!.tasa) : null,
+        },
+      ],
+      totales: { neto: v.netAmount, iva: v.vatAmount, total: v.total },
+      condicionVenta: 'Cuenta corriente',
+      alicuotas: alicuotas.map((a) => ({ tasa: String(a.tasa), base: a.base.toFixed(2), importe: a.importe.toFixed(2) })),
+      qrDataUrl: await qrComoImagen(v.qrUrl ?? null),
+    };
+    if (soloSiFalta && yaArchivado(deps.userDataDir, datos.comprobante)) return false;
+    const ruta = archivarFacturaPdf(deps.userDataDir, datos);
+    if (ruta) console.log('[facturas] archivada (saldo de cuenta):', ruta);
+    return ruta != null;
+  } catch (err) {
+    console.error('[facturas] no se pudo archivar la factura del saldo:', err);
+    return false;
+  }
+}
+
 export function buildFiscalHandlers(deps: HandlerDeps): HandlerMap {
   return {
     /* ---------------------------- Configuración ---------------------------- */
@@ -457,10 +533,16 @@ export function buildFiscalHandlers(deps: HandlerDeps): HandlerMap {
         // de la 1246. La migración ahora crea los comprobantes; las ventas con
         // CAE que NO tengan comprobante (migraciones anteriores) caen al camino
         // viejo, avisado como tal.
-        const vouchers = deps.repos.fiscal
+        const todas = deps.repos.fiscal
           .listVouchers({ kind: 'invoice' })
-          .filter((v) => v.saleId != null && v.status === 'approved' && v.cae);
+          .filter((v) => v.status === 'approved' && v.cae);
         let archivadas = 0;
+        // Facturas del saldo de una cuenta (sin venta): su PDF es el del concepto.
+        const deSaldo = todas.filter((v) => v.saleId == null);
+        for (const v of deSaldo) {
+          if (await archivarSaldo(deps, v.id, true)) archivadas += 1;
+        }
+        const vouchers = todas.filter((v) => v.saleId != null);
         const conVoucher = new Set<string>();
         for (const v of vouchers) {
           conVoucher.add(v.saleId!);
@@ -511,7 +593,7 @@ export function buildFiscalHandlers(deps: HandlerDeps): HandlerMap {
           );
           if (ok) archivadas += 1;
         }
-        return { archivadas, total: vouchers.length + conCae.length };
+        return { archivadas, total: vouchers.length + conCae.length + deSaldo.length };
       },
     ),
 
@@ -555,6 +637,36 @@ export function buildFiscalHandlers(deps: HandlerDeps): HandlerMap {
       },
     ),
 
+    /**
+     * FACTURA DEL SALDO de una cuenta corriente (regla de Bruno, 20-ago-2026:
+     * «un remito es un remito, una factura es una factura»). Sólo el
+     * comprobante fiscal por ese importe: no crea venta, no toca la cuenta ni
+     * los remitos. El tope (el saldo del cliente) lo hace cumplir el servicio,
+     * con el saldo releído de la base, no con el que mostraba la pantalla.
+     */
+    'fiscal:facturarSaldo': withSession(
+      deps,
+      async (payload: FacturarSaldoInputDTO, ctx): Promise<IssuedVoucherDTO> => {
+        const svc = new FiscalService(ctx, buildGateway(deps));
+        let v: IssuedVoucherDTO;
+        try {
+          v = (await svc.issueInvoiceForAccountBalance({
+            customerId: payload.customerId,
+            salePoint: payload.salePoint,
+            total: payload.total,
+            concept: payload.concept,
+            vatRate: payload.vatRate,
+          })) as IssuedVoucherDTO;
+        } catch (err) {
+          throw await explicandoPuntoDeVenta(deps, err, payload.salePoint);
+        }
+        // El PDF se archiva acá, donde llega el CAE (como en la factura de una
+        // venta). Nunca frena la respuesta.
+        void archivarSaldo(deps, v.id);
+        return v;
+      },
+    ),
+
     'fiscal:issueNote': withSession(
       deps,
       async (
@@ -586,6 +698,36 @@ export function buildFiscalHandlers(deps: HandlerDeps): HandlerMap {
         // Consulta local: no arma el gateway (no requiere certificado ni red).
         return deps.repos.fiscal.listVouchers(payload ?? {}) as FiscalVoucherDTO[];
       },
+    ),
+
+    /** Un comprobante por su id (para imprimir la factura del saldo de una cuenta). */
+    'fiscal:getVoucher': withSession(
+      deps,
+      async (payload: { id: string }): Promise<FiscalVoucherDTO | null> =>
+        (deps.repos.fiscal.findVoucherById(payload?.id ?? '') ?? null) as FiscalVoucherDTO | null,
+    ),
+
+    /**
+     * Factura aprobada de cada venta pedida (Historial de Ventas: saber cuáles
+     * remitos X ya se facturaron después, para no ofrecerlos en «Facturar en
+     * lote»). Sólo las que tienen factura; consulta local.
+     */
+    'fiscal:facturasDeVentas': withSession(
+      deps,
+      async (payload: { saleIds: string[] }): Promise<FacturaDeVentaDTO[]> => {
+        const ids = Array.isArray(payload?.saleIds) ? payload.saleIds.filter((x) => typeof x === 'string') : [];
+        return deps.repos.fiscal
+          .facturasDeVentas(ids)
+          .filter((v) => v.cae && v.saleId)
+          .map((v) => ({ saleId: v.saleId!, letter: v.letter, salePoint: v.salePoint, number: v.number, cae: v.cae! }));
+      },
+    ),
+
+    /** Facturas del saldo ya emitidas a un cliente (la más nueva primero). */
+    'fiscal:facturasDeSaldo': withSession(
+      deps,
+      async (payload: { customerId: string }): Promise<FiscalVoucherDTO[]> =>
+        deps.repos.fiscal.facturasDeSaldo(payload?.customerId ?? '') as FiscalVoucherDTO[],
     ),
   };
 }
