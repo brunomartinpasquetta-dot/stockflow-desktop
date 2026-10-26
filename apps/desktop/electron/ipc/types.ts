@@ -1841,10 +1841,9 @@ export interface AssistantSeguirResultDTO extends AssistantAskResultDTO {
 
 /* ─────────────── IA local de Flowy (Ollama) ─────────────── */
 
-export type ModoIADTO = 'apagado' | 'entender' | 'conversar';
-
 export interface ConfigIADTO {
-  modo: ModoIADTO;
+  /** El interruptor «IA: Activada / Desactivada» de Configuración. De fábrica: false. */
+  activada: boolean;
   url: string;
   modeloEmbeddings: string;
   modeloChat: string;
@@ -1857,11 +1856,12 @@ export interface EstadoInstalacionOllamaDTO {
 }
 
 export interface EstadoIADTO {
-  modo: ModoIADTO;
+  activada: boolean;
   ollama: { disponible: boolean; version: string | null; url: string };
   modelos: {
-    embeddings: { nombre: string; descargado: boolean };
-    chat: { nombre: string; descargado: boolean; necesario: boolean };
+    /** `gb`: tamaño de la descarga, para avisarlo antes (null si no se conoce). */
+    embeddings: { nombre: string; descargado: boolean; gb: number | null };
+    chat: { nombre: string; descargado: boolean; gb: number | null };
   };
   indice: { estado: 'sin-armar' | 'armando' | 'listo' | 'error'; progreso: number; vectores: number };
   descarga: { modelo: string; estado: string; fraccion: number | null; bytes: number; total: number } | null;
@@ -2306,7 +2306,8 @@ export interface ApiSurface {
     iaDescargar(): Res<EstadoIADTO>;
     iaInstalarOllama(): Res<EstadoInstalacionOllamaDTO>;
     iaPrecalentar(): Res<{ ok: true }>;
-    iaProbar(): Res<{ ms: number; ia: boolean; reply: string }>;
+    /** `redactada`: la respuesta de prueba la escribió el modelo de redacción (no la ficha curada). */
+    iaProbar(): Res<{ ms: number; ia: boolean; redactada: boolean; reply: string }>;
   };
   /** Facturas de compra por teléfono. Nunca crean una compra: precargan el formulario. */
   facturas: {

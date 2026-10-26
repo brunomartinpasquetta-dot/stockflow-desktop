@@ -1,12 +1,12 @@
 /**
- * Configuración → "Flowy con IA": activar la inteligencia artificial LOCAL de
- * Flowy (Ollama). Gratis, sin clave y sin internet para responder.
+ * Configuración → "Flowy con IA": UN interruptor («IA: Activada / Desactivada»)
+ * para la inteligencia artificial LOCAL de Flowy (Ollama). Gratis, sin clave y
+ * sin internet para responder. Viene desactivada.
  *
- * Tres modos:
- *  - Apagado: el motor de siempre.
- *  - Entender (recomendado): encuentra el tema aunque la pregunta esté escrita
- *    de otra forma. Liviano.
- *  - Conversar: además redacta la respuesta. Necesita una PC con más memoria.
+ * Activada, Flowy entiende la pregunta por su significado y redacta la
+ * respuesta sólo con el contenido de sus fichas de ayuda; si no tiene ficha,
+ * lo dice y ofrece el contacto de soporte. Mientras falte descargar el modelo
+ * de redacción, responde con la ficha del tema que encontró.
  *
  * En un puesto de la red sólo se ve el estado: Flowy responde desde la PC
  * servidor, y ahí es donde se instala y se configura.
@@ -22,23 +22,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { useLanMode } from '@/contexts/LanContext'
-import type { EstadoIADTO, ModoIADTO } from '@/types/api'
-
-const MODOS: { valor: ModoIADTO; titulo: string; detalle: string }[] = [
-  { valor: 'apagado', titulo: 'Apagado', detalle: 'Flowy responde con su buscador de siempre.' },
-  {
-    valor: 'entender',
-    titulo: 'Entender (recomendado)',
-    detalle:
-      'La IA encuentra el tema aunque la pregunta esté escrita de otra forma, y Flowy responde con su ficha revisada. Responde en menos de un segundo en cualquier PC. Descarga: 340 MB.',
-  },
-  {
-    valor: 'conversar',
-    titulo: 'Conversar (en prueba)',
-    detalle:
-      'Además, la IA redacta la respuesta con sus palabras. En una PC sin placa de video tarda entre 20 y 60 segundos por respuesta, y a veces inventa pasos o nombres de botones. No se recomienda para el uso diario. Descarga adicional: 1,4 GB.',
-  },
-]
+import type { EstadoIADTO } from '@/types/api'
 
 function Barra({ fraccion }: { fraccion: number | null }) {
   return (
@@ -58,6 +42,13 @@ function Fila({ etiqueta, valor, ok }: { etiqueta: string; valor: string; ok: bo
       <span className={cn('font-medium', ok ? 'text-success' : 'text-foreground')}>{valor}</span>
     </div>
   )
+}
+
+/** "3,3 GB" / "340 MB" para avisar el tamaño de una descarga. */
+function tamanio(gb: number | null): string {
+  if (gb == null) return ''
+  if (gb < 1) return `${Math.round(gb * 1000)} MB`
+  return `${gb.toLocaleString('es-AR', { maximumFractionDigits: 1 })} GB`
 }
 
 export function FlowyIAConfig() {
@@ -84,7 +75,7 @@ export function FlowyIAConfig() {
   const refrescar = (): void => void qc.invalidateQueries({ queryKey: ['assistant', 'iaEstado'] })
 
   const configurar = useMutation({
-    mutationFn: (modo: ModoIADTO) => api.assistant.iaConfigurar({ modo }),
+    mutationFn: (activada: boolean) => api.assistant.iaConfigurar({ activada }),
     onSuccess: (nuevo) => {
       qc.setQueryData(['assistant', 'iaEstado'], nuevo)
       setPrueba(null)
@@ -106,7 +97,12 @@ export function FlowyIAConfig() {
     onSuccess: (r) => {
       const tiempo =
         r.ms < 1000 ? 'menos de un segundo' : `${(r.ms / 1000).toLocaleString('es-AR', { maximumFractionDigits: 1 })} segundos`
-      setPrueba(r.ia ? `Flowy respondió con IA en ${tiempo}.` : 'La IA todavía no está lista: Flowy respondió con su buscador de siempre.')
+      const actual = qc.getQueryData<EstadoIADTO>(['assistant', 'iaEstado'])
+      if (!r.ia) setPrueba('La IA todavía no está lista: Flowy respondió con su buscador de siempre.')
+      else if (r.redactada) setPrueba(`Flowy redactó la respuesta con IA en ${tiempo}.`)
+      else if (actual && !actual.modelos.chat.descargado)
+        setPrueba(`Flowy encontró el tema con IA en ${tiempo} y respondió con su ficha. Para que redacte, descargue el modelo que falta.`)
+      else setPrueba(`Flowy encontró el tema con IA en ${tiempo}, pero no llegó a redactar: respondió con su ficha.`)
     },
     onError: (err) => toast.error(mensajeError(err)),
   })
@@ -130,11 +126,13 @@ export function FlowyIAConfig() {
     )
   }
 
-  const faltaChat = e.modo === 'conversar' && !e.modelos.chat.descargado
-  const faltanModelos = !e.modelos.embeddings.descargado || faltaChat
+  const faltaEmbeddings = !e.modelos.embeddings.descargado
+  const faltaChat = !e.modelos.chat.descargado
+  const faltanModelos = faltaEmbeddings || faltaChat
   const inst = e.instalacion
   const instalando = inst?.estado === 'descargando' || inst?.estado === 'instalando'
   const bloqueado = esPuesto || configurar.isPending
+  const descargas = [tamanio(e.modelos.embeddings.gb), tamanio(e.modelos.chat.gb)].filter(Boolean).join(' y ')
 
   return (
     <Card>
@@ -142,8 +140,8 @@ export function FlowyIAConfig() {
         <div className="flex flex-col gap-0.5">
           <h2 className="text-sm font-semibold">Flowy con inteligencia artificial</h2>
           <p className="text-xs text-muted-foreground">
-            Flowy puede entender mejor las preguntas con Ollama, una inteligencia artificial gratuita que funciona en esta PC.
-            Para responder no usa internet: las preguntas no salen de esta PC.
+            Flowy puede responder con Ollama, una inteligencia artificial gratuita que funciona en esta PC. Para responder no
+            usa internet: las preguntas no salen de esta PC.
           </p>
         </div>
 
@@ -153,34 +151,33 @@ export function FlowyIAConfig() {
           </div>
         )}
 
-        {/* Modo */}
-        <div className="flex flex-col gap-2">
-          {MODOS.map((m) => (
-            <label
-              key={m.valor}
-              className={cn(
-                'flex cursor-pointer gap-3 rounded-md border p-3 transition-colors',
-                e.modo === m.valor ? 'border-primary bg-primary/5' : 'hover:bg-muted/50',
-                bloqueado && 'cursor-not-allowed opacity-70',
-              )}
-            >
-              <input
-                type="radio"
-                name="flowy-ia-modo"
-                className="mt-1"
-                checked={e.modo === m.valor}
-                disabled={bloqueado}
-                onChange={() => configurar.mutate(m.valor)}
-              />
-              <span className="flex flex-col gap-0.5">
-                <span className="text-sm font-medium">{m.titulo}</span>
-                <span className="text-xs text-muted-foreground">{m.detalle}</span>
-              </span>
-            </label>
-          ))}
-        </div>
+        {/* Interruptor */}
+        <label
+          className={cn(
+            'flex cursor-pointer items-start gap-3 rounded-md border p-3 transition-colors',
+            e.activada ? 'border-primary bg-primary/5' : 'hover:bg-muted/50',
+            bloqueado && 'cursor-not-allowed opacity-70',
+          )}
+        >
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 rounded border-input"
+            checked={e.activada}
+            disabled={bloqueado}
+            onChange={(ev) => configurar.mutate(ev.target.checked)}
+          />
+          <span className="flex flex-col gap-0.5">
+            <span className="text-sm font-medium">IA: {e.activada ? 'Activada' : 'Desactivada'}</span>
+            <span className="text-xs text-muted-foreground">
+              Con la IA, Flowy entiende la pregunta por lo que quiere decir y redacta la respuesta con el contenido de sus
+              fichas de ayuda. Si no tiene una ficha sobre el tema, lo dice y le ofrece el contacto de soporte. La respuesta
+              aparece a medida que se escribe; en una PC sin placa de video puede tardar varios segundos en empezar.
+              {descargas ? ` Descarga única: dos modelos (${descargas}).` : ''}
+            </span>
+          </span>
+        </label>
 
-        {e.modo !== 'apagado' && (
+        {e.activada && (
           <div className="flex flex-col gap-3 rounded-md border p-3">
             {/* Ollama */}
             <Fila
@@ -225,11 +222,19 @@ export function FlowyIAConfig() {
                   </div>
                 ) : (
                   faltanModelos && (
-                    <div>
-                      <Button size="sm" onClick={() => descargar.mutate()} disabled={esPuesto || descargar.isPending}>
-                        {descargar.isPending && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
-                        Descargar modelos
-                      </Button>
+                    <div className="flex flex-col gap-2">
+                      {!faltaEmbeddings && faltaChat && (
+                        <p className="text-xs text-muted-foreground">
+                          Falta el modelo que redacta las respuestas ({tamanio(e.modelos.chat.gb) || e.modelos.chat.nombre}). Mientras
+                          tanto, Flowy responde con la ficha del tema que encuentra.
+                        </p>
+                      )}
+                      <div>
+                        <Button size="sm" onClick={() => descargar.mutate()} disabled={esPuesto || descargar.isPending}>
+                          {descargar.isPending && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
+                          Descargar modelos
+                        </Button>
+                      </div>
                     </div>
                   )
                 )}

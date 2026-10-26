@@ -11140,7 +11140,7 @@
       "hacer que flowy entienda mejor",
       "mejorar las respuestas del asistente"
      ],
-     "answer": "Sí, opcionalmente. Flowy puede usar Ollama, una inteligencia artificial gratuita que se instala en la PC: con ella entiende la pregunta por lo que quiere decir y no sólo por las palabras, y le lleva a la ficha correcta mucho más seguido. Funciona sin internet y no manda sus preguntas a ningún lado. Se activa en Configuración, pestaña 'Flowy con IA'.",
+     "answer": "Sí, opcionalmente. Flowy puede usar Ollama, una inteligencia artificial gratuita que se instala en la PC: con ella entiende la pregunta por lo que quiere decir y no sólo por las palabras, y redacta la respuesta con el contenido de sus fichas de ayuda. Si no tiene una ficha sobre el tema, lo dice. Funciona sin internet y no manda sus preguntas a ningún lado. Se activa en Configuración, pestaña 'Flowy con IA', con el casillero 'IA'.",
      "steps": [],
      "action": {
       "label": "Abrir Configuración",
@@ -11164,9 +11164,9 @@
      "answer": "Se hace una sola vez, en la PC servidor (o en la única PC), desde Configuración. Hace falta internet sólo para las descargas; después funciona sin conexión.",
      "steps": [
       "Abra Configuración y entre a la pestaña 'Flowy con IA'.",
-      "Elija el modo 'Entender (recomendado)'.",
+      "Tilde el casillero 'IA': el rótulo pasa a 'IA: Activada'.",
       "Si dice 'Ollama: No instalado', toque 'Instalar Ollama'. Se descarga el instalador oficial (alrededor de 1,5 GB) y se instala solo, sin preguntar nada. Espere a que diga 'Ollama: Instalado'.",
-      "Cuando diga 'Ollama: Instalado', toque 'Descargar modelos' (340 MB) y espere a que termine.",
+      "Cuando diga 'Ollama: Instalado', toque 'Descargar modelos' y espere a que termine. Son dos: uno chico (340 MB) y el que redacta las respuestas (1,9 GB).",
       "Cuando 'Estado' diga 'Activa', toque 'Probar' para ver cuánto tarda en responder."
      ],
      "action": {
@@ -11188,7 +11188,7 @@
       "la ia anda en una pc vieja",
       "la ia en las terminales"
      ],
-     "answer": "Es gratis y corre en la misma PC: no usa internet para responder y no envía sus preguntas a ningún lado. El modo 'Entender' anda en cualquier PC con Windows 10 u 11 y responde en menos de un segundo. Internet hace falta sólo una vez: el instalador de Ollama pesa alrededor de 1,5 GB y el modelo 340 MB. Si trabaja con varias PC en red, se instala sólo en la PC servidor y los puestos la aprovechan sin instalar nada.",
+     "answer": "Es gratis y corre en la misma PC: no usa internet para responder y no envía sus preguntas a ningún lado. Anda en PCs con Windows 10 u 11 y usa alrededor de 2 GB de memoria mientras está cargada. En una PC sin placa de video, la respuesta puede tardar varios segundos en empezar a aparecer. Internet hace falta sólo una vez: el instalador de Ollama pesa alrededor de 1,5 GB y los dos modelos, unos 2,2 GB en total. Si trabaja con varias PC en red, se instala sólo en la PC servidor y los puestos la aprovechan sin instalar nada.",
      "steps": []
     },
     {

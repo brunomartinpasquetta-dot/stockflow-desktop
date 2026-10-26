@@ -4,9 +4,10 @@
  * Responde sin salir a internet. Dos cerebros:
  *  - el motor de siempre (`electron/assistant/engine.ts`: fichas curadas +
  *    manual, búsqueda por palabras);
- *  - opcional, la IA LOCAL con Ollama (`electron/assistant/ia/`): entiende la
- *    pregunta por su significado y, si la PC da, redacta la respuesta. Es
- *    gratis y corre en la misma PC. Si no está o falla, contesta el motor.
+ *  - opcional (interruptor «IA» en Configuración), la IA LOCAL con Ollama
+ *    (`electron/assistant/ia/`): entiende la pregunta por su significado y
+ *    redacta la respuesta sólo con las fichas de ayuda. Es gratis y corre en
+ *    la misma PC. Si no está, no tiene ficha o falla, contesta el motor.
  */
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, renameSync, statSync } from 'node:fs';
@@ -19,7 +20,7 @@ import { responderConDatos } from '../../assistant/consultas';
 import { resolveScreenArea } from '../../assistant/context';
 import { answerChat, answerQuestion, answerTopic, lastResolved, type AssistantAnswer } from '../../assistant/engine';
 import { detectFlow, handleFlowAnswer, startFlow, type FlowChecks } from '../../assistant/flows';
-import { limpiarRespuesta, type ConfigIA, type EstadoIA } from '../../assistant/ia/flowyIA';
+import { conSoporte, limpiarRespuesta, type ConfigIA, type EstadoIA } from '../../assistant/ia/flowyIA';
 import type { EstadoInstalacion } from '../../assistant/ia/instalador';
 import { RegistroDecisiones, UltimaRespuestaPorCharla } from '../../assistant/ia/registro';
 import { kbLoadError } from '../../assistant/kbLoader';
@@ -170,8 +171,13 @@ export function buildAssistantHandlers(deps: HandlerDeps): HandlerMap {
           // ¿Tocó otro botón de la respuesta anterior? Eso es una corrección.
           const clic = ultimas.esClicEnSugerencia(convId, question);
           const cerrar = (r: AssistantAnswer | null): AssistantAskResult => {
-            const final = r ?? answerTopic(question, convId, screenArea);
-            if (final.kind === 'fallback') logMiss(deps.userDataDir, deps.appVersion, question.trim());
+            let final = r ?? answerTopic(question, convId, screenArea);
+            if (final.kind === 'fallback') {
+              logMiss(deps.userDataDir, deps.appVersion, question.trim());
+              // Con la IA activada y sin ficha para la pregunta: además de los
+              // temas cercanos, el botón para contactar a soporte.
+              final = { ...final, suggestions: conSoporte(final.suggestions.slice(0, 3)) };
+            }
             const resuelto = final.kind === 'intent' ? lastResolved(convId) : null;
             const elegido = resuelto ? `${resuelto.area}/${resuelto.id}` : null;
             registro.anotar({ t: 'respuesta', q: question.trim(), pantalla: screenArea, via: r ? 'ia' : 'motor', elegido, top: ia.ultimosCandidatos() });
@@ -266,14 +272,25 @@ export function buildAssistantHandlers(deps: HandlerDeps): HandlerMap {
       return { ok: true };
     }),
 
-    /** Pregunta de prueba para ver si la PC da: cuánto tarda y qué contesta. */
-    'assistant:iaProbar': withSession(deps, async (_payload: unknown, ctx): Promise<{ ms: number; ia: boolean; reply: string }> => {
-      requirePermission(ctx.currentUser, 'manage_hardware');
-      const inicio = Date.now();
-      const r = deps.flowyIA?.activa()
-        ? await deps.flowyIA.responder('¿Cómo hago una venta?', `prueba-${inicio}`, null).catch(() => null)
-        : null;
-      return { ms: Date.now() - inicio, ia: Boolean(r), reply: r?.reply ?? '' };
-    }),
+    /**
+     * Pregunta de prueba para ver si la PC da: cuánto tarda y qué contesta.
+     * `redactada`: la escribió el modelo de redacción (no la ficha curada).
+     */
+    'assistant:iaProbar': withSession(
+      deps,
+      async (_payload: unknown, ctx): Promise<{ ms: number; ia: boolean; redactada: boolean; reply: string }> => {
+        requirePermission(ctx.currentUser, 'manage_hardware');
+        const ia = deps.flowyIA;
+        if (!ia?.activa()) return { ms: 0, ia: false, redactada: false, reply: '' };
+        // Con el modelo de redacción descargado, primero se cargan los modelos
+        // en memoria (la primera vez puede tardar): así el tiempo medido es el
+        // de una respuesta de verdad y no el de la ficha que sale mientras carga.
+        if (ia.redacta()) await ia.precalentar().catch(() => undefined);
+        const inicio = Date.now();
+        // No es la pregunta exacta de una ficha (esas se muestran tal cual, sin redactar).
+        const r = await ia.responder('quiero hacer una venta, ¿cómo hago?', `prueba-${inicio}`, null).catch(() => null);
+        return { ms: Date.now() - inicio, ia: Boolean(r), redactada: Boolean(r?.generated), reply: r?.reply ?? '' };
+      },
+    ),
   };
 }

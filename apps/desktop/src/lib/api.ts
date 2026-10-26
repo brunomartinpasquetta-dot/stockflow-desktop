@@ -186,7 +186,7 @@ export const api = {
     iaDescargar: (): Promise<EstadoIADTO> => unwrap(sf().assistant.iaDescargar()),
     iaInstalarOllama: (): Promise<EstadoInstalacionOllamaDTO> => unwrap(sf().assistant.iaInstalarOllama()),
     iaPrecalentar: (): Promise<{ ok: true }> => unwrap(sf().assistant.iaPrecalentar()),
-    iaProbar: (): Promise<{ ms: number; ia: boolean; reply: string }> => unwrap(sf().assistant.iaProbar()),
+    iaProbar: (): Promise<{ ms: number; ia: boolean; redactada: boolean; reply: string }> => unwrap(sf().assistant.iaProbar()),
   },
   /** Facturas de compra por teléfono (nunca crean una compra: precargan el formulario). */
   facturas: {

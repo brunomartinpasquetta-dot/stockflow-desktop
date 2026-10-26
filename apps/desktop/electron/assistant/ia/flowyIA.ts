@@ -1,13 +1,17 @@
 /**
  * FLOWY CON IA LOCAL (Ollama) — gratis, sin clave y sin internet.
  *
- * Dos niveles, que se eligen en Configuración:
- *  - "entender": un modelo chico de embeddings busca el tema por SIGNIFICADO
- *    y Flowy responde con la ficha curada de ese tema. Liviano: anda en
- *    cualquier PC.
- *  - "conversar": además, un modelo de lenguaje chico redacta la respuesta
- *    con sus palabras, usando SÓLO las fichas encontradas. Necesita una PC
- *    con más memoria y es más lento.
+ * UN solo interruptor en Configuración («IA: Activada / Desactivada», viene
+ * desactivada). Activada, Flowy trabaja en dos pasos con cada pregunta:
+ *  1. un modelo chico de embeddings busca el tema por SIGNIFICADO entre las
+ *     fichas de ayuda;
+ *  2. un modelo de lenguaje chico redacta la respuesta usando SÓLO esas
+ *     fichas. Si no hay ficha, lo dice y ofrece consultar a soporte.
+ * Hasta que el modelo de redacción esté descargado y cargado en memoria, el
+ * paso 1 alcanza: Flowy responde con la ficha curada del tema encontrado.
+ *
+ * Hasta la 1.18 había tres modos ('apagado' | 'entender' | 'conversar'); las
+ * configuraciones guardadas con 'entender' o 'conversar' pasan a «activada».
  *
  * Regla de oro: la IA nunca rompe a Flowy. Si Ollama no está, no tiene los
  * modelos, tarda demasiado o falla, `responder()` devuelve null y contesta el
@@ -34,31 +38,62 @@ import {
 import { OLLAMA_URL_POR_DEFECTO, OllamaClient, OllamaError, type ChatMensaje, type ProgresoDescarga } from './ollama';
 import { huellaDe, IndiceSemantico, type DocSemantico } from './semantico';
 
-export type ModoIA = 'apagado' | 'entender' | 'conversar';
-
 export interface ConfigIA {
-  modo: ModoIA;
+  /** El interruptor de Configuración. De fábrica: false. */
+  activada: boolean;
   url: string;
   modeloEmbeddings: string;
   modeloChat: string;
 }
 
+/**
+ * Modelos de redacción (biblioteca oficial de Ollama, ollama.com/library/qwen3.5/tags,
+ * leída el 25-oct-2026: 2b-q4_K_M 1,9 GB y 4b-q4_K_M 3,3 GB). Los dos «piensan»
+ * antes de contestar (en /api/show: thinking.values [false, true], default
+ * true); el cliente les pide `think: false` en /api/chat para que respondan
+ * directo (docs.ollama.com/api/chat: «`false` requests no thinking output»;
+ * docs.ollama.com/capabilities/thinking).
+ *
+ * Elegido el 2b para TODAS las PC, medido el 25-oct-2026 en una Mac M2 de
+ * 8 GB con 15 preguntas reales contra el 4b y el qwen3:1.7b de la 1.18 (ver
+ * la memoria del proyecto):
+ *  - con estas instrucciones, el 2b acertó tanto como el 4b y fue el único
+ *    que no inventó en ninguna de las 3 preguntas sin ficha (el 4b dijo que
+ *    los precios «se guardan en dólares»; el 1.7b inventaba en las 3 y tuteaba);
+ *  - el 2b empieza a escribir en 1,1 a 2,2 s (sólo con procesador, 5 a 8 s);
+ *    el 4b, en 6 a 41 s (sólo con procesador, 15 a 24 s), y con 8 GB dejó la
+ *    PC con 4 a 9 % de memoria libre: en un comercio, frenar a StockFlow
+ *    mientras se vende.
+ * El 4b queda nombrado por si se decide usarlo en PCs grandes.
+ */
+export const MODELO_CHAT_POR_DEFECTO = 'qwen3.5:2b-q4_K_M'; // 1,9 GB
+export const MODELO_CHAT_GRANDE = 'qwen3.5:4b-q4_K_M'; // 3,3 GB
+/** Tamaño de cada modelo en GB, para mostrarlo antes de descargar. */
+export const TAMANIO_MODELOS_GB: Record<string, number> = {
+  [MODELO_CHAT_POR_DEFECTO]: 1.9,
+  [MODELO_CHAT_GRANDE]: 3.3,
+  'embeddinggemma:300m-qat-q8_0': 0.34,
+};
+/** Modelos de redacción de versiones anteriores: al leer la configuración se reemplazan por el actual. */
+const MODELOS_CHAT_VIEJOS = new Set(['qwen3:1.7b']);
+
 export const CONFIG_IA_POR_DEFECTO: ConfigIA = {
-  modo: 'apagado',
+  activada: false,
   url: OLLAMA_URL_POR_DEFECTO,
   // Versión comprimida (8 bits): 338 MB y 20 ms por pregunta sólo con
   // procesador, contra 622 MB y 450 ms de la completa (medido 30-sep-2026),
   // con casi los mismos aciertos (63 contra 65 de 72 en el examen).
   modeloEmbeddings: 'embeddinggemma:300m-qat-q8_0',
-  modeloChat: 'qwen3:1.7b',
+  modeloChat: MODELO_CHAT_POR_DEFECTO,
 };
 
 export interface EstadoIA {
-  modo: ModoIA;
+  /** El interruptor de Configuración. */
+  activada: boolean;
   ollama: { disponible: boolean; version: string | null; url: string };
   modelos: {
-    embeddings: { nombre: string; descargado: boolean };
-    chat: { nombre: string; descargado: boolean; necesario: boolean };
+    embeddings: { nombre: string; descargado: boolean; gb: number | null };
+    chat: { nombre: string; descargado: boolean; gb: number | null };
   };
   indice: { estado: 'sin-armar' | 'armando' | 'listo' | 'error'; progreso: number; vectores: number };
   descarga: { modelo: string; estado: string; fraccion: number | null; bytes: number; total: number } | null;
@@ -71,7 +106,7 @@ export interface EstadoIA {
 
 /** Umbrales de similitud (coseno), propios de cada modelo de embeddings. */
 export interface Umbrales {
-  /** A partir de acá el tema es claro: en "conversar" se muestran sus botones y su captura. */
+  /** A partir de acá el tema es claro: la respuesta redactada muestra sus botones y su captura. */
   seguro: number;
   /**
    * Ventaja mínima sobre el segundo tema para no repreguntar. En 0 no
@@ -106,21 +141,45 @@ interface Candidato {
   score: number;
   /** Parecido de la frase más cercana: es el que se compara con los umbrales. */
   max: number;
+  /** La pregunta ES la pregunta de la ficha (clic en un botón de sugerencia). */
+  exacta?: boolean;
 }
 
+/**
+ * Instrucciones del modelo que redacta. Medidas el 25-oct-2026 contra las
+ * anteriores con 15 preguntas reales (ver la memoria del proyecto): con
+ * «use sólo la ficha que responde, con sus mismas palabras» y una frase fija
+ * para el «no sé», los modelos chicos inventan menos pasos y botones, y
+ * cuando no hay ficha lo dicen en vez de improvisar. La frase fija NO nombra
+ * a soporte: cuando la nombraba, el modelo chico contestaba esa frase a
+ * «¿cómo contacto a soporte?» teniendo la ficha delante. El ofrecimiento de
+ * soporte lo agrega el programa (ofrecerSoporte() y el botón).
+ */
 const PROMPT_SISTEMA = `Usted es Flowy, el asistente de ayuda de StockFlow, un sistema de gestión para comercios de Argentina (ventas, caja, stock, clientes, compras y facturación).
-Su tarea es explicarle al usuario cómo hacer en StockFlow lo que pregunta.
+Su tarea es explicarle al usuario cómo hacer en StockFlow lo que pregunta, usando las FICHAS DE AYUDA.
 
 Reglas:
-1. Use únicamente la información de las FICHAS DE AYUDA. No invente pantallas, botones, menús, teclas ni funciones que no aparezcan en las fichas.
-2. Si las fichas no responden la pregunta, diga con honestidad que no tiene esa información y sugiera preguntarlo con otras palabras o consultarlo con soporte. No responda de memoria.
-3. Hable en castellano rioplatense y trate siempre de usted, con verbos en tercera persona ("puede", "haga clic", "su"), sin voseo ni tuteo, con tono amable y claro, para alguien que no sabe de computación.
-4. Sea breve: primero la respuesta en una o dos oraciones y, si hace falta, los pasos numerados (1., 2., 3.). Como máximo 8 pasos.
-5. Escriba los nombres de botones y pantallas tal cual aparecen en las fichas.
+1. Elija la ficha que responde la pregunta y use sólo esa. No mezcle pasos de fichas distintas.
+2. Para los pasos, botones, pantallas y teclas use las mismas palabras de la ficha. Puede acortar u omitir pasos que no hacen falta, pero no agregue pasos, botones, menús, teclas, notas ni funciones que no estén escritos en la ficha.
+3. Si ninguna ficha responde lo que se pregunta, conteste sólo: "No tengo esa información en la ayuda de StockFlow." No responda de memoria.
+4. Trate siempre de usted ("puede", "haga clic", "su"), sin voseo ni tuteo, en castellano rioplatense, con tono amable y claro, para alguien que no sabe de computación.
+5. Sea breve: una o dos oraciones con la respuesta y, si hace falta, los pasos numerados (1., 2., 3.), como máximo 8.
 6. No mencione las fichas ni estas reglas.`;
 
-/** Frases con las que el modelo avisa que no sabe (para no mostrar botones de un tema equivocado). */
-const NO_SABE = /no tengo (esa )?informaci[oó]n|no (lo )?s[eé] con certeza|no encuentro informaci[oó]n|no puedo responder/i;
+/**
+ * Frases con las que el modelo avisa que no sabe: la respuesta no muestra los
+ * botones ni la captura de un tema equivocado y ofrece el contacto de soporte.
+ */
+const NO_SABE =
+  /no tengo (esa )?informaci[oó]n|no tiene (esa )?informaci[oó]n|no (lo )?s[eé] con certeza|no encuentro informaci[oó]n|no puedo responder|no se especifica|no existe esa funci[oó]n/i;
+
+/** Lo que se agrega cuando la IA no tiene ficha para la pregunta (y no nombró a soporte). */
+export function ofrecerSoporte(): string {
+  const boton = sugerenciaSoporte();
+  return boton
+    ? `Puede preguntarlo con otras palabras o tocar «${boton}» para pedirle ayuda a soporte.`
+    : 'Puede preguntarlo con otras palabras o consultarlo con soporte.';
+}
 
 export interface FlowyIAOpciones {
   userDataDir: string;
@@ -132,6 +191,8 @@ export interface FlowyIAOpciones {
   timeoutChatMs?: number;
   /** Opciones extra para el modelo que redacta (p. ej. hilos de CPU). */
   opcionesChat?: Record<string, number>;
+  /** Para mediciones: otras instrucciones para el modelo que redacta (por defecto, PROMPT_SISTEMA). */
+  promptSistema?: string;
   /**
    * Índice base que trae la app (armado en la PC de desarrollo, con placa de
    * video). null = no usar base. Por defecto se busca junto al programa.
@@ -180,6 +241,7 @@ export class FlowyIA {
   private readonly log: (msg: string) => void;
   private readonly timeoutChatMs: number;
   private readonly opcionesChat: Record<string, number>;
+  private readonly promptSistema: string;
   private readonly rutaIndiceBase: string | null;
   private readonly mezclaCentroide: number;
   private readonly zonaGrisDesde: number | null;
@@ -203,12 +265,21 @@ export class FlowyIA {
   constructor(opts: FlowyIAOpciones) {
     this.rutaConfig = join(opts.userDataDir, 'flowy-ia.json');
     this.rutaIndice = join(opts.userDataDir, 'flowy-ia-indice.json');
-    this.config = this.leerConfig();
+    const leida = this.leerConfig();
+    this.config = leida.config;
+    if (leida.migrada) {
+      try {
+        this.guardarConfig();
+      } catch {
+        /* se vuelve a intentar al configurar */
+      }
+    }
     this.cliente = opts.cliente ?? new OllamaClient({ baseUrl: this.config.url });
     this.umbralesFijos = opts.umbrales ?? null;
     this.log = opts.log ?? ((m) => console.log(`[flowy-ia] ${m}`));
     this.timeoutChatMs = opts.timeoutChatMs ?? 90_000;
     this.opcionesChat = opts.opcionesChat ?? {};
+    this.promptSistema = opts.promptSistema ?? PROMPT_SISTEMA;
     this.rutaIndiceBase = opts.rutaIndiceBase === undefined ? rutaIndiceBasePorDefecto() : opts.rutaIndiceBase;
     this.mezclaCentroide = opts.mezclaCentroide ?? MEZCLA_CENTROIDE_POR_DEFECTO;
     this.zonaGrisDesde = opts.zonaGrisDesde === undefined ? ZONA_GRIS_POR_DEFECTO : opts.zonaGrisDesde;
@@ -216,22 +287,43 @@ export class FlowyIA {
 
   /* ----------------------------- configuración ----------------------------- */
 
-  private leerConfig(): ConfigIA {
+  /**
+   * Lee la configuración guardada. `migrada` = venía con la forma de versiones
+   * anteriores (modos 'entender'/'conversar' o el modelo de redacción viejo) y
+   * conviene volver a guardarla.
+   */
+  private leerConfig(): { config: ConfigIA; migrada: boolean } {
     try {
       if (existsSync(this.rutaConfig)) {
-        const j = JSON.parse(readFileSync(this.rutaConfig, 'utf8')) as Partial<ConfigIA>;
-        const modo: ModoIA = j.modo === 'entender' || j.modo === 'conversar' ? j.modo : 'apagado';
+        const j = JSON.parse(readFileSync(this.rutaConfig, 'utf8')) as Partial<ConfigIA> & { modo?: string };
+        let migrada = false;
+        let activada: boolean;
+        if (typeof j.activada === 'boolean') activada = j.activada;
+        else {
+          // Hasta la 1.18: 'apagado' | 'entender' | 'conversar'. Quien tenía
+          // la IA en cualquier modo la sigue teniendo (activada).
+          activada = j.modo === 'entender' || j.modo === 'conversar';
+          migrada = true;
+        }
+        let modeloChat = typeof j.modeloChat === 'string' && j.modeloChat ? j.modeloChat : '';
+        if (!modeloChat || MODELOS_CHAT_VIEJOS.has(modeloChat)) {
+          modeloChat = CONFIG_IA_POR_DEFECTO.modeloChat;
+          migrada = true;
+        }
         return {
-          modo,
-          url: typeof j.url === 'string' && j.url ? j.url : CONFIG_IA_POR_DEFECTO.url,
-          modeloEmbeddings: typeof j.modeloEmbeddings === 'string' && j.modeloEmbeddings ? j.modeloEmbeddings : CONFIG_IA_POR_DEFECTO.modeloEmbeddings,
-          modeloChat: typeof j.modeloChat === 'string' && j.modeloChat ? j.modeloChat : CONFIG_IA_POR_DEFECTO.modeloChat,
+          migrada,
+          config: {
+            activada,
+            url: typeof j.url === 'string' && j.url ? j.url : CONFIG_IA_POR_DEFECTO.url,
+            modeloEmbeddings: typeof j.modeloEmbeddings === 'string' && j.modeloEmbeddings ? j.modeloEmbeddings : CONFIG_IA_POR_DEFECTO.modeloEmbeddings,
+            modeloChat,
+          },
         };
       }
     } catch {
-      /* config rota: se usa la de fábrica (IA apagada) */
+      /* config rota: se usa la de fábrica (IA desactivada) */
     }
-    return { ...CONFIG_IA_POR_DEFECTO };
+    return { config: { ...CONFIG_IA_POR_DEFECTO }, migrada: false };
   }
 
   private guardarConfig(): void {
@@ -247,9 +339,9 @@ export class FlowyIA {
     return this.umbralesFijos ?? umbralesPara(this.config.modeloEmbeddings);
   }
 
-  /** true = en este momento las preguntas de temas pasan por la IA. */
+  /** true = en este momento las preguntas de temas pasan por la IA (activada y con el índice listo). */
   activa(): boolean {
-    return this.config.modo !== 'apagado' && this.indice !== null;
+    return this.config.activada && this.indice !== null;
   }
 
   /** Los 3 temas que consideró la IA en la última respuesta (para el registro local). */
@@ -257,17 +349,20 @@ export class FlowyIA {
     return [...this.ultimoTop];
   }
 
-  /** true = la respuesta se redacta con el modelo de lenguaje (tarda: conviene mostrarla mientras se escribe). */
+  /**
+   * true = la respuesta se redacta con el modelo de lenguaje (tarda: conviene
+   * mostrarla mientras se escribe). Sin el modelo descargado, Flowy responde
+   * con la ficha curada del tema que encontró por significado.
+   */
   redacta(): boolean {
-    return this.activa() && this.config.modo === 'conversar' && this.tieneModelo(this.config.modeloChat);
+    return this.activa() && this.tieneModelo(this.config.modeloChat);
   }
 
-  /** Cambia el modo (y opcionalmente los modelos). Prepara todo en segundo plano. */
+  /** Prende o apaga la IA (y opcionalmente cambia los modelos). Prepara todo en segundo plano. */
   async configurar(cambios: Partial<ConfigIA>): Promise<EstadoIA> {
     const antes = this.config;
-    const modo: ModoIA = cambios.modo === 'entender' || cambios.modo === 'conversar' || cambios.modo === 'apagado' ? cambios.modo : antes.modo;
     this.config = {
-      modo,
+      activada: typeof cambios.activada === 'boolean' ? cambios.activada : antes.activada,
       url: cambios.url?.trim() || antes.url,
       modeloEmbeddings: cambios.modeloEmbeddings?.trim() || antes.modeloEmbeddings,
       modeloChat: cambios.modeloChat?.trim() || antes.modeloChat,
@@ -280,8 +375,18 @@ export class FlowyIA {
     }
     this.guardarConfig();
     this.ultimoError = null;
-    if (this.config.modo !== 'apagado') void this.preparar();
+    if (this.config.activada) void this.preparar();
+    // Al desactivarla, los modelos salen de la memoria ya (si no, Ollama los
+    // guardaba hasta 30 minutos el de redacción y 4 horas el de significado:
+    // unos 2 GB de RAM que la PC del comercio necesita para trabajar).
+    else if (antes.activada) await this.liberarMemoria(antes);
     return this.estado();
+  }
+
+  /** Saca de la memoria los modelos de Flowy. Nunca lanza. */
+  private async liberarMemoria(cfg: ConfigIA): Promise<void> {
+    this.cargadoHasta.clear();
+    await Promise.all([this.cliente.sacarDeMemoria(cfg.modeloChat, 'chat'), this.cliente.sacarDeMemoria(cfg.modeloEmbeddings, 'embed')]);
   }
 
   /* -------------------------------- estado -------------------------------- */
@@ -309,17 +414,18 @@ export class FlowyIA {
 
   async estado(): Promise<EstadoIA> {
     await this.refrescarOllama();
-    const necesitaChat = this.config.modo === 'conversar';
+    const emb = this.config.modeloEmbeddings;
+    const chat = this.config.modeloChat;
     return {
-      modo: this.config.modo,
+      activada: this.config.activada,
       ollama: { disponible: Boolean(this.ollamaVersion), version: this.ollamaVersion, url: this.config.url },
       modelos: {
-        embeddings: { nombre: this.config.modeloEmbeddings, descargado: this.tieneModelo(this.config.modeloEmbeddings) },
-        chat: { nombre: this.config.modeloChat, descargado: this.tieneModelo(this.config.modeloChat), necesario: necesitaChat },
+        embeddings: { nombre: emb, descargado: this.tieneModelo(emb), gb: TAMANIO_MODELOS_GB[emb] ?? null },
+        chat: { nombre: chat, descargado: this.tieneModelo(chat), gb: TAMANIO_MODELOS_GB[chat] ?? null },
       },
       indice: { ...this.estadoIndice },
       descarga: this.descarga ? { ...this.descarga } : null,
-      activa: this.config.modo !== 'apagado' && this.indice !== null && Boolean(this.ollamaVersion),
+      activa: this.config.activada && this.indice !== null && Boolean(this.ollamaVersion),
       ultimoError: this.ultimoError,
       ultimaRespuestaMs: this.ultimaRespuestaMs,
     };
@@ -332,7 +438,7 @@ export class FlowyIA {
    * arma el índice. Nunca lanza; los problemas quedan en `ultimoError`.
    */
   async preparar(): Promise<void> {
-    if (this.config.modo === 'apagado') return;
+    if (!this.config.activada) return;
     if (this.armando) return this.armando;
     this.armando = (async () => {
       try {
@@ -441,10 +547,14 @@ export class FlowyIA {
     }
   }
 
-  /** Descarga los modelos que falten para el modo elegido (en segundo plano). */
+  /**
+   * Descarga los modelos que falten (en segundo plano). Primero el de
+   * significado (chico): apenas está, Flowy ya responde con la ficha del tema
+   * mientras baja el de redacción.
+   */
   descargarModelos(): EstadoIA['descarga'] {
     if (this.descargando) return this.descarga;
-    const faltan = [this.config.modeloEmbeddings, ...(this.config.modo === 'conversar' ? [this.config.modeloChat] : [])];
+    const faltan = [this.config.modeloEmbeddings, this.config.modeloChat];
     this.descargando = (async () => {
       try {
         await this.refrescarOllama();
@@ -467,6 +577,9 @@ export class FlowyIA {
             }
           }
           await this.refrescarOllama();
+          // Con el de significado ya bajado, Flowy empieza a responder con la
+          // ficha del tema mientras baja el de redacción (que es el grande).
+          if (modelo === this.config.modeloEmbeddings) void this.preparar();
         }
         this.descarga = null;
         this.ultimoError = null;
@@ -483,7 +596,7 @@ export class FlowyIA {
 
   /** Carga los modelos en memoria (al abrir el panel) para que la primera respuesta no tarde. */
   async precalentar(): Promise<void> {
-    if (this.config.modo === 'apagado' || !this.indice) return;
+    if (!this.config.activada || !this.indice) return;
     const cargas = [this.cargarEnSegundoPlano(this.config.modeloEmbeddings)];
     if (this.redacta()) cargas.push(this.cargarEnSegundoPlano(this.config.modeloChat));
     await Promise.all(cargas);
@@ -567,7 +680,7 @@ export class FlowyIA {
     const iguales = temas.filter((t) => normalizarTexto(t.canonical) === exacta);
     if (iguales.length) {
       const elegida = iguales.find((t) => t.area === areaPreferida) ?? iguales[0]!;
-      return [{ tema: elegida, score: 1, max: 1 }];
+      return [{ tema: elegida, score: 1, max: 1, exacta: true }];
     }
 
     // 2) Seguimiento referencial ("¿y para borrarlo?"): sólo ESOS se buscan
@@ -647,7 +760,7 @@ export class FlowyIA {
     alPedazo?: (textoHastaAhora: string) => void,
   ): Promise<AssistantAnswer | null> {
     this.ultimoTop = [];
-    if (this.config.modo === 'apagado' || !this.indice || !pregunta.trim()) return null;
+    if (!this.config.activada || !this.indice || !pregunta.trim()) return null;
     // Modelo todavía sin cargar: contesta el motor ya, y la IA se carga para la próxima.
     if (!(await this.enMemoria(this.config.modeloEmbeddings))) return null;
     const inicio = Date.now();
@@ -674,6 +787,16 @@ export class FlowyIA {
         }
       }
       return null; // nada parecido: que responda el motor (manual / "no sé")
+    }
+
+    // Clic en un botón de sugerencia: la persona eligió ESA ficha, y se la
+    // muestra tal cual (con sus pasos, su captura y «guíeme»), sin redactar.
+    // Redactarla no suma nada y el modelo chico a veces la contestaba mal:
+    // al botón «¿Cómo contacto a soporte?» respondía «no tengo esa
+    // información» (prueba en ventana real, 25-oct-2026).
+    if (primero.exacta) {
+      this.ultimaRespuestaMs = Date.now() - inicio;
+      return responderTema(primero.tema.gidx, convId);
     }
 
     const seguro = primero.max >= this.umbrales.seguro && (!segundo || primero.score - segundo.score >= this.umbrales.ventaja);
@@ -739,10 +862,15 @@ export class FlowyIA {
     seguro: boolean,
     alPedazo?: (textoHastaAhora: string) => void,
   ): Promise<AssistantAnswer | null> {
+    // El tema anterior se le cuenta al modelo SÓLO si la pregunta se refiere a
+    // él («¿y para borrarlo?»). Con cualquier pregunta, el modelo chico se
+    // confundía: después de «¿Cómo contacto a soporte?», a «¿cómo hago una
+    // factura B?» contestaba «no tengo esa información» (3 de 3 veces,
+    // 25-oct-2026), y sin esa línea respondía bien.
     const actual = temaActual(convId);
-    const contexto = actual ? `\n\nEl usuario venía preguntando sobre: ${actual.canonical}` : '';
+    const contexto = actual && esSeguimientoReferencial(pregunta) ? `\n\nLa pregunta sigue la charla anterior, que era sobre: ${actual.canonical}` : '';
     const mensajes: ChatMensaje[] = [
-      { role: 'system', content: PROMPT_SISTEMA },
+      { role: 'system', content: this.promptSistema },
       {
         role: 'user',
         content: `FICHAS DE AYUDA:\n${this.fichas(candidatos)}${contexto}\n\nPREGUNTA DEL USUARIO: ${pregunta.trim()}`,
@@ -766,7 +894,10 @@ export class FlowyIA {
       const primero = candidatos[0]!.tema;
       const noSabe = NO_SABE.test(texto);
       if (noSabe) {
-        return { reply: texto, suggestions: candidatos.slice(0, 3).map((c) => c.tema.canonical), kind: 'fallback', generated: true };
+        // Sin ficha que responda: lo dice, ofrece soporte y deja como botones
+        // los temas cercanos y, al final, cómo contactar a soporte.
+        const reply = /soporte/i.test(texto) ? texto : `${texto}\n\n${ofrecerSoporte()}`;
+        return { reply, suggestions: conSoporte(candidatos.slice(0, 2).map((c) => c.tema.canonical)), kind: 'fallback', generated: true };
       }
       fijarTemaCharla(primero.gidx, convId);
       const relacionados = candidatos.slice(1, 4).map((c) => c.tema.canonical);
@@ -795,6 +926,22 @@ export class FlowyIA {
   static tema(gidx: number): TemaKB | null {
     return temaPorGidx(gidx);
   }
+}
+
+/** Pregunta canónica de la ficha «¿Cómo contacto a soporte?» (null si la base no la tiene). */
+export function sugerenciaSoporte(): string | null {
+  return temasKB().find((t) => t.id === 'contactar-soporte')?.canonical ?? null;
+}
+
+/**
+ * Agrega al final el botón de contactar a soporte (si no está ya). Se usa
+ * cuando la IA no tiene ficha para la pregunta: dice que no sabe y ofrece el
+ * contacto.
+ */
+export function conSoporte(sugerencias: string[]): string[] {
+  const soporte = sugerenciaSoporte();
+  if (!soporte || sugerencias.includes(soporte)) return sugerencias;
+  return [...sugerencias, soporte];
 }
 
 /** Minúsculas, sin acentos ni signos: para comparar una pregunta con una canónica. */

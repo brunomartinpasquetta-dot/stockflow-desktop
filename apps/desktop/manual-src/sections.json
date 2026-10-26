@@ -336,22 +336,23 @@
     {
      "heading": "Flowy con inteligencia artificial (opcional y gratis)",
      "paragraphs": [
-      "Flowy puede usar Ollama, una inteligencia artificial gratuita que se instala en la PC. Con ella entiende la pregunta por lo que quiere decir y no sólo por las palabras: 'quiero ver las ventas que hice en un mes' lo lleva directo al Historial de ventas, sin repreguntar.",
-      "Responde con las mismas fichas revisadas de siempre, pero encuentra la correcta mucho más seguido. Funciona sin internet: la IA corre en la misma PC y no manda sus preguntas a ningún lado. Internet sólo hace falta una vez, para descargarla.",
+      "Flowy puede usar Ollama, una inteligencia artificial gratuita que se instala en la PC. Con ella entiende la pregunta por lo que quiere decir y no sólo por las palabras ('quiero ver las ventas que hice en un mes' lo lleva directo al Historial de ventas) y redacta la respuesta con el contenido de sus fichas de ayuda revisadas. Si no tiene una ficha sobre el tema, lo dice y le ofrece el contacto de soporte.",
+      "Funciona sin internet: la IA corre en la misma PC y no manda sus preguntas a ningún lado. Internet sólo hace falta una vez, para descargarla.",
       "En una instalación con varias PC, la IA va en la PC servidor: los puestos la aprovechan sin instalar nada."
      ],
      "steps": [
       "En la PC servidor (o en la única PC), abra Configuración y entre a la pestaña 'Flowy con IA'.",
-      "Elija el modo 'Entender (recomendado)'.",
+      "Tilde el casillero 'IA': el rótulo pasa de 'IA: Desactivada' a 'IA: Activada'.",
       "Si dice 'Ollama: No instalado', toque 'Instalar Ollama'. Se descarga el instalador oficial (pesa alrededor de 1,5 GB) y se instala solo, sin preguntar nada ni pedir permisos de administrador. Espere a que diga 'Ollama: Instalado'.",
-      "Cuando diga 'Ollama: Instalado', toque 'Descargar modelos' (340 MB) y espere a que termine.",
-      "Cuando 'Estado' diga 'Activa', toque 'Probar': Flowy responde una pregunta de prueba y le dice cuánto tardó."
+      "Cuando diga 'Ollama: Instalado', toque 'Descargar modelos' y espere a que termine. Son dos: uno chico (340 MB) y el que redacta las respuestas (1,9 GB).",
+      "Cuando 'Estado' diga 'Activa', toque 'Probar': Flowy responde una pregunta de prueba y le dice cuánto tardó y si la redactó la IA."
      ],
      "tips": [
       "Con una conexión lenta, las descargas pueden tardar una hora o más. Si se cortan, vuelva a tocar el botón: siguen desde donde quedaron.",
       "Después de prender la PC, la primera pregunta puede contestarla el Flowy de siempre mientras la IA se carga en memoria; las siguientes ya van con IA.",
-      "El modo 'Conversar (en prueba)' hace que la IA redacte la respuesta con sus palabras. En PCs sin placa de video tarda entre 20 y 60 segundos y a veces se equivoca: por ahora no se recomienda.",
-      "Para dejar de usarla, elija 'Apagado': Flowy vuelve a responder como siempre."
+      "Mientras falte descargar el modelo que redacta, Flowy responde con la ficha del tema que encontró. Con el modelo descargado, la respuesta aparece a medida que la IA la escribe; en una PC sin placa de video puede tardar varios segundos en empezar a aparecer.",
+      "Debajo de cada respuesta redactada por la IA aparece un aviso: revise los pasos antes de hacer cambios importantes.",
+      "Para dejar de usarla, destilde 'IA': Flowy vuelve a responder como siempre."
      ]
     }
    ]

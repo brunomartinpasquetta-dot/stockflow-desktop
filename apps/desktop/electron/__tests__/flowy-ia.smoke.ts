@@ -4,11 +4,14 @@
  *   pnpm --filter @stockflow/desktop test:flowy-ia
  *
  * Qué se cuida:
- *  - Apagada (lo que viene de fábrica), Flowy responde igual que siempre.
- *  - "entender": elige el tema por significado y responde la ficha curada.
+ *  - Desactivada (lo que viene de fábrica), Flowy responde igual que siempre.
+ *  - Activada sin el modelo de redacción: elige el tema por significado y
+ *    responde la ficha curada.
  *  - El índice se guarda y se reutiliza (no se recalcula en cada arranque).
- *  - "conversar": redacta, entrega el texto de a pedazos y deja la charla en
- *    el tema (después "guiame" funciona).
+ *  - Activada con el modelo: redacta, entrega el texto de a pedazos y deja la
+ *    charla en el tema (después "guiame" funciona); sin ficha, dice que no
+ *    sabe y ofrece el contacto de soporte.
+ *  - Configuraciones de la 1.18 ('entender'/'conversar', qwen3:1.7b) migran.
  *  - Si Ollama falla o no está, NUNCA rompe: responde el motor.
  *  - Configurar/descargar/instalar exige permiso y no pasa desde la red ni desde internet.
  */
@@ -19,7 +22,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { answerChat, lastResolved, temasKB } from '../assistant/engine';
-import { esSeguimientoReferencial, FlowyIA, limpiarRespuesta } from '../assistant/ia/flowyIA';
+import {
+  esSeguimientoReferencial,
+  FlowyIA,
+  limpiarRespuesta,
+  MODELO_CHAT_POR_DEFECTO,
+  ofrecerSoporte,
+  sugerenciaSoporte,
+} from '../assistant/ia/flowyIA';
 import { ARGUMENTOS_INSTALACION_SILENCIOSA, prepararArchivosOllama } from '../assistant/ia/instalador';
 import { OllamaClient } from '../assistant/ia/ollama';
 import { IndiceSemantico } from '../assistant/ia/semantico';
@@ -59,6 +69,12 @@ interface OllamaFalso {
   llamadasEmbed: number;
   textosEmbebidos: number;
   chatFalla: boolean;
+  /** Consultas al modelo de redacción (/api/chat). */
+  chats: number;
+  /** Lo último que se le mandó al modelo de redacción (mensaje del usuario). */
+  ultimoPrompt: string;
+  /** Modelos cuya descarga tarda (para ver qué pasa mientras bajan). */
+  pullLento: Set<string>;
   cerrar: () => Promise<void>;
 }
 
@@ -69,7 +85,7 @@ async function leerCuerpo(req: IncomingMessage): Promise<Record<string, unknown>
 }
 
 async function levantarOllamaFalso(modelos: string[]): Promise<OllamaFalso> {
-  const estado = { modelos: new Set(modelos), cargados: new Set<string>(), llamadasEmbed: 0, textosEmbebidos: 0, chatFalla: false };
+  const estado = { modelos: new Set(modelos), cargados: new Set<string>(), llamadasEmbed: 0, textosEmbebidos: 0, chatFalla: false, chats: 0, ultimoPrompt: '', pullLento: new Set<string>() };
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
     void (async () => {
       const json = (obj: unknown, code = 200): void => {
@@ -85,6 +101,11 @@ async function levantarOllamaFalso(modelos: string[]): Promise<OllamaFalso> {
       const modelo = String(body.model ?? '');
       if (req.url === '/api/embed') {
         if (!estado.modelos.has(modelo)) return json({ error: `model "${modelo}" not found` }, 404);
+        // keep_alive 0 sin textos = sacarlo de memoria (como Ollama).
+        if (body.keep_alive === 0 && Array.isArray(body.input) && body.input.length === 0) {
+          estado.cargados.delete(modelo);
+          return json({ model: modelo, embeddings: [] });
+        }
         const input = Array.isArray(body.input) ? (body.input as string[]) : [String(body.input)];
         estado.llamadasEmbed++;
         estado.textosEmbebidos += input.length;
@@ -93,12 +114,21 @@ async function levantarOllamaFalso(modelos: string[]): Promise<OllamaFalso> {
       }
       if (req.url === '/api/chat') {
         if (!estado.modelos.has(modelo)) return json({ error: `model "${modelo}" not found` }, 404);
+        if (body.keep_alive === 0 && Array.isArray(body.messages) && body.messages.length === 0) {
+          estado.cargados.delete(modelo);
+          return json({ model: modelo, message: { role: 'assistant', content: '' }, done: true, done_reason: 'unload' });
+        }
+        estado.chats++;
         if (estado.chatFalla) return json({ error: 'se quedó sin memoria' }, 500);
         estado.cargados.add(modelo);
         const msgs = (body.messages as { role: string; content: string }[]) ?? [];
         const ultimo = msgs[msgs.length - 1]?.content ?? '';
+        if (!/^hola$/.test(ultimo)) estado.ultimoPrompt = ultimo;
         const titulo = /\[1\] (.+)/.exec(ultimo)?.[1] ?? 'sin ficha';
-        const pedazos = ['Respuesta de prueba ', `sobre «${titulo}».`, '\n\n1. Primer paso.\n2. Segundo paso.'];
+        // Pregunta marcada «sinficha»: el modelo avisa que no sabe (como pide el prompt).
+        const pedazos = /PREGUNTA DEL USUARIO: .*sinficha/.test(ultimo)
+          ? ['No tengo esa información ', 'en las fichas de ayuda.']
+          : ['Respuesta de prueba ', `sobre «${titulo}».`, '\n\n1. Primer paso.\n2. Segundo paso.'];
         if (body.stream) {
           res.writeHead(200, { 'content-type': 'application/x-ndjson' });
           for (const p of pedazos) {
@@ -114,7 +144,7 @@ async function levantarOllamaFalso(modelos: string[]): Promise<OllamaFalso> {
         res.writeHead(200, { 'content-type': 'application/x-ndjson' });
         res.write(JSON.stringify({ status: 'pulling manifest' }) + '\n');
         res.write(JSON.stringify({ status: 'downloading', total: 100, completed: 50 }) + '\n');
-        await new Promise((r) => setTimeout(r, 30));
+        await new Promise((r) => setTimeout(r, estado.pullLento.has(modelo) ? 1500 : 30));
         res.write(JSON.stringify({ status: 'downloading', total: 100, completed: 100 }) + '\n');
         estado.modelos.add(modelo);
         res.end(JSON.stringify({ status: 'success' }) + '\n');
@@ -145,6 +175,15 @@ async function levantarOllamaFalso(modelos: string[]): Promise<OllamaFalso> {
     set chatFalla(v: boolean) {
       estado.chatFalla = v;
     },
+    get chats() {
+      return estado.chats;
+    },
+    get ultimoPrompt() {
+      return estado.ultimoPrompt;
+    },
+    get pullLento() {
+      return estado.pullLento;
+    },
     cerrar: () => new Promise<void>((r) => server.close(() => r())),
   } as OllamaFalso;
 }
@@ -152,7 +191,8 @@ async function levantarOllamaFalso(modelos: string[]): Promise<OllamaFalso> {
 /* ──────────────────────────────── pruebas ──────────────────────────────── */
 
 const EMB = 'embed-falso:1';
-const CHAT = 'qwen3:1.7b';
+const CHAT = MODELO_CHAT_POR_DEFECTO;
+const CHAT_AUSENTE = 'chat-ausente:1';
 // Umbrales para el embedding de juguete (los reales están calibrados para embeddinggemma).
 const UMBRALES = { seguro: 0.6, ventaja: 0, minimo: 0.3 };
 const dirs: string[] = [];
@@ -171,23 +211,24 @@ async function main(): Promise<void> {
   const falso = await levantarOllamaFalso([EMB, CHAT]);
   const cliente = new OllamaClient({ baseUrl: falso.url });
 
-  console.log('\n── Apagada (de fábrica) ──');
+  console.log('\n── Desactivada (de fábrica) ──');
   {
     const ia = new FlowyIA({ userDataDir: nuevoDir(), cliente, umbrales: UMBRALES, log: () => {}, rutaIndiceBase: null });
-    check(ia.getConfig().modo === 'apagado', 'viene apagada');
+    check(ia.getConfig().activada === false, 'viene desactivada');
     check(!ia.activa(), 'no está activa');
     check((await ia.responder('donde veo las ventas registradas', 'a1', null)) === null, 'responder() devuelve null: contesta el motor');
   }
 
-  console.log('\n── Modo "entender" ──');
+  console.log('\n── Activada, sin el modelo de redacción ──');
   const dirEntender = nuevoDir();
   {
     const ia = new FlowyIA({ userDataDir: dirEntender, cliente, umbrales: UMBRALES, log: () => {}, rutaIndiceBase: null });
-    await ia.configurar({ modo: 'entender', url: falso.url, modeloEmbeddings: EMB });
+    await ia.configurar({ activada: true, url: falso.url, modeloEmbeddings: EMB, modeloChat: CHAT_AUSENTE });
     await ia.preparar();
     const e = await ia.estado();
     check(e.indice.estado === 'listo' && e.indice.vectores > 400, 'arma el índice', `${e.indice.estado}, ${e.indice.vectores} vectores`);
-    check(ia.activa() && !ia.redacta(), 'activa y sin redactar');
+    check(e.activada && !e.modelos.chat.descargado && e.modelos.embeddings.descargado, 'el estado dice: activada, falta el modelo de redacción');
+    check(ia.activa() && !ia.redacta(), 'activa y sin redactar (responde la ficha del tema)');
     const r = await ia.responder('donde veo las ventas registradas', 'e1', null);
     check(r?.kind === 'intent' && lastResolved('e1')?.id === 'historial-ventas', 'elige el tema por significado y responde la ficha', lastResolved('e1')?.id ?? 'nada');
     check(!r?.generated, 'la ficha es texto curado, no redactado');
@@ -209,7 +250,7 @@ async function main(): Promise<void> {
     const rutaBase = join(dirEntender, 'flowy-ia-indice.json');
     const antes = falso.textosEmbebidos;
     const ia = new FlowyIA({ userDataDir: nuevoDir(), cliente, umbrales: UMBRALES, log: () => {}, rutaIndiceBase: rutaBase });
-    await ia.configurar({ modo: 'entender', url: falso.url, modeloEmbeddings: EMB });
+    await ia.configurar({ activada: true, url: falso.url, modeloEmbeddings: EMB, modeloChat: CHAT_AUSENTE });
     await ia.preparar();
     const calculados = falso.textosEmbebidos - antes;
     check(ia.activa() && calculados <= 6, 'con el índice base, la PC sólo calcula las frases testigo', `${calculados} frases`);
@@ -223,7 +264,7 @@ async function main(): Promise<void> {
     writeFileSync(rutaRara, JSON.stringify(baseRara));
     const antes2 = falso.textosEmbebidos;
     const ia2 = new FlowyIA({ userDataDir: nuevoDir(), cliente, umbrales: UMBRALES, log: () => {}, rutaIndiceBase: rutaRara });
-    await ia2.configurar({ modo: 'entender', url: falso.url, modeloEmbeddings: EMB });
+    await ia2.configurar({ activada: true, url: falso.url, modeloEmbeddings: EMB, modeloChat: CHAT_AUSENTE });
     await ia2.preparar();
     check(ia2.activa() && falso.textosEmbebidos - antes2 > 400, 'si la base no coincide con el modelo, la descarta y arma todo', `${falso.textosEmbebidos - antes2} frases`);
   }
@@ -240,33 +281,97 @@ async function main(): Promise<void> {
     check(idxB.tamaño === 4 && falso.textosEmbebidos - antes === 1 + 3, 'y al armar calcula sólo esa (más las 3 testigo)', `${falso.textosEmbebidos - antes} frases`);
   }
 
-  console.log('\n── Modo "conversar" ──');
+  console.log('\n── Activada con el modelo de redacción ──');
   {
     const ia = new FlowyIA({ userDataDir: nuevoDir(), cliente, umbrales: UMBRALES, log: () => {}, rutaIndiceBase: null });
-    await ia.configurar({ modo: 'conversar', url: falso.url, modeloEmbeddings: EMB });
+    await ia.configurar({ activada: true, url: falso.url, modeloEmbeddings: EMB, modeloChat: CHAT });
     await ia.preparar();
     check(ia.redacta(), 'redacta (tiene el modelo de chat)');
-    const sinCargar = await ia.responder('como abro la caja con el saldo inicial', 'c0', null);
+    const sinCargar = await ia.responder('como abro la caja del dia con el saldo inicial', 'c0', null);
     check(sinCargar?.kind === 'intent' && !sinCargar.generated, 'con el modelo de chat todavía sin cargar, contesta la ficha al instante');
     await ia.precalentar();
     const pedazos: string[] = [];
-    const r = await ia.responder('como abro la caja con el saldo inicial', 'c1', null, (t) => pedazos.push(t));
+    const r = await ia.responder('como abro la caja del dia con el saldo inicial', 'c1', null, (t) => pedazos.push(t));
     check(Boolean(r?.generated) && /Respuesta de prueba/.test(r?.reply ?? ''), 'la respuesta la redacta la IA', r?.reply.slice(0, 60));
     check(pedazos.length >= 3 && pedazos[pedazos.length - 1]!.length > pedazos[0]!.length, 'el texto llega de a pedazos', `${pedazos.length} pedazos`);
     const guia = answerChat('guiame', 'c1');
     check(Boolean(guia && /Paso 1 de/.test(guia.reply)), 'después, "guiame" sigue con los pasos de ese tema', guia?.reply.slice(0, 40));
 
     falso.chatFalla = true;
-    const r2 = await ia.responder('como abro la caja con el saldo inicial', 'c2', null);
+    const r2 = await ia.responder('como abro la caja del dia con el saldo inicial', 'c2', null);
     check(r2?.kind === 'intent' && !r2.generated, 'si el modelo falla, responde la ficha curada');
     falso.chatFalla = false;
+
+    const soporte = sugerenciaSoporte();
+    check(soporte === '¿Cómo contacto a soporte?', 'la base tiene la ficha de contactar a soporte', soporte ?? 'no está');
+    const r3 = await ia.responder('como abro la caja sinficha', 'c3', null);
+    check(
+      r3?.kind === 'fallback' && Boolean(r3.generated) && r3.suggestions[r3.suggestions.length - 1] === soporte,
+      'si el modelo dice que no sabe, la respuesta ofrece el contacto de soporte',
+      `${r3?.kind} · ${r3?.suggestions.join(' | ')}`,
+    );
+    check(
+      Boolean(r3?.reply.startsWith('No tengo esa información')) && Boolean(r3?.reply.endsWith(ofrecerSoporte())) && ofrecerSoporte().includes(soporte ?? '§'),
+      'y el texto dice que no sabe y cómo pedir ayuda a soporte',
+      r3?.reply,
+    );
+
+    // Clic en un botón (la pregunta exacta de una ficha): se muestra la ficha tal cual, sin redactar.
+    const tema = temasKB().find((t) => t.id === 'contactar-soporte')!;
+    const antesChat = falso.chats;
+    const clic = await ia.responder(tema.canonical, 'c4', null);
+    check(
+      clic?.kind === 'intent' && !clic.generated && lastResolved('c4')?.id === 'contactar-soporte' && clic.reply.includes(tema.answer.slice(0, 30)),
+      'el clic en «¿Cómo contacto a soporte?» muestra esa ficha tal cual (no la redacta)',
+      clic?.reply.slice(0, 60),
+    );
+    check(falso.chats === antesChat, 'y no le pregunta nada al modelo de redacción', `${falso.chats - antesChat} consultas`);
+
+    // El tema anterior se le cuenta al modelo sólo en un seguimiento («¿y para borrarlo?»).
+    await ia.responder('como abro la caja del dia con el saldo inicial', 'c5', null);
+    await ia.responder('como hago una venta con tarjeta', 'c5', null);
+    check(!/charla anterior/.test(falso.ultimoPrompt), 'una pregunta nueva no arrastra el tema anterior al modelo', falso.ultimoPrompt.slice(-80));
+    await ia.responder('y despues como la cierro', 'c5', null);
+    check(/charla anterior/.test(falso.ultimoPrompt), 'un seguimiento sí le cuenta al modelo de qué venía la charla', falso.ultimoPrompt.slice(-120));
+
+    // Desactivarla libera la memoria de la PC enseguida.
+    check(falso.cargados.has(CHAT) && falso.cargados.has(EMB), 'con la IA en uso, los dos modelos están en memoria', [...falso.cargados].join(', '));
+    await ia.configurar({ activada: false });
+    check(!falso.cargados.has(CHAT) && !falso.cargados.has(EMB), 'al desactivarla, los dos modelos salen de la memoria', [...falso.cargados].join(', ') || 'ninguno');
+    check((await ia.responder('como hago una venta con tarjeta', 'c6', null)) === null, 'y Flowy vuelve a responder con el motor de siempre');
+  }
+
+  console.log('\n── Migración de la configuración de la 1.18 ──');
+  {
+    check(MODELO_CHAT_POR_DEFECTO === 'qwen3.5:2b-q4_K_M', 'el modelo de redacción de fábrica es qwen3.5:2b-q4_K_M (medido: el que menos inventa y el más rápido)');
+    for (const [modo, esperado] of [
+      ['entender', true],
+      ['conversar', true],
+      ['apagado', false],
+    ] as const) {
+      const d = nuevoDir();
+      writeFileSync(join(d, 'flowy-ia.json'), JSON.stringify({ modo, url: falso.url, modeloEmbeddings: EMB, modeloChat: 'qwen3:1.7b' }));
+      const ia = new FlowyIA({ userDataDir: d, cliente, umbrales: UMBRALES, log: () => {}, rutaIndiceBase: null });
+      const c = ia.getConfig();
+      const guardada = JSON.parse(readFileSync(join(d, 'flowy-ia.json'), 'utf8')) as { modo?: string; activada?: boolean; modeloChat?: string };
+      check(
+        c.activada === esperado && c.modeloChat === MODELO_CHAT_POR_DEFECTO && c.url === falso.url && c.modeloEmbeddings === EMB,
+        `modo '${modo}' + qwen3:1.7b → activada=${esperado} con el modelo de redacción nuevo`,
+        `${c.activada} ${c.modeloChat}`,
+      );
+      check(guardada.activada === esperado && guardada.modo === undefined && guardada.modeloChat === c.modeloChat, 'y la configuración queda guardada con la forma nueva');
+    }
+    const d = nuevoDir();
+    writeFileSync(join(d, 'flowy-ia.json'), JSON.stringify({ activada: true, url: falso.url, modeloEmbeddings: EMB, modeloChat: 'otro-modelo:x' }));
+    const ia = new FlowyIA({ userDataDir: d, cliente, umbrales: UMBRALES, log: () => {}, rutaIndiceBase: null });
+    check(ia.getConfig().activada && ia.getConfig().modeloChat === 'otro-modelo:x', 'una configuración nueva con otro modelo se respeta');
   }
 
   console.log('\n── Descarga de modelos ──');
   {
     falso.modelos.delete(CHAT);
     const ia = new FlowyIA({ userDataDir: nuevoDir(), cliente, umbrales: UMBRALES, log: () => {}, rutaIndiceBase: null });
-    await ia.configurar({ modo: 'conversar', url: falso.url, modeloEmbeddings: EMB });
+    await ia.configurar({ activada: true, url: falso.url, modeloEmbeddings: EMB, modeloChat: CHAT });
     await ia.preparar();
     check(!(await ia.estado()).modelos.chat.descargado, 'detecta que falta el modelo de chat');
     check(!ia.redacta(), 'sin el modelo no intenta redactar');
@@ -274,12 +379,34 @@ async function main(): Promise<void> {
     const limite = Date.now() + 5000;
     while (Date.now() < limite && !(await ia.estado()).modelos.chat.descargado) await new Promise((r) => setTimeout(r, 50));
     check((await ia.estado()).modelos.chat.descargado, 'lo descarga');
+
+    // PC nueva: faltan los dos. Apenas baja el de significado, Flowy ya responde con la ficha
+    // mientras baja el de redacción; al terminar, redacta.
+    falso.modelos.delete(EMB);
+    falso.modelos.delete(CHAT);
+    falso.pullLento.add(CHAT);
+    const ia2 = new FlowyIA({ userDataDir: nuevoDir(), cliente, umbrales: UMBRALES, log: () => {}, rutaIndiceBase: null });
+    await ia2.configurar({ activada: true, url: falso.url, modeloEmbeddings: EMB, modeloChat: CHAT });
+    await ia2.preparar();
+    check(!ia2.activa(), 'sin modelos no está activa');
+    ia2.descargarModelos();
+    let activaAntes = false;
+    const lim2 = Date.now() + 8000;
+    while (Date.now() < lim2) {
+      const e2 = await ia2.estado();
+      if (ia2.activa() && !e2.modelos.chat.descargado) activaAntes = true;
+      if (e2.modelos.chat.descargado && ia2.activa()) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    check(activaAntes, 'responde con la ficha mientras baja el modelo de redacción');
+    check(ia2.activa() && ia2.redacta(), 'y al terminar la descarga, redacta');
+    falso.pullLento.clear();
   }
 
   console.log('\n── Canales del asistente ──');
   {
     const ia = new FlowyIA({ userDataDir: nuevoDir(), cliente, umbrales: UMBRALES, log: () => {}, rutaIndiceBase: null });
-    await ia.configurar({ modo: 'conversar', url: falso.url, modeloEmbeddings: EMB });
+    await ia.configurar({ activada: true, url: falso.url, modeloEmbeddings: EMB, modeloChat: CHAT });
     await ia.preparar();
     await ia.precalentar();
     let rol: 'admin' | 'seller' = 'admin';
@@ -293,7 +420,7 @@ async function main(): Promise<void> {
       flowyIA: ia,
     } as unknown as HandlerDeps;
     const h = buildAssistantHandlers(deps);
-    const ask = (await h['assistant:ask']!({ messages: [{ role: 'user', content: 'como abro la caja con el saldo inicial' }], conversationId: 'h1' })) as {
+    const ask = (await h['assistant:ask']!({ messages: [{ role: 'user', content: 'como abro la caja del dia con el saldo inicial' }], conversationId: 'h1' })) as {
       ok: boolean;
       data: { pendiente?: string };
     };
@@ -310,8 +437,38 @@ async function main(): Promise<void> {
     const saludo = (await h['assistant:ask']!({ messages: [{ role: 'user', content: 'hola' }], conversationId: 'h2' })) as { data: { reply: string; pendiente?: string } };
     check(!saludo.data.pendiente && /Flowy/.test(saludo.data.reply), 'la charla ("hola") la sigue contestando el motor al instante');
 
+    const ajena = (await h['assistant:ask']!({ messages: [{ role: 'user', content: 'receta de milanesa napolitana' }], conversationId: 'h3' })) as {
+      data: { reply: string; suggestions: string[]; pendiente?: string };
+    };
+    let finalAjena = ajena.data;
+    if (ajena.data.pendiente) {
+      const limite2 = Date.now() + 5000;
+      while (Date.now() < limite2) {
+        const s = (await h['assistant:seguir']!({ id: ajena.data.pendiente })) as unknown as { data: { listo: boolean; reply: string; suggestions: string[] } };
+        if (s.data.listo) {
+          finalAjena = s.data;
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    }
+    check(
+      Boolean(sugerenciaSoporte()) && finalAjena.suggestions[finalAjena.suggestions.length - 1] === sugerenciaSoporte() && /no lo tengo claro/.test(finalAjena.reply),
+      'una pregunta sin ficha: dice que no sabe y ofrece el contacto de soporte (último botón)',
+      `${finalAjena.reply.slice(0, 50)} · ${finalAjena.suggestions.join(' | ')}`,
+    );
+    const conSoporteRepetido = finalAjena.suggestions.filter((s) => s === sugerenciaSoporte()).length;
+    check(conSoporteRepetido === 1, 'el botón de soporte aparece una sola vez', String(conSoporteRepetido));
+
+    const prueba = (await h['assistant:iaProbar']!(undefined)) as { ok: boolean; data: { ia: boolean; redactada: boolean; reply: string } };
+    check(
+      prueba.ok && prueba.data.ia && prueba.data.redactada && /Respuesta de prueba/.test(prueba.data.reply),
+      '«Probar» con el modelo de redacción: mide una respuesta redactada de verdad',
+      JSON.stringify(prueba.data).slice(0, 80),
+    );
+
     rol = 'seller';
-    const denegado = (await h['assistant:iaConfigurar']!({ modo: 'apagado' })) as { ok: boolean };
+    const denegado = (await h['assistant:iaConfigurar']!({ activada: false })) as { ok: boolean };
     check(!denegado.ok, 'un vendedor no puede cambiar la configuración de la IA');
     const estadoVendedor = (await h['assistant:iaEstado']!(undefined)) as { ok: boolean };
     check(estadoVendedor.ok, 'pero sí puede ver el estado');
@@ -339,7 +496,7 @@ async function main(): Promise<void> {
     );
     check(!esSeguimientoReferencial('como cierro el dia') && !esSeguimientoReferencial('backup'), 'una pregunta corta nueva NO se pega al tema anterior');
     const iaC = new FlowyIA({ userDataDir: nuevoDir(), cliente, umbrales: UMBRALES, log: () => {}, rutaIndiceBase: null });
-    await iaC.configurar({ modo: 'entender', url: falso.url, modeloEmbeddings: EMB });
+    await iaC.configurar({ activada: true, url: falso.url, modeloEmbeddings: EMB, modeloChat: CHAT_AUSENTE });
     await iaC.preparar();
     const tema = temasKB().find((t) => t.id === 'cerrar-caja')!;
     await iaC.responder('como hago una venta', 'clic-1', null);

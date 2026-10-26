@@ -175,7 +175,8 @@ export class OllamaClient {
         model: modelo,
         messages: mensajes,
         stream: streaming,
-        // Los modelos "que piensan" (qwen3) contestan directo: más rápido.
+        // Los modelos "que piensan" (qwen3, qwen3.5) contestan directo: más
+        // rápido. docs.ollama.com/api/chat: «`false` requests no thinking output».
         think: false,
         keep_alive: opts.keepAlive ?? '10m',
         options: opts.opciones ?? {},
@@ -221,6 +222,29 @@ export class OllamaClient {
       }
     });
     return { texto, tokensSalida, tokensEntrada, ms: Date.now() - inicio };
+  }
+
+  /**
+   * Saca un modelo de la memoria ya mismo (libera la RAM de la PC). Con
+   * `keep_alive: 0` y sin nada que procesar: docs.ollama.com/api/chat
+   * («`0` to unload immediately») y docs.ollama.com/faq («use the keep_alive
+   * parameter with the /api/generate and /api/chat API endpoints»); para los
+   * modelos de embeddings, /api/embed con la lista vacía hace lo mismo
+   * (probado con Ollama 0.40.11). Nunca lanza.
+   */
+  async sacarDeMemoria(modelo: string, tipo: 'chat' | 'embed', timeoutMs = 5000): Promise<void> {
+    try {
+      const body = tipo === 'chat' ? { model: modelo, messages: [], stream: false, keep_alive: 0 } : { model: modelo, input: [], keep_alive: 0 };
+      const res = await this.pedir(tipo === 'chat' ? '/api/chat' : '/api/embed', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        timeoutMs,
+      });
+      await res.text();
+    } catch {
+      /* si Ollama no está o no lo tenía cargado, no hay nada que liberar */
+    }
   }
 
   /** Descarga un modelo (se puede cortar y retomar: Ollama guarda lo bajado). */

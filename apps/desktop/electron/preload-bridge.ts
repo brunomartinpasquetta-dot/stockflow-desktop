@@ -410,7 +410,7 @@ export function createApiBridge(
       iaDescargar: () => c<EstadoIADTO>('assistant:iaDescargar'),
       iaInstalarOllama: () => c<EstadoInstalacionOllamaDTO>('assistant:iaInstalarOllama'),
       iaPrecalentar: () => c<{ ok: true }>('assistant:iaPrecalentar'),
-      iaProbar: () => c<{ ms: number; ia: boolean; reply: string }>('assistant:iaProbar'),
+      iaProbar: () => c<{ ms: number; ia: boolean; redactada: boolean; reply: string }>('assistant:iaProbar'),
     },
     onboarding: {
       status: () => c<OnboardingStatusDTO>('onboarding:status'),
