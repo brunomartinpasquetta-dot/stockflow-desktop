@@ -128,7 +128,7 @@ export function GlobalSearchBar() {
     }
   }
   return (
-    <div ref={containerRef} className="relative w-64 shrink-0">
+    <div ref={containerRef} className="relative w-64 shrink-0 movil:w-auto movil:min-w-0 movil:flex-1">
       <Command shouldFilter={false} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
         {/* Barra */}
         <div className="relative flex items-center">

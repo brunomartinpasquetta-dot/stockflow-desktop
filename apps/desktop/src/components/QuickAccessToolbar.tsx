@@ -91,7 +91,9 @@ export function QuickAccessToolbar() {
   }
 
   return (
-    <div data-chrome="toolbar" className="flex h-20 shrink-0 items-center gap-2 overflow-x-auto border-b bg-card px-3 md:overflow-x-visible">
+    // En el celular (navegador, < 1024 px) esta barra se reemplaza por los
+    // accesos grandes del centro (AccesosMovil, abajo).
+    <div data-chrome="toolbar" className="flex h-20 shrink-0 items-center gap-2 overflow-x-auto border-b bg-card px-3 md:overflow-x-visible movil:hidden">
       {BUTTONS.map((btn) => {
         const enabled = isEnabled(btn.pageKey)
         const active = focusedKey === btn.pageKey
@@ -183,5 +185,47 @@ export function QuickAccessToolbar() {
         <span aria-hidden className="invisible rounded px-1 text-[10px] font-medium">F</span>
       </button>
     </div>
+  )
+}
+
+/**
+ * Accesos grandes del panel principal en el CELULAR o la TABLET (navegador,
+ * menos de 1024 px): la misma lista de la barra de arriba, en mosaico y del
+ * tamaño de un dedo. En la PC no se dibuja (`hidden` salvo `movil:`).
+ * Muestra sólo lo que el usuario puede abrir; lo demás sigue en el menú (☰),
+ * que al tocarlo explica por qué no se puede entrar.
+ */
+export function AccesosMovil() {
+  const { currentUser } = useAuth()
+  const wm = useWindowManager()
+  const puedeAbrir = (pageKey: string): boolean => {
+    const def = WINDOWS[pageKey]
+    if (!def) return false
+    const role: Role | undefined = currentUser?.role
+    if (def.roles && (!role || !def.roles.includes(role))) return false
+    if (def.requires && !hasPermissionFor(currentUser?.permissions, def.requires as PermissionAction)) return false
+    return true
+  }
+  return (
+    <nav
+      aria-label="Accesos"
+      data-testid="accesos-movil"
+      className="hidden grid-cols-3 gap-2 p-3 movil:grid sm:grid-cols-4"
+    >
+      {BUTTONS.filter((b) => puedeAbrir(b.pageKey)).map((btn) => {
+        const Icon = btn.Icon
+        return (
+          <button
+            key={btn.pageKey}
+            type="button"
+            onClick={() => wm.openWindow({ pageKey: btn.pageKey })}
+            className="flex min-h-[88px] flex-col items-center justify-center gap-1.5 rounded-lg border bg-card px-1 py-2 text-center shadow-sm transition-colors active:bg-accent"
+          >
+            <Icon className="h-7 w-7 text-primary" strokeWidth={1.75} />
+            <span className="text-xs font-medium leading-tight text-foreground">{btn.label}</span>
+          </button>
+        )
+      })}
+    </nav>
   )
 }

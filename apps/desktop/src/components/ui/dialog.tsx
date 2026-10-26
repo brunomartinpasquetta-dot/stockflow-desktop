@@ -41,13 +41,17 @@ const DialogContent = React.forwardRef<
       }}
       className={cn(
         'fixed left-1/2 top-1/2 z-50 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-3 border bg-background p-5 shadow-lg rounded-lg data-[state=open]:animate-fade-in',
+        // Celular / tablet (navegador, < 1024 px): a pantalla completa, con su
+        // propio desplazamiento y respetando la muesca. Gana a los anchos y
+        // altos que cada pantalla le pasa (más específico). En la PC, nada.
+        'movil:inset-0 movil:h-dvh movil:max-h-none movil:w-full movil:max-w-none movil:translate-x-0 movil:translate-y-0 movil:content-start movil:overflow-y-auto movil:rounded-none movil:border-0 movil:p-4 movil:pt-[max(1rem,env(safe-area-inset-top))] movil:pb-[max(1rem,env(safe-area-inset-bottom))]',
         className,
       )}
       {...props}
     >
       {children}
-      <DialogPrimitive.Close title="Cerrar" className="absolute right-3 top-3 rounded-sm opacity-60 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring">
-        <X className="h-4 w-4" />
+      <DialogPrimitive.Close title="Cerrar" className="absolute right-3 top-3 rounded-sm opacity-60 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring movil:right-1 movil:top-[max(0.25rem,env(safe-area-inset-top))] movil:flex movil:h-11 movil:w-11 movil:items-center movil:justify-center movil:opacity-80">
+        <X className="h-4 w-4 movil:h-5 movil:w-5" />
         <span className="sr-only">Cerrar</span>
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
@@ -60,7 +64,9 @@ function DialogHeader({ className, ...props }: React.HTMLAttributes<HTMLDivEleme
 }
 
 function DialogFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('flex flex-row justify-end gap-2 pt-2', className)} {...props} />
+  // En el celular (< 640 px) los botones van uno debajo del otro, a todo el
+  // ancho, con el principal (el último) arriba, al alcance del pulgar.
+  return <div className={cn('flex flex-row justify-end gap-2 pt-2 celu:flex-col-reverse celu:items-stretch', className)} {...props} />
 }
 
 const DialogTitle = React.forwardRef<

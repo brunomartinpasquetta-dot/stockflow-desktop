@@ -723,7 +723,9 @@ export function Articulos() {
   return (
     <div className="flex h-full flex-col gap-2">
       {/* Toolbar */}
-      <div className="flex h-12 flex-shrink-0 items-center gap-2 border-b bg-card px-2">
+      {/* Celular / tablet (navegador, < 1024 px): la barra baja a dos renglones
+          (acciones arriba, filtros y buscador abajo). */}
+      <div className="flex h-12 flex-shrink-0 items-center gap-2 border-b bg-card px-2 movil:h-auto movil:flex-wrap movil:py-2">
         <Button
           size="sm"
           onClick={startCreate}
@@ -766,7 +768,7 @@ export function Articulos() {
             Borrar
           </Button>
         )}
-        <div className="mx-2 h-6 w-px bg-border" />
+        <div className="mx-2 h-6 w-px bg-border movil:hidden" />
         <Button size="sm" variant="outline" onClick={handlePrint} title="Imprimir vista actual">
           <Printer className="mr-1 h-4 w-4" />
           Imprimir
@@ -791,12 +793,12 @@ export function Articulos() {
             Utilidad
           </Button>
         )}
-        <div className="flex-1" />
+        <div className="flex-1 movil:h-0 movil:basis-full" />
         <select
           value={brandFilter}
           onChange={(e) => { setBrandFilter(e.target.value); setVerTodas(false) }}
           title="Filtrar por marca"
-          className="h-9 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="h-9 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring movil:min-w-0 movil:flex-1"
         >
           <option value="">Todas las marcas</option>
           {brandOptions.map((b) => (
@@ -809,7 +811,7 @@ export function Articulos() {
           value={familyFilter}
           onChange={(e) => { setFamilyFilter(e.target.value); setVerTodas(false) }}
           title="Filtrar por familia"
-          className="h-9 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="h-9 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring movil:min-w-0 movil:flex-1"
         >
           <option value="">Todas las familias</option>
           {familyOptions.map((f) => (
@@ -818,7 +820,7 @@ export function Articulos() {
             </option>
           ))}
         </select>
-        <div className="relative w-72">
+        <div className="relative w-72 movil:w-full">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 opacity-50" />
           <Input
             ref={searchRef}
@@ -862,7 +864,8 @@ export function Articulos() {
       {/* Grilla */}
       <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <div ref={tableContainerRef} className="min-h-0 flex-1 overflow-auto">
-          <Table className="table-fixed">
+          {/* En el celular cada artículo es una tarjeta (ver movil.css). */}
+          <Table className="table-fixed" data-movil-tarjetas>
             <TableHeader className="sticky top-0 z-10 bg-card">
               <TableRow>
                 <TableHead
@@ -932,18 +935,18 @@ export function Articulos() {
                         (isSel ? 'bg-blue-100/60 dark:bg-blue-900/40' : '')
                       }
                     >
-                      <TableCell className="truncate py-0.5 font-mono text-xs">{a.barcode}</TableCell>
-                      <TableCell className={'truncate py-0.5' + (a.active ? '' : ' text-muted-foreground')} title={a.description}>
+                      <TableCell className="truncate py-0.5 font-mono text-xs celu:order-1">{a.barcode}</TableCell>
+                      <TableCell className={'truncate py-0.5 celu:order-first celu:basis-full celu:whitespace-normal celu:font-medium' + (a.active ? '' : ' text-muted-foreground')} title={a.description}>
                         {!a.active && (
                           <span className="mr-1.5 rounded bg-muted px-1 py-px text-[10px] font-semibold uppercase text-muted-foreground">Baja</span>
                         )}
                         {a.description}
                       </TableCell>
-                      <TableCell className="truncate py-0.5">{a.brand ?? ''}</TableCell>
-                      <TableCell className="truncate py-0.5">
+                      <TableCell className="truncate py-0.5 celu:order-2 celu:text-xs celu:text-muted-foreground">{a.brand ?? ''}</TableCell>
+                      <TableCell className="truncate py-0.5 celu:order-3 celu:text-xs celu:text-muted-foreground">
                         {a.familyId ? (familyName.get(a.familyId) ?? '—') : '—'}
                       </TableCell>
-                      <TableCell className="py-0.5 text-right">
+                      <TableCell className="py-0.5 text-right celu:order-4">
                         <Badge
                           className="px-1.5 py-0"
                           variant={stockBadgeVariant(a.stock, a.minStock, a.idealStock)}
@@ -951,13 +954,13 @@ export function Articulos() {
                           {formatQty(a.stock)}
                         </Badge>
                       </TableCell>
-                      <TableCell className="py-0.5 text-right tabular-nums">
+                      <TableCell className="py-0.5 text-right tabular-nums celu:order-5 celu:ml-auto celu:text-base celu:font-semibold">
                         {formatCurrency(a.listPrice1)}
                       </TableCell>
-                      <TableCell className="py-0.5 text-right tabular-nums text-muted-foreground">
+                      <TableCell className="py-0.5 text-right tabular-nums text-muted-foreground celu:hidden">
                         {formatCurrency(a.listPrice2)}
                       </TableCell>
-                      <TableCell className="py-0.5 text-right tabular-nums text-muted-foreground">
+                      <TableCell className="py-0.5 text-right tabular-nums text-muted-foreground celu:hidden">
                         {formatCurrency(a.listPrice3)}
                       </TableCell>
                     </TableRow>
@@ -979,8 +982,32 @@ export function Articulos() {
           // Con ficha, el alto lo da el contenido hasta un tope: ni aire de más
           // ni barra de scroll si entra todo.
           mode === 'idle' ? 'h-10' : 'max-h-[40%]',
+          // Celular / tablet (navegador, < 1024 px): sin ficha no ocupa lugar; con
+          // ficha va a pantalla completa, con «Volver a la lista» arriba.
+          mode === 'idle'
+            ? 'movil:hidden'
+            : 'movil:fixed movil:inset-0 movil:z-40 movil:h-dvh movil:max-h-none movil:overflow-y-auto movil:rounded-none movil:border-0 movil:pt-[env(safe-area-inset-top)] movil:pb-[env(safe-area-inset-bottom)]',
         )}
       >
+        {mode === 'view' && (
+          <div className="hidden shrink-0 items-center gap-2 border-b bg-background p-2 movil:flex">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setSelectedId(null)
+                setMode('idle')
+              }}
+            >
+              ← Volver a la lista
+            </Button>
+            {canEditArticles && (
+              <Button variant="outline" onClick={startEdit}>
+                <Pencil className="mr-1 h-4 w-4" />
+                Modificar
+              </Button>
+            )}
+          </div>
+        )}
         {mode === 'idle' ? (
           <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
             Seleccione un artículo de la lista o presione <kbd className="mx-1 rounded border bg-muted px-1">Nuevo</kbd>.
@@ -1130,7 +1157,8 @@ function ArticuloForm(props: ArticuloFormProps): React.ReactElement {
           de 28 px, letra chica y menos aire entre filas. */}
       {/* Sin flex-1: el alto lo pone el contenido (la tarjeta tiene el tope) y
           sólo aparece barra de scroll si de verdad no entra. */}
-      <div className="grid min-h-0 grid-cols-12 gap-x-2 gap-y-1.5 overflow-auto [&_input]:h-7 [&_input]:text-xs [&_select]:h-7 [&_select]:text-xs [&_textarea]:text-xs">
+      {/* Celular / tablet: dos columnas (una en el celular); cada campo ocupa una. */}
+      <div className="grid min-h-0 grid-cols-12 gap-x-2 gap-y-1.5 overflow-auto [&_input]:h-7 [&_input]:text-xs [&_select]:h-7 [&_select]:text-xs [&_textarea]:text-xs movil:grid-cols-2 movil:gap-y-3 movil:overflow-visible movil:[&>*]:col-span-1 celu:grid-cols-1">
         {/* Fila 1: id */}
         <Field className="col-span-2" label="Código">
           <Input

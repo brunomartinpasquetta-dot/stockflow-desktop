@@ -1,3 +1,5 @@
+import plugin from 'tailwindcss/plugin'
+
 /** @type {import('tailwindcss').Config} */
 export default {
   // Tema oscuro por CLASE en <html> (no por el sistema operativo): lo elige el
@@ -68,5 +70,15 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    // CELULARES Y TABLETS (acceso remoto y terminal por navegador).
+    // `movil:` actúa SÓLO si la interfaz corre en el navegador (clase `sf-web`
+    // en <html>, la pone el puente web) Y la pantalla mide menos de 1024 px;
+    // `celu:` lo mismo por debajo de 640 px. En la app instalada y en una PC
+    // no cambia nada: la clase no existe ahí y el ancho no alcanza.
+    plugin(({ addVariant }) => {
+      addVariant('movil', '@media (max-width: 1023.98px) { .sf-web & }')
+      addVariant('celu', '@media (max-width: 639.98px) { .sf-web & }')
+    }),
+  ],
 }

@@ -13,11 +13,13 @@ import { cn } from '@/lib/utils'
 
 export function Taskbar() {
   const wm = useWindowManager()
+  // En el celular (navegador, < 1024 px) no hay ventanas que traer al frente:
+  // la barra sólo comería alto de pantalla.
   if (wm.windows.length === 0) {
-    return <div data-chrome="taskbar" className="h-10 shrink-0 border-t bg-muted/40" />
+    return <div data-chrome="taskbar" className="h-10 shrink-0 border-t bg-muted/40 movil:hidden" />
   }
   return (
-    <div data-chrome="taskbar" className="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-t bg-muted/40 px-2">
+    <div data-chrome="taskbar" className="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-t bg-muted/40 px-2 movil:hidden">
       {wm.windows.map((w) => {
         const focused = w.focused && !w.minimized
         return (

@@ -28,6 +28,7 @@ import {
   type GrupoProveedor,
 } from '@/lib/comprasPorProveedor'
 import { cn } from '@/lib/utils'
+import { abrirConUnToqueEnMovil } from '@/lib/movil'
 import { PurchaseDetailDialog } from '@/components/PurchaseDetailDialog'
 import { SinPermiso } from '@/components/SinPermiso'
 import { Badge } from '@/components/ui/badge'
@@ -171,6 +172,7 @@ export function ComprasPorProveedor() {
         key={`${r.origen}-${r.purchaseId}`}
         className={cn('cursor-pointer', voided && 'line-through opacity-60')}
         onDoubleClick={ver}
+        onClick={abrirConUnToqueEnMovil(ver)}
       >
         <TableCell>{formatDate(r.date)}</TableCell>
         <TableCell>

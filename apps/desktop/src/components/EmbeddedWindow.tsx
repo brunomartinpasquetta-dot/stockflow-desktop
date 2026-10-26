@@ -168,15 +168,18 @@ export function EmbeddedWindow() {
         </div>
       )}
       {enNavegador && (
-        <div className="flex shrink-0 items-center gap-3 border-b bg-background px-3 py-2">
+        // En el celular: respeta la muesca (safe-area) y el título se recorta
+        // en vez de empujar el botón fuera de la pantalla.
+        <div className="flex shrink-0 items-center gap-3 border-b bg-background px-3 py-2 movil:gap-2 movil:px-2 movil:py-1 movil:pl-[max(0.5rem,env(safe-area-inset-left))] movil:pr-[max(0.5rem,env(safe-area-inset-right))] movil:pt-[max(0.25rem,env(safe-area-inset-top))]">
           <button
             type="button"
             onClick={() => { window.location.hash = '#/' }}
-            className="flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium hover:bg-accent"
+            className="flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium hover:bg-accent movil:shrink-0 movil:px-3 movil:text-sm"
           >
-            ← Volver al inicio
+            {/* Un solo bloque: el botón separa sus hijos con `gap` y la PC no tiene que cambiar ni un píxel. */}
+            <span>← <span className="celu:hidden">Volver al inicio</span><span className="hidden celu:inline">Inicio</span></span>
           </button>
-          <span className="text-sm font-medium">{def.title}</span>
+          <span className="text-sm font-medium movil:min-w-0 movil:truncate movil:text-base">{def.title}</span>
         </div>
       )}
       {/* REGLA GLOBAL DE FORMULARIOS (pedido de Bruno, 20-ago-2026): cada
@@ -184,8 +187,13 @@ export function EmbeddedWindow() {
           ventana es más chica que el ancho mínimo del módulo, aparece scroll
           horizontal — los elementos NO se apilan ni se desarman. El mínimo
           sale del `minWidth` declarado en el registry (1000 si no declara). */}
-      <div className="min-h-0 flex-1 overflow-auto p-4">
-        <div className="h-full" style={{ minWidth: (def.minWidth ?? 1000) - 32 }}>
+      {/* EXCEPCIÓN de esa regla, SÓLO en el navegador de un celular o una
+          tablet (clase `sf-web` y menos de 1024 px): ahí el ancho de PC
+          obligaba a desplazarse dos pantallas de costado. La pantalla toma el
+          ancho del aparato y cada módulo se acomoda (variantes `movil:`). En
+          la app instalada y en la PC sigue valiendo el mínimo de arriba. */}
+      <div data-modulo-scroll className="min-h-0 flex-1 overflow-auto p-4 movil:p-2 movil:pb-[max(0.5rem,env(safe-area-inset-bottom))] movil:pl-[max(0.5rem,env(safe-area-inset-left))] movil:pr-[max(0.5rem,env(safe-area-inset-right))]">
+        <div className="h-full movil:!min-w-0 movil:h-auto" style={{ minWidth: (def.minWidth ?? 1000) - 32 }}>
         <WindowSelfProvider value={{ extras }}>
           <Suspense fallback={<PageSpinner />}>
             <Component />

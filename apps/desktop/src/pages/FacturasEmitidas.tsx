@@ -30,6 +30,7 @@ import {
   type GrupoCliente,
 } from '@/lib/facturasEmitidas'
 import { cn } from '@/lib/utils'
+import { abrirConUnToqueEnMovil } from '@/lib/movil'
 import { SaleDetailDialog } from '@/components/SaleDetailDialog'
 import { ComprobanteSaldoDialog } from '@/components/FacturaSaldo'
 import { SinPermiso } from '@/components/SinPermiso'
@@ -255,6 +256,11 @@ export function FacturasEmitidas() {
           if (r.saleId) setDetailId(r.saleId)
           else if (sinVenta) setSaldoId(r.voucherId)
         }}
+        // En el celular, con un toque (el doble toque es del zoom).
+        onClick={abrirConUnToqueEnMovil(() => {
+          if (r.saleId) setDetailId(r.saleId)
+          else if (sinVenta) setSaldoId(r.voucherId)
+        })}
         data-testid={deSaldo ? 'fila-factura-saldo' : undefined}
       >
         <TableCell>{formatDate(r.date)}</TableCell>

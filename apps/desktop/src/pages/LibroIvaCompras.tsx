@@ -201,7 +201,7 @@ export function LibroIvaCompras() {
             </Table>
           </div>
           {data.length > 0 && (
-            <div className="grid shrink-0 grid-cols-6 gap-2 border-t bg-muted/30 px-3 py-2 text-sm">
+            <div className="grid shrink-0 grid-cols-6 gap-2 border-t bg-muted/30 px-3 py-2 text-sm movil:grid-cols-2">
               <div className="col-span-1">
                 <span className="text-muted-foreground">Comprobantes: </span>
                 <span className="font-medium tabular-nums">{totals.count}</span>

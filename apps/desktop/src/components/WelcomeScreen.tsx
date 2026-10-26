@@ -91,7 +91,9 @@ export function WelcomeScreen() {
   const stripWidth = state === 'min' ? 46 : 0
 
   return (
-    <div className="relative flex h-full overflow-hidden bg-gradient-to-br from-background to-muted/30">
+    // En el celular (navegador, < 1024 px) el logo cede el lugar a los accesos
+    // grandes (AccesosMovil); WhatsApp es de la app instalada.
+    <div className="relative flex h-full overflow-hidden bg-gradient-to-br from-background to-muted/30 movil:hidden">
       {/* Logo (se comprime cuando el panel abre) */}
       <div className="flex min-w-0 flex-1 items-center justify-center px-8 py-12">
         <LogoMarca

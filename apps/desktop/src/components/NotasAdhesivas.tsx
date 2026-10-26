@@ -153,7 +153,10 @@ export function NotasAdhesivas() {
   if (!currentUser) return null
 
   return (
-    <div ref={capaRef} data-testid="capa-notas" className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+    // En el celular (navegador, < 1024 px) las notas no flotan sobre los accesos:
+    // van una debajo de la otra, después de ellos, y no se arrastran (moverlas
+    // desde el celular cambiaría el lugar donde se ven en la PC).
+    <div ref={capaRef} data-testid="capa-notas" className="pointer-events-none absolute inset-0 z-20 overflow-hidden movil:static movil:flex movil:flex-col movil:gap-3 movil:overflow-visible movil:px-3 movil:pb-3">
       {notas.map((n) => (
         <Nota
           key={n.id}
@@ -239,7 +242,7 @@ function useArrastre(
 
 function SelectorColor({ actual, onElegir }: { actual: ColorNota; onElegir: (c: ColorNota) => void }) {
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center gap-1 movil:gap-2">
       {COLORES.map((c) => (
         <button
           key={c}
@@ -248,7 +251,7 @@ function SelectorColor({ actual, onElegir }: { actual: ColorNota; onElegir: (c: 
           aria-label={`Color ${PAPEL[c].nombre.toLowerCase()}`}
           aria-pressed={actual === c}
           onClick={() => onElegir(c)}
-          className="h-3.5 w-3.5 rounded-full border border-black/30"
+          className="h-3.5 w-3.5 rounded-full border border-black/30 movil:h-8 movil:min-h-0 movil:w-8 movil:min-w-0"
           style={{ background: PAPEL[c].punto, outline: actual === c ? '2px solid rgba(0,0,0,0.55)' : undefined, outlineOffset: 1 }}
         />
       ))}
@@ -312,12 +315,12 @@ function Nota({
     <div
       data-testid="nota"
       data-nota-id={nota.id}
-      className="pointer-events-auto absolute flex flex-col rounded-sm text-neutral-900 shadow-lg"
+      className="pointer-events-auto absolute flex flex-col rounded-sm text-neutral-900 shadow-lg movil:!static movil:!w-full"
       style={{ left: pos.x, top: pos.y, width: ANCHO_NOTA, background: papel.fondo, borderTop: `4px solid ${papel.borde}`, zIndex: arriba ? 1 : undefined }}
     >
       <div
         {...handlers}
-        className={`flex items-center gap-1.5 px-2 pt-1 text-[10px] leading-tight text-neutral-700 ${puedeEscribir ? 'cursor-move touch-none select-none' : ''}`}
+        className={`flex items-center gap-1.5 px-2 pt-1 text-[10px] leading-tight text-neutral-700 movil:pointer-events-none movil:text-xs movil:[&_button]:pointer-events-auto ${puedeEscribir ? 'cursor-move touch-none select-none' : ''}`}
         title={puedeEscribir ? 'Arrastre para mover la nota' : undefined}
       >
         <span className="min-w-0 flex-1 truncate" title={`Nota de ${nota.authorName} · ${formatDateTime(nota.createdAt)}`}>
@@ -419,10 +422,10 @@ function NotaBorrador({
   return (
     <div
       data-testid="nota-borrador"
-      className="pointer-events-auto absolute flex flex-col rounded-sm text-neutral-900 shadow-xl"
+      className="pointer-events-auto absolute flex flex-col rounded-sm text-neutral-900 shadow-xl movil:!static movil:!w-full"
       style={{ left: pos.x, top: pos.y, width: ANCHO_NOTA, background: papel.fondo, borderTop: `4px solid ${papel.borde}` }}
     >
-      <div {...handlers} className="flex cursor-move touch-none select-none items-center gap-1.5 px-2 pt-1 text-[10px] text-neutral-700">
+      <div {...handlers} className="flex cursor-move touch-none select-none items-center gap-1.5 px-2 pt-1 text-[10px] text-neutral-700 movil:pointer-events-none movil:text-xs movil:[&_button]:pointer-events-auto">
         <span className="flex-1 font-semibold">Nota nueva</span>
         <SelectorColor actual={borrador.color} onElegir={(c) => onCambiar({ ...borrador, color: c })} />
       </div>

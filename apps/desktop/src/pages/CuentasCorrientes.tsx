@@ -539,7 +539,7 @@ function CustomerDetail({ customerId, onBack }: { customerId: string; onBack: ()
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between movil:flex-wrap movil:gap-2">
         <div className="flex items-center gap-2">
           <Button variant="ghost" size="icon" onClick={onBack} title="Volver al listado">
             <ArrowLeft className="h-4 w-4" />
@@ -556,7 +556,7 @@ function CustomerDetail({ customerId, onBack }: { customerId: string; onBack: ()
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 movil:flex-wrap">
           <Card>
             <CardContent className="px-4 py-2 text-sm">
               Saldo: <span className="text-lg font-bold tabular-nums">{formatCurrency(balance)}</span>
@@ -680,11 +680,11 @@ function CustomerDetail({ customerId, onBack }: { customerId: string; onBack: ()
         <CardContent className="p-0">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
             <span className="text-sm font-medium">Movimientos</span>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 celu:grid celu:w-full celu:grid-cols-[auto_1fr] celu:gap-2">
               <Label htmlFor="cc-desde" className="text-xs text-muted-foreground">Desde</Label>
-              <Input id="cc-desde" type="date" className="h-7 w-[135px] px-2 text-xs" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+              <Input id="cc-desde" type="date" className="h-7 w-[135px] px-2 text-xs celu:w-full" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
               <Label htmlFor="cc-hasta" className="text-xs text-muted-foreground">Hasta</Label>
-              <Input id="cc-hasta" type="date" className="h-7 w-[135px] px-2 text-xs" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+              <Input id="cc-hasta" type="date" className="h-7 w-[135px] px-2 text-xs celu:w-full" value={toDate} onChange={(e) => setToDate(e.target.value)} />
               {rangeActive && (
                 <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => { setFromDate(''); setToDate('') }}>
                   Todo
@@ -909,8 +909,8 @@ function ClientesTab() {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <div className="relative w-80">
+      <div className="flex items-center justify-between gap-3 movil:flex-wrap">
+        <div className="relative w-80 movil:w-full">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 opacity-50" />
           <Input
             value={busca}
@@ -930,7 +930,8 @@ function ClientesTab() {
       </div>
       <Card>
         <CardContent className="p-0">
-          <Table>
+          {/* En el celular cada cuenta es una tarjeta (ver movil.css). */}
+          <Table data-movil-tarjetas>
             <TableHeader>
               <TableRow>
                 <TableHead>Cliente</TableHead>
@@ -957,11 +958,11 @@ function ClientesTab() {
               ) : (
                 filtrados.map((b) => (
                   <TableRow key={b.customerId} className="cursor-pointer" onClick={() => setSelectedId(b.customerId)}>
-                    <TableCell className="font-medium">{b.customerName}</TableCell>
-                    <TableCell className="text-right tabular-nums">{b.openInvoicesCount}</TableCell>
-                    <TableCell className="text-right text-sm text-muted-foreground">{b.lastPaymentDate ? formatDate(b.lastPaymentDate) : '—'}</TableCell>
-                    <TableCell className="text-right tabular-nums font-medium">{formatCurrency(b.totalDebt)}</TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="font-medium celu:order-first celu:min-w-0 celu:flex-1 celu:basis-[60%]">{b.customerName}</TableCell>
+                    <TableCell className="text-right tabular-nums celu:text-xs" data-etiqueta="Comprobantes:">{b.openInvoicesCount}</TableCell>
+                    <TableCell className="text-right text-sm text-muted-foreground celu:text-xs" data-etiqueta="Último pago:">{b.lastPaymentDate ? formatDate(b.lastPaymentDate) : '—'}</TableCell>
+                    <TableCell className="text-right tabular-nums font-medium celu:order-first celu:ml-auto celu:text-base celu:font-semibold">{formatCurrency(b.totalDebt)}</TableCell>
+                    <TableCell className="text-right celu:ml-auto">
                       <div className="flex items-center justify-end gap-1">
                         <WhatsAppButton phone={b.phone} />
                         <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setSelectedId(b.customerId) }}>

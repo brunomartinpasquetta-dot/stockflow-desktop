@@ -252,7 +252,9 @@ export function AssistantPanel({ screen }: { screen?: string }) {
 
   return (
     <div
-      className="fixed z-50 flex flex-col overflow-hidden rounded-xl border bg-background shadow-2xl"
+      // Celular / tablet (navegador, < 1024 px): Flowy a pantalla completa (las
+      // medidas guardadas de la PC no aplican ahí). En la PC, nada cambia.
+      className="fixed z-50 flex flex-col overflow-hidden rounded-xl border bg-background shadow-2xl movil:!left-0 movil:!top-0 movil:!h-dvh movil:!w-full movil:rounded-none movil:border-0 movil:pb-[env(safe-area-inset-bottom)] movil:pt-[env(safe-area-inset-top)]"
       style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
     >
       {/* Header — arrastrable */}

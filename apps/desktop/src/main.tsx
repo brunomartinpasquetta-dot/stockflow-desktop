@@ -12,6 +12,8 @@ import { queryClient, subscribeToDataChanges } from '@/lib/queryClient'
 import { router } from '@/router'
 import { estaEnOscuro, iniciarTema } from '@/lib/tema'
 import './index.css'
+// Celulares y tablets por el navegador: sólo actúa con la clase `sf-web` (ver el archivo).
+import './movil.css'
 
 // En Windows el puntero blanco del SO se pierde sobre el fondo claro. Marcamos
 // el <html> para aplicar un cursor de alto contraste sólo en esa plataforma

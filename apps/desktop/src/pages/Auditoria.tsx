@@ -87,7 +87,8 @@ export function Auditoria() {
   const rows = logQuery.data ?? []
 
   return (
-    <div className="flex h-full flex-col gap-3 p-4">
+    // En el celular (navegador, < 1024 px) el margen ya lo pone la ventana.
+    <div className="flex h-full flex-col gap-3 p-4 movil:p-0">
       <div className="flex items-center gap-2">
         <ScrollText className="h-5 w-5 text-muted-foreground" />
         <h1 className="text-lg font-semibold">Auditoría del sistema</h1>

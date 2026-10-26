@@ -48,6 +48,8 @@ import {
   Users,
   Wallet,
   Sparkles,
+  Menu,
+  ChevronRight,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -67,6 +69,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 
 interface MenuItem {
@@ -190,6 +193,10 @@ export function MenuBar() {
   const { currentUser, logout } = useAuth()
   const wm = useWindowManager()
   const [openMenu, setOpenMenu] = useState<string | null>(null)
+  // Menú del celular/tablet (navegador, < 1024 px): el mismo GROUPS en una
+  // lista a pantalla completa. En la PC el botón ☰ ni se dibuja.
+  const [menuMovil, setMenuMovil] = useState(false)
+  const [grupoMovil, setGrupoMovil] = useState<string | null>(null)
 
   // Pedidos web esperando confirmación. Se consulta LOCAL (no al catálogo): es
   // instantáneo y no depende de que haya internet en este momento.
@@ -252,15 +259,15 @@ export function MenuBar() {
   }
 
   return (
-    <div data-chrome="menubar" className="flex h-9 shrink-0 items-center gap-1 border-b bg-background px-3">
+    <div data-chrome="menubar" className="flex h-9 shrink-0 items-center gap-1 border-b bg-background px-3 movil:h-auto movil:min-h-[52px] movil:pl-[max(0.75rem,env(safe-area-inset-left))] movil:pr-[max(0.5rem,env(safe-area-inset-right))] movil:pt-[env(safe-area-inset-top)]">
       {/* Logo */}
       <div className="mr-3 flex items-center gap-2">
         <img src={BRANDING.iconSvg} alt="StockFlow" className="h-7 w-7" />
-        <span className="text-sm font-semibold">StockFlow</span>
+        <span className="text-sm font-semibold movil:text-base">StockFlow</span>
       </div>
 
-      {/* Menús */}
-      <div className="flex items-center gap-0.5">
+      {/* Menús (en el celular van dentro del ☰) */}
+      <div className="flex items-center gap-0.5 movil:hidden">
         {GROUPS.map((g) => (
           <DropdownMenu
             key={g.name}
@@ -335,7 +342,7 @@ export function MenuBar() {
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="inline-flex items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-accent"
+              className="inline-flex items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-accent movil:hidden"
             >
               <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/15 text-[11px] font-semibold text-primary">
                 {currentUser.fullName?.charAt(0).toUpperCase() ?? '?'}
@@ -353,6 +360,93 @@ export function MenuBar() {
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+
+      {/* ☰ Celular / tablet (navegador, < 1024 px). En la PC: `hidden`. */}
+      <button
+        type="button"
+        data-testid="menu-movil"
+        onClick={() => setMenuMovil(true)}
+        aria-label="Abrir el menú"
+        className="hidden items-center gap-2 rounded-md border px-3 text-sm font-medium hover:bg-accent movil:inline-flex"
+      >
+        <Menu className="h-5 w-5" />
+        <span>Menú</span>
+      </button>
+      <Dialog open={menuMovil} onOpenChange={setMenuMovil}>
+        <DialogContent className="max-w-md content-start gap-2 overflow-y-auto">
+          <DialogTitle className="pr-10 text-lg">Menú</DialogTitle>
+          <DialogDescription>
+            {currentUser ? `${currentUser.fullName} · ${ROLE_LABELS[currentUser.role]}` : ''}
+          </DialogDescription>
+          <nav aria-label="Menú principal" className="flex flex-col gap-1">
+            {GROUPS.map((g) => {
+              const abierto = grupoMovil === g.name
+              const items = g.items.filter((it) => !it.separator && it.action !== 'exit')
+              return (
+                <div key={g.name} className="rounded-md border">
+                  <button
+                    type="button"
+                    aria-expanded={abierto}
+                    onClick={() => setGrupoMovil(abierto ? null : g.name)}
+                    className="flex w-full items-center justify-between px-3 text-left text-base font-semibold"
+                  >
+                    {g.name}
+                    <ChevronRight className={cn('h-4 w-4 transition-transform', abierto && 'rotate-90')} />
+                  </button>
+                  {abierto && (
+                    <ul className="border-t py-1">
+                      {items.map((it, idx) => {
+                        const enabled = isEnabled(it)
+                        const Icon = it.icon
+                        return (
+                          <li key={`${g.name}-m-${it.label}-${idx}`}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!enabled) {
+                                  avisarSinPermiso(it.label)
+                                  return
+                                }
+                                setMenuMovil(false)
+                                handleSelect(it)
+                              }}
+                              className={cn(
+                                'flex w-full items-center gap-3 px-4 text-left text-[15px] hover:bg-accent active:bg-accent',
+                                !enabled && 'opacity-50',
+                              )}
+                            >
+                              {Icon && <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />}
+                              <span className="flex-1">{it.label}</span>
+                              {it.pageKey === 'pedidos-web' && cantidadPendiente > 0 && (
+                                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1 text-[11px] font-semibold text-white">
+                                  {cantidadPendiente > 99 ? '99+' : cantidadPendiente}
+                                </span>
+                              )}
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                </div>
+              )
+            })}
+          </nav>
+          {currentUser && (
+            <button
+              type="button"
+              onClick={() => {
+                setMenuMovil(false)
+                void logout()
+              }}
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-md border px-3 text-base font-medium hover:bg-accent"
+            >
+              <LogOut className="h-4 w-4" />
+              Cerrar sesión
+            </button>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

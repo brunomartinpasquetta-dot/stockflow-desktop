@@ -30,6 +30,9 @@ const AlertDialogContent = React.forwardRef<
       ref={ref}
       className={cn(
         'fixed left-1/2 top-1/2 z-50 grid w-full max-w-md -translate-x-1/2 -translate-y-1/2 gap-3 border bg-background p-5 shadow-lg rounded-lg data-[state=open]:animate-fade-in',
+        // Celular / tablet (navegador, < 1024 px): una confirmación es corta;
+        // queda centrada pero SIEMPRE dentro de la pantalla. En la PC, nada.
+        'movil:max-h-[calc(100dvh-1.5rem)] movil:w-[calc(100%-1.5rem)] movil:overflow-y-auto movil:p-4',
         className,
       )}
       {...props}
@@ -43,7 +46,7 @@ function AlertDialogHeader({ className, ...props }: React.HTMLAttributes<HTMLDiv
 }
 
 function AlertDialogFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('flex flex-row justify-end gap-2 pt-2', className)} {...props} />
+  return <div className={cn('flex flex-row justify-end gap-2 pt-2 celu:flex-col-reverse celu:items-stretch', className)} {...props} />
 }
 
 const AlertDialogTitle = React.forwardRef<

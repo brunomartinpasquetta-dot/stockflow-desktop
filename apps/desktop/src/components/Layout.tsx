@@ -24,7 +24,7 @@ import { useMdiShortcuts } from '@/lib/useMdiShortcuts'
 import { useDeepLinkRouter } from '@/lib/useDeepLinkRouter'
 import { MenuBar } from '@/components/MenuBar'
 import { OutdatedBanner } from '@/components/OutdatedBanner'
-import { QuickAccessToolbar } from '@/components/QuickAccessToolbar'
+import { AccesosMovil, QuickAccessToolbar } from '@/components/QuickAccessToolbar'
 import { StatusBar } from '@/components/StatusBar'
 import { WelcomeScreen } from '@/components/WelcomeScreen'
 import { Taskbar } from '@/components/Taskbar'
@@ -99,8 +99,11 @@ function LayoutInner() {
       <MenuBar />
       <QuickAccessToolbar />
       <StatusBar />
-      <div className="relative min-h-0 flex-1 overflow-hidden">
+      {/* En el celular (navegador, < 1024 px) el centro se desplaza: muestra
+          los accesos grandes en vez del logo, y debajo las notas. */}
+      <div className="relative min-h-0 flex-1 overflow-hidden movil:overflow-y-auto movil:pb-[env(safe-area-inset-bottom)]">
         <WelcomeScreen />
+        <AccesosMovil />
         <OnboardingCard />
         {/* Notas adhesivas (1.19.0): se pegan con «+ Nota», al lado de Flowy. */}
         <NotasAdhesivas />

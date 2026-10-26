@@ -50,14 +50,16 @@ export function StatusBar() {
   const mm = String(now.getMinutes()).padStart(2, '0')
 
   return (
-    <div data-chrome="statusbar" className="flex h-10 shrink-0 items-center gap-3 border-b bg-background px-3 text-sm">
-      <div className="flex flex-1 items-center gap-2">
+    // En el celular (navegador, < 1024 px) la barra puede ocupar dos renglones y
+    // se guardan la hora y el nombre (el usuario figura en el menú ☰).
+    <div data-chrome="statusbar" className="flex h-10 shrink-0 items-center gap-3 border-b bg-background px-3 text-sm movil:h-auto movil:min-h-[52px] movil:flex-wrap movil:gap-2 movil:px-2 movil:py-1">
+      <div className="flex flex-1 items-center gap-2 movil:min-w-0 celu:basis-full">
         <GlobalSearchBar />
         {/* Asistente virtual Flowy — botón propio, al lado del buscador */}
         <button
           type="button"
           onClick={assistant.show}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-primary/25 bg-primary/10 px-2.5 text-xs font-semibold text-foreground transition-colors hover:bg-primary/20"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-primary/25 bg-primary/10 px-2.5 text-xs font-semibold text-foreground transition-colors hover:bg-primary/20 movil:justify-center"
           title="Abrir el asistente virtual Flowy"
         >
           <img src={BRANDING.iconSvg} alt="" className="h-5 w-5" draggable={false} />
@@ -95,9 +97,9 @@ export function StatusBar() {
         <span>{cashLabel}</span>
       </div>
       <LanStatusIndicator />
-      <div className="font-mono text-xs text-muted-foreground">{hh}:{mm}</div>
+      <div className="font-mono text-xs text-muted-foreground movil:hidden">{hh}:{mm}</div>
       {currentUser && (
-        <div className="flex items-center gap-1.5 text-muted-foreground">
+        <div className="flex items-center gap-1.5 text-muted-foreground movil:hidden">
           <User className="h-3.5 w-3.5" />
           <span>{currentUser.fullName}</span>
         </div>
@@ -124,7 +126,7 @@ function BotonTema() {
       onClick={() => guardarTema(oscuro ? 'claro' : 'oscuro')}
       title={oscuro ? 'Pasar a tema claro' : 'Pasar a tema oscuro'}
       aria-label={oscuro ? 'Pasar a tema claro' : 'Pasar a tema oscuro'}
-      className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring movil:inline-flex movil:items-center movil:justify-center"
     >
       {oscuro ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
     </button>

@@ -364,4 +364,8 @@ export function instalarPuenteWeb(): void {
   const api = createApiBridge('client', lanCfg, io);
   (window as unknown as { stockflow: unknown }).stockflow = api;
   (window as unknown as { __stockflowWeb: boolean }).__stockflowWeb = true;
+  // Marca para el diseño de celulares y tablets (variantes `movil:`/`celu:` de
+  // Tailwind y src/movil.css): sólo existe en el navegador, así la app
+  // instalada no cambia aunque su ventana quede angosta.
+  document.documentElement.classList.add('sf-web');
 }

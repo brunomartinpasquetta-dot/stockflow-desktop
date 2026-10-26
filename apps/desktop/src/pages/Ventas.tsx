@@ -1902,7 +1902,9 @@ function PDV() {
   })
 
   return (
-    <div ref={raizRef} className="flex h-full flex-col gap-2">
+    // Celular / tablet (navegador, < 1024 px; sólo consulta por acceso remoto):
+    // las zonas van una debajo de la otra y la pantalla se desplaza.
+    <div ref={raizRef} className="flex h-full flex-col gap-2 movil:h-auto">
       {esRemoto && (
         <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
@@ -1914,8 +1916,8 @@ function PDV() {
         </div>
       )}
       {/* ── Zona superior: encabezado de la venta ── */}
-      <div className="grid grid-cols-5 gap-3 rounded-lg border bg-card p-2">
-        <div className="col-span-2 flex flex-col gap-1">
+      <div className="grid grid-cols-5 gap-3 rounded-lg border bg-card p-2 movil:grid-cols-2 celu:grid-cols-1">
+        <div className="col-span-2 flex flex-col gap-1 celu:col-span-1">
           <Label>Cliente</Label>
           <Button variant="outline" className="w-full justify-between" onClick={() => setCustomerPickerOpen(true)}>
             <span className="truncate">
@@ -2072,7 +2074,7 @@ function PDV() {
             <Input readOnly value={today} className="bg-muted" />
           </div>
         </div>
-        <div className="col-span-5 flex items-center justify-between text-xs text-muted-foreground">
+        <div className="col-span-5 flex items-center justify-between text-xs text-muted-foreground movil:col-span-2 movil:flex-wrap movil:gap-2 celu:col-span-1">
           <span>Vendedor: {currentUser?.fullName}</span>
           <Badge variant={priceMode === 'gross' ? 'outline' : 'warning'}>
             Modo: Precios {priceMode === 'gross' ? 'con IVA incluido' : 'netos + IVA'}
@@ -2081,9 +2083,9 @@ function PDV() {
       </div>
 
       {/* ── Zona central: carrito ── */}
-      <div className="flex min-h-0 flex-1 flex-col gap-2 rounded-lg border bg-card p-2">
-        <div className="flex items-center gap-2">
-          <div className="relative w-1/2" ref={buscadorRef}>
+      <div className="flex min-h-0 flex-1 flex-col gap-2 rounded-lg border bg-card p-2 movil:flex-none">
+        <div className="flex items-center gap-2 movil:flex-wrap">
+          <div className="relative w-1/2 movil:w-full" ref={buscadorRef}>
             <ShoppingCart className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
             <Input
               ref={barcodeRef}
@@ -2207,8 +2209,8 @@ function PDV() {
           )}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-auto rounded-md border">
-          <table className="w-full text-sm">
+        <div className="min-h-0 flex-1 overflow-auto rounded-md border movil:max-h-[55dvh] movil:min-h-[140px]">
+          <table className="w-full text-sm movil:min-w-[640px]">
             <thead className="sticky top-0 bg-muted">
               <tr className="text-left text-xs uppercase tracking-wide text-muted-foreground">
                 <th className="px-2 py-1.5">Producto</th>
@@ -2332,7 +2334,7 @@ function PDV() {
       </div>
 
       {/* ── Zona inferior: totales + pago ── */}
-      <div className="grid grid-cols-3 gap-3 rounded-lg border bg-card p-2">
+      <div className="grid grid-cols-3 gap-3 rounded-lg border bg-card p-2 movil:grid-cols-2 celu:grid-cols-1">
         {/* totales */}
         <div className="flex flex-col gap-1 text-sm">
           <div className="flex justify-between">
@@ -2497,7 +2499,7 @@ function PDV() {
             altura de todo el panel y dejaba huecos en las otras dos; la lista de
             productos se quedaba sin lugar. Opciones en una línea, botón un poco
             más bajo y los dos secundarios en una sola fila. */}
-        <div className="flex flex-col justify-end gap-1.5">
+        <div className="flex flex-col justify-end gap-1.5 movil:col-span-2 celu:col-span-1">
           {canCobrarQr && (
             <Button
               className="h-10 bg-sky-500 text-white hover:bg-sky-600"

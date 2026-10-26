@@ -44,7 +44,7 @@ function SummaryCard({ label, value, accent }: { label: string; value: string; a
       <CardContent>
         <span
           className={cn(
-            'text-2xl font-semibold tabular-nums',
+            'text-2xl font-semibold tabular-nums movil:text-xl',
             accent === 'income' && 'text-success',
             accent === 'expense' && 'text-destructive',
           )}
@@ -400,7 +400,7 @@ function CajaAbierta({ registerId, onCloseComplete }: { registerId: string; onCl
           «Ingresos del día (todos los medios)», y la plata que NO es efectivo
           a la vista, con UN nombre estándar en toda la app: «Electrónico». Sin
           ese número, al cerrar parecía que había que tipearlo. */}
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-4 gap-3 movil:grid-cols-2">
         <SummaryCard label="Efectivo esperado en el cajón" value={formatCurrency(expected)} accent="main" />
         <SummaryCard label="Ingresos totales" value={formatCurrency(r?.incomeTotal ?? '0')} accent="income" />
         <SummaryCard label="Cobrado electrónico" value={formatCurrency(electronicoDelCierre)} accent="income" />
@@ -443,7 +443,7 @@ function CajaAbierta({ registerId, onCloseComplete }: { registerId: string; onCl
               </TableBody>
             </Table>
             {hasCommission && (
-              <div className="flex items-center justify-between border-t px-4 py-2 text-sm">
+              <div className="flex items-center justify-between border-t px-4 py-2 text-sm movil:flex-wrap movil:gap-2">
                 <span className="text-muted-foreground">
                   Comisión total descontada de los medios de pago
                 </span>
@@ -465,7 +465,7 @@ function CajaAbierta({ registerId, onCloseComplete }: { registerId: string; onCl
       )}
 
       <Card>
-        <CardHeader className="flex-row items-center justify-between">
+        <CardHeader className="flex-row items-center justify-between movil:flex-wrap movil:gap-2">
           <CardTitle>
             Movimientos del día
             {r && (
@@ -474,7 +474,7 @@ function CajaAbierta({ registerId, onCloseComplete }: { registerId: string; onCl
               </span>
             )}
           </CardTitle>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 movil:w-full movil:flex-wrap">
             {/* Filtrar la caja por forma de pago, con el total de lo filtrado
                 al lado: "cuánto entró hoy por transferencia" sin salir de acá. */}
             <Select

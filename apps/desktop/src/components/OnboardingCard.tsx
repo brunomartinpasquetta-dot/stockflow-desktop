@@ -29,7 +29,7 @@ export function OnboardingCard() {
   if (!st || st.hidden) return null
 
   return (
-    <div className="absolute bottom-6 left-6 z-10 w-[340px] rounded-xl border bg-background/95 shadow-xl backdrop-blur">
+    <div className="absolute bottom-6 left-6 z-10 w-[340px] rounded-xl border bg-background/95 shadow-xl backdrop-blur movil:static movil:mx-3 movil:mb-3 movil:w-auto">
       <div className="flex items-center justify-between border-b px-4 py-2.5">
         <div className="text-sm font-bold">
           Primeros pasos

@@ -1,0 +1,142 @@
+/*
+ * CELULARES Y TABLETS — acceso remoto y terminal por navegador (1.19.0).
+ *
+ * Todo este archivo exige la clase `sf-web` en <html>, que pone SÓLO el puente
+ * web (src/web/webBridge.ts): la app instalada nunca la tiene, así que en la
+ * PC y en las ventanas de escritorio no cambia NADA, aunque la ventana quede
+ * angosta. Además exige una pantalla de menos de 1024 px (celular, tablet
+ * parada). La única excepción es el tamaño de letra de los campos en el iPad
+ * acostado (ver al final): Safari agranda la página al tocar un campo con
+ * letra de menos de 16 px.
+ *
+ * Lo particular de cada pantalla va con las variantes `movil:` y `celu:` de
+ * Tailwind (tailwind.config.js); acá van sólo las reglas generales.
+ */
+
+@media (max-width: 1023.98px) {
+  /* La barra de direcciones del celular aparece y desaparece: con 100vh la
+     parte de abajo queda tapada. `dvh` mide lo que realmente se ve. */
+  html.sf-web .h-screen {
+    height: 100dvh;
+  }
+
+  /* Objetivos táctiles de 44 px (lo que piden Apple y Google para el dedo). */
+  html.sf-web button,
+  html.sf-web [role='button'],
+  html.sf-web [role='tab'],
+  html.sf-web [role='menuitem'],
+  html.sf-web [role='option'],
+  html.sf-web [role='combobox'],
+  html.sf-web summary,
+  html.sf-web select,
+  html.sf-web input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='hidden']):not([type='color']):not([type='file']) {
+    min-height: 44px;
+  }
+  /* Y 44 px de ancho como mínimo (los de ícono solo: cerrar, borrar, «$»). */
+  html.sf-web button,
+  html.sf-web [role='button'],
+  html.sf-web [role='tab'] {
+    min-width: 44px;
+  }
+  html.sf-web input[type='checkbox'],
+  html.sf-web input[type='radio'] {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  /* Una celda de grilla nunca empuja el ancho de la pantalla: lo que no entra
+     (una tabla) se desplaza dentro de su propio recuadro. */
+  html.sf-web .grid > * {
+    min-width: 0;
+  }
+
+  /* Tablas y listas: el desplazamiento de costado queda DENTRO del recuadro y
+     no arrastra la página entera. */
+  html.sf-web .overflow-auto,
+  html.sf-web .overflow-x-auto {
+    overscroll-behavior-x: contain;
+  }
+}
+
+@media (max-width: 1023.98px) {
+  /* Encabezado de pantalla (título + botones): si no entra, los botones bajan
+     a otro renglón en vez de empujar la pantalla de costado. */
+  html.sf-web .flex.justify-between:has(> h1),
+  html.sf-web .flex.justify-between:has(> div > h1),
+  html.sf-web .flex.justify-between:has(> h1) > .flex,
+  html.sf-web .flex.justify-between:has(> div > h1) > .flex:not(:has(> h1)) {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
+
+  /* Pestañas: si no entran, se desplazan de costado dentro de su barra. */
+  html.sf-web [role='tablist'] {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  html.sf-web [role='tablist'] > [role='tab'] {
+    flex-shrink: 0;
+  }
+}
+
+/* LISTAS COMO TARJETAS en el celular (< 640 px). Se pide por tabla con el
+   atributo `data-movil-tarjetas`: cada renglón pasa a ser una tarjeta con sus
+   datos uno al lado del otro (las celdas se ordenan, destacan u ocultan con
+   `celu:`). Lo usan las listas más consultadas: Historial de Ventas, Cuentas
+   Corrientes y Artículos. Las demás tablas se desplazan dentro de su recuadro.
+   Especificidad a propósito BAJA (`:where`): le gana a las clases comunes de
+   la celda (relleno, alto) pero pierde con las `celu:` de cada pantalla. */
+@media (max-width: 639.98px) {
+  :where(html.sf-web) table[data-movil-tarjetas] thead {
+    display: none;
+  }
+  :where(html.sf-web) table[data-movil-tarjetas],
+  :where(html.sf-web) table[data-movil-tarjetas] tbody {
+    display: block;
+    width: 100%;
+  }
+  :where(html.sf-web) table[data-movil-tarjetas] tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.75rem;
+    row-gap: 0.25rem;
+    padding: 0.625rem 0.75rem;
+  }
+  :where(html.sf-web) table[data-movil-tarjetas] td {
+    display: block;
+    padding: 0;
+    border: 0;
+    height: auto;
+  }
+  /* Una celda que ocupa todo el renglón (mensaje «Cargando…», «Sin datos»). */
+  :where(html.sf-web) table[data-movil-tarjetas] td[colspan] {
+    flex-basis: 100%;
+  }
+  /* Rótulo corto delante del dato («N° 35»), sólo donde la celda lo pide. */
+  :where(html.sf-web) table[data-movil-tarjetas] td[data-etiqueta]::before {
+    content: attr(data-etiqueta) ' ';
+    color: hsl(var(--muted-foreground));
+    font-weight: 400;
+  }
+}
+
+/* El iPhone y el iPad agrandan la página al tocar un campo con letra de menos
+   de 16 px. En pantallas chicas va siempre; en el iPad acostado (1024 px o
+   más) sólo en Safari de Apple (`-webkit-touch-callout` existe nada más ahí):
+   una PC o una pantalla táctil de mostrador no cambian. */
+@media (max-width: 1023.98px) {
+  html.sf-web input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  html.sf-web select,
+  html.sf-web textarea {
+    font-size: 16px;
+  }
+}
+@supports (-webkit-touch-callout: none) {
+  html.sf-web input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  html.sf-web select,
+  html.sf-web textarea {
+    font-size: 16px;
+  }
+}

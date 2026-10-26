@@ -9,6 +9,7 @@ import { useCanWrite } from '@/contexts/LicenseContext'
 import { formatCurrency, formatDateTime, parseCurrencyInput } from '@/lib/format'
 import { dayEnd, dayStart, todayIso } from '@/lib/periodPresets'
 import { cn } from '@/lib/utils'
+import { abrirConUnToqueEnMovil } from '@/lib/movil'
 import { Card, CardContent } from '@/components/ui/card'
 import { PurchaseDetailDialog } from '@/components/PurchaseDetailDialog'
 import { Button } from '@/components/ui/button'
@@ -156,6 +157,7 @@ export function HistorialCompras() {
                       key={p.id}
                       className={cn('cursor-pointer', voided && 'line-through opacity-60')}
                       onDoubleClick={() => setDetailId(p.id)}
+                      onClick={abrirConUnToqueEnMovil(() => setDetailId(p.id))}
                     >
                       <TableCell className="text-xs text-muted-foreground">{formatDateTime(p.date)}</TableCell>
                       <TableCell className="text-right tabular-nums">{p.number}</TableCell>

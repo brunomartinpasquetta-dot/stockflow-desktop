@@ -26,6 +26,7 @@ import { useCurrentCash, usePaymentMethods, useSuppliers } from '@/lib/hooks'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { PERIOD_PRESETS, dayEnd, dayStart, firstOfMonthIso, todayIso } from '@/lib/periodPresets'
 import { cn } from '@/lib/utils'
+import { abrirConUnToqueEnMovil } from '@/lib/movil'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -270,6 +271,7 @@ function ListadoGastos() {
                         data-gasto={g.number}
                         className={cn('cursor-pointer', anulado && 'line-through opacity-60')}
                         onDoubleClick={() => setDetalle(g)}
+                        onClick={abrirConUnToqueEnMovil(() => setDetalle(g))}
                       >
                         <TableCell>{formatDate(g.date)}</TableCell>
                         <TableCell className="tabular-nums">{g.number}</TableCell>

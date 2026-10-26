@@ -11,6 +11,7 @@ import { useCanWrite } from '@/contexts/LicenseContext'
 import { formatCurrency, formatDateTime, parseCurrencyInput } from '@/lib/format'
 import { dayEnd, dayStart, todayIso } from '@/lib/periodPresets'
 import { cn } from '@/lib/utils'
+import { abrirConUnToqueEnMovil } from '@/lib/movil'
 import { numeroFiscal, sePuedeFacturarEnLote } from '@/lib/facturarLote'
 import { Card, CardContent } from '@/components/ui/card'
 import { SaleDetailDialog } from '@/components/SaleDetailDialog'
@@ -533,7 +534,8 @@ export function HistorialVentas() {
 
       <Card>
         <CardContent className="p-0">
-          <Table>
+          {/* En el celular cada venta es una tarjeta y se abre con un toque (ver movil.css). */}
+          <Table data-movil-tarjetas>
             <TableHeader>
               <TableRow>
                 {puedeFacturar && (
@@ -574,6 +576,7 @@ export function HistorialVentas() {
                       key={s.id}
                       className={cn('cursor-pointer', voided && 'line-through opacity-60')}
                       onDoubleClick={() => setDetailId(s.id)}
+                      onClick={abrirConUnToqueEnMovil(() => setDetailId(s.id))}
                       data-testid="fila-venta"
                     >
                       {puedeFacturar && (
@@ -590,7 +593,7 @@ export function HistorialVentas() {
                         </TableCell>
                       )}
                       <TableCell className="text-xs text-muted-foreground">{formatDateTime(s.date)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{s.number}</TableCell>
+                      <TableCell className="text-right tabular-nums celu:text-xs" data-etiqueta="N°">{s.number}</TableCell>
                       <TableCell className="whitespace-nowrap">
                         <Badge variant="outline">{s.type}</Badge>
                         {factura && (
@@ -604,10 +607,10 @@ export function HistorialVentas() {
                           </Badge>
                         )}
                       </TableCell>
-                      <TableCell>{customerName.get(s.customerId) ?? '—'}</TableCell>
-                      <TableCell className="text-sm text-muted-foreground">{sellerName.get(s.sellerId) ?? (isAdmin ? '—' : '')}</TableCell>
-                      <TableCell className="text-sm text-muted-foreground">{s.isAccountSale ? 'Cuenta cte.' : 'Contado'}</TableCell>
-                      <TableCell className="text-right tabular-nums font-medium">{formatCurrency(s.total)}</TableCell>
+                      <TableCell className="celu:order-first celu:min-w-0 celu:flex-1 celu:basis-[60%] celu:font-medium">{customerName.get(s.customerId) ?? '—'}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground celu:text-xs">{sellerName.get(s.sellerId) ?? (isAdmin ? '—' : '')}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground celu:text-xs">{s.isAccountSale ? 'Cuenta cte.' : 'Contado'}</TableCell>
+                      <TableCell className="text-right tabular-nums font-medium celu:order-first celu:ml-auto celu:text-base celu:font-semibold">{formatCurrency(s.total)}</TableCell>
                       <TableCell>
                         {voided ? <Badge variant="destructive">Anulada</Badge> : <Badge variant="success">Completada</Badge>}
                       </TableCell>
@@ -620,7 +623,7 @@ export function HistorialVentas() {
         </CardContent>
       </Card>
 
-      <div className="flex items-center justify-between text-sm text-muted-foreground">
+      <div className="flex items-center justify-between text-sm text-muted-foreground movil:flex-wrap movil:gap-2">
         <span>
           {filtered.length} venta(s) — total completadas: <span className="font-medium tabular-nums text-foreground">{formatCurrency(parseCurrencyInput(String(totalAmount)))}</span>
           {/* Con un medio filtrado, lo que importa es cuánto entró POR ESE medio:
