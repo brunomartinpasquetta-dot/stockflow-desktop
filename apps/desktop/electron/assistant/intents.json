@@ -2146,6 +2146,29 @@
       "Presione 'Utilidad' y confirme.",
       "Si había utilidades cargadas a mano, le pregunta aparte si también se recalculan."
      ]
+    },
+    {
+     "id": "foto-articulo-celular",
+     "canonical": "¿Cómo le saco una foto al artículo con el celular?",
+     "patterns": [
+      "foto con el celular",
+      "sacar foto al articulo",
+      "foto del producto con el telefono",
+      "cargar foto desde el celular",
+      "subir foto del articulo",
+      "foto del articulo",
+      "imagen del producto con el celular",
+      "usar la camara del celular para el articulo"
+     ],
+     "answer": "En la ficha del artículo, 'Foto con el celular' muestra un código QR. Lo escanea con la cámara del teléfono, saca la foto y aparece sola en la ficha. Las fotos grandes se achican solas. Desde un celular o una tablet, en la ficha aparece 'Sacar foto', que abre la cámara directamente.",
+     "steps": [
+      "Abra Artículos (F1), elija el artículo y entre a modificarlo.",
+      "En la imagen, toque 'Foto con el celular'. Aparece un código QR.",
+      "Escanee el código con la cámara del teléfono. Se abre una página con 'Sacar foto' y 'Elegir de la galería'.",
+      "Saque la foto o elíjala. En la PC aparece 'Foto recibida' y la imagen queda en la ficha.",
+      "Guarde el artículo. El enlace del QR sirve para ese artículo y vence a los 10 minutos.",
+      "Si prefiere una foto que ya tiene en la PC, use 'Cargar imagen'."
+     ]
     }
    ]
   },
@@ -3592,7 +3615,7 @@
       "F5 abre 'Ventas' (para cobrarle a un cliente).",
       "F6 abre 'Clientes'.",
       "F7 abre 'Historial Ventas' (ventas ya hechas).",
-      "F8 abre 'Historial Cajas' (cajas ya cerradas).",
+      "F8 abre 'Caja General' (con sus movimientos y, en la pestaña 'Cajas diarias', las cajas ya cerradas).",
       "F9 abre 'Ctas. Cte.' (las cuentas corrientes de sus clientes, el fiado).",
       "F10 abre 'Contabilidad'.",
       "F11 abre 'Estadísticas' (gráficos de cómo va el negocio).",
@@ -3660,7 +3683,7 @@
       "'Operaciones' tiene: 'Ventas' (F5), 'Presupuestos', 'Compras' (F2) y 'Caja' (F4).",
       "'Cobros y Pagos' tiene: 'Cuentas Corrientes — Clientes' (F9), 'Cuentas Corrientes — Proveedores' y 'MercadoPago QR (configuración)'.",
       "'Precios' tiene: 'Actualización Masiva' e 'Historial de Precios'.",
-      "'Consultas' tiene: 'Historial de Ventas' (F7), 'Historial de Compras', 'Historial de Cajas' (F8), 'Generador de Compras', 'Inventario de Artículos', 'Ventas por Vendedor' y 'Estadísticas' (F11).",
+      "'Consultas' tiene: 'Historial de Ventas' (F7), 'Historial de Compras', 'Caja General' (F8), 'Generador de Compras', 'Inventario de Artículos', 'Ventas por Vendedor' y 'Estadísticas' (F11).",
       "'Contabilidad' tiene: 'Resumen' (F10), 'Libro IVA Ventas' y 'Libro IVA Compras'.",
       "'Ayuda' tiene: 'Acerca de' y 'Manual de usuario'."
      ],
@@ -6987,7 +7010,7 @@
       "total por medio de pago",
       "filtro medio de pago historial"
      ],
-     "answer": "Dos caminos: en Historial de Ventas, filtre por forma de pago y mire el total de lo filtrado. O en Caja General → Historial de cajas diarias, haga clic en la caja del día: el detalle tiene selector de medio de pago y tilde «Sólo ventas», con el total al lado."
+     "answer": "Dos caminos: en Historial de Ventas, filtre por forma de pago y mire el total de lo filtrado. O en Caja General, pestaña 'Cajas diarias', haga clic en la caja del día: el detalle tiene selector de medio de pago y tilde «Sólo ventas», con el total al lado."
     },
     {
      "id": "cliente-vuelve-consumidor-final",
@@ -7091,6 +7114,32 @@
       "label": "Abrir Ventas",
       "screen": "ventas"
      }
+    },
+    {
+     "id": "facturar-en-lote",
+     "canonical": "¿Cómo facturo varios remitos X de una sola vez?",
+     "patterns": [
+      "facturar en lote",
+      "facturar varios remitos",
+      "facturar varias ventas juntas",
+      "pasar remitos a factura",
+      "facturar los remitos del dia",
+      "convertir remitos en facturas",
+      "facturar todo junto",
+      "emitir facturas de varias ventas",
+      "facturar ventas viejas",
+      "facturar remitos x"
+     ],
+     "answer": "En 'Historial de Ventas' puede elegir varios remitos X que todavía no tienen factura y facturarlos de una vez. Se emite una factura por cada venta, con el punto de venta que usa esta PC y la letra que corresponde a cada cliente. Si una falla, las demás se emiten igual.",
+     "steps": [
+      "Presione F7 o haga clic en el menú 'Consultas' y después en 'Historial de Ventas'.",
+      "Tilde la casilla de cada remito X que quiere facturar (sólo aparece en los que todavía no tienen factura, con la facturación electrónica activa y si su usuario puede vender). La casilla de arriba elige toda la página.",
+      "Aparece una barra con la cantidad de remitos y el total. Toque 'Facturar en lote'.",
+      "Revise la lista: cada venta muestra la letra de su factura. Si esta PC no tiene un punto de venta elegido, el sistema le pide elegirlo.",
+      "Toque 'Emitir' y espere: cada venta pasa por 'Pendiente', 'Emitiendo' y 'Emitida'.",
+      "Si alguna queda con error, se ve el mensaje de ARCA en su renglón. Corrija lo que falte (por ejemplo, el CUIT del cliente para una Factura A) y toque 'Reintentar las que fallaron'.",
+      "Los remitos facturados muestran la marca de su factura y la venta sigue igual: no cambia la caja ni el stock."
+     ]
     }
    ]
   },
@@ -7558,7 +7607,7 @@
       "deshacer cierre de caja",
       "reabrir caja cerrada"
      ],
-     "answer": "No, una caja cerrada queda guardada como historia y no se puede tocar; eso protege el control de la plata. Si el error fue en una venta, se corrige con una nota de crédito desde Ventas. La caja cerrada la puede seguir viendo y reimprimiendo cuando quiera desde 'Historial de cajas' (tecla F8).",
+     "answer": "No, una caja cerrada queda guardada como historia y no se puede tocar; eso protege el control de la plata. Si el error fue en una venta, se corrige con una nota de crédito desde Ventas. La caja cerrada la puede seguir viendo y reimprimiendo cuando quiera desde Caja General, pestaña 'Cajas diarias' (tecla F8).",
      "steps": []
     },
     {
@@ -7619,17 +7668,16 @@
       "buscar cierre por fecha",
       "quiero ver arqueos anteriores"
      ],
-     "answer": "En 'Historial de cajas' están todas las cajas que se cerraron: puede buscar por fecha, ver el detalle de cada una y un resumen del período. Se entra con la tecla F8 o desde el menú.",
+     "answer": "Las cajas diarias, abiertas y cerradas, están en la pantalla Caja General, pestaña 'Cajas diarias'. Ahí hay un 'Listado' para buscar por fechas y una vista 'Por día' que muestra cada turno de un día. Se entra con la tecla F8.",
      "steps": [
-      "Presione F8, o arriba haga clic en el menú 'Consultas' y después en 'Historial de Cajas'. También está el botón 'Historial Cajas' en la barra de accesos rápidos de arriba.",
-      "Si al entrar le devuelve a la pantalla de inicio, es porque su usuario no tiene permiso para ver reportes: pídaselo al administrador.",
-      "Elija las fechas en los campos 'Desde' y 'Hasta' (haga clic y elija del calendarito).",
-      "Si es administrador, al lado hay una lista 'Cajero' para ver solo las cajas de una persona.",
-      "Haga clic en el botón 'Calcular'. Se llena la tabla con las cajas: fecha de apertura, cajero, apertura, ingresos, egresos, esperado, cierre, diferencia y estado.",
-      "En la columna 'Estado' cada caja tiene su cartelito: 'Cerrada' en verde si dio justo, 'Faltante' en rojo o 'Sobrante' en amarillo con el monto, y 'ABIERTA' en azul si es la que está en uso.",
-      "Haga clic una vez sobre una caja y abajo se muestra el 'Detalle' con todos sus movimientos.",
-      "Haga doble clic sobre la caja (o toque el botón 'Ver reporte completo' del panel de detalle) y se abre una ventana grande con el reporte entero.",
-      "Al pie de la tabla tiene el resumen del período: cantidad de cajas, Ingresos, Egresos y Saldo neto."
+      "Presione F8, o haga clic en el menú 'Consultas' y después en 'Caja General'.",
+      "Arriba a la izquierda, debajo del título, toque la pestaña 'Cajas diarias'. Si no aparece, su usuario no tiene permiso para ver reportes: pídaselo al administrador.",
+      "En 'Listado' elija las fechas en 'Desde' y 'Hasta' (y, si es administrador, el 'Cajero') y haga clic en 'Calcular'. La tabla muestra cada caja con su apertura, ingresos, egresos, esperado, cierre, diferencia y estado.",
+      "En la columna 'Estado' cada caja tiene su cartelito: 'Cerrada' si dio justo, 'Faltante' o 'Sobrante' con el monto, y 'ABIERTA' si es la que está en uso.",
+      "En 'Por día' elija el día con las flechas, el calendario o el botón 'Hoy'. Ve cada turno: horario, quién abrió y quién cerró, ventas, apertura, cierre, cambio dejado, estado y qué pasó a Caja General.",
+      "Haga clic sobre una caja para ver su detalle con todos los movimientos. Desde ahí la puede imprimir.",
+      "Al pie del listado tiene el resumen del período: cantidad de cajas, ingresos, egresos y saldo neto.",
+      "Cada pestaña conserva sus fechas y filtros cuando cambia de una a otra."
      ],
      "image": "caja-abierta-resumen.png"
     },
@@ -7646,11 +7694,11 @@
       "perdi el cierre lo puedo imprimir de nuevo",
       "imprimir caja de ayer"
      ],
-     "answer": "Sí, puede reimprimir el cierre de cualquier caja vieja las veces que quiera, desde el Historial de cajas. Sale con todos los datos del día original. Es útil si se perdió o se manchó el papel.",
+     "answer": "Sí, puede reimprimir el cierre de cualquier caja vieja las veces que quiera, desde Caja General, pestaña 'Cajas diarias'. Sale con todos los datos del día original. Es útil si se perdió o se manchó el papel.",
      "steps": [
-      "Presione F8, o haga clic en el menú 'Consultas' y después en 'Historial de Cajas'.",
+      "Presione F8, o haga clic en el menú 'Consultas' y después en 'Caja General', y toque la pestaña 'Cajas diarias'.",
       "Elija las fechas en 'Desde' y 'Hasta' y toque el botón 'Calcular' para que aparezca la lista.",
-      "Busque la caja que quiere y hágale doble clic (o haga un clic para seleccionarla y toque 'Ver reporte completo' en el panel de abajo). Se abre una ventana con el reporte: apertura, cierre, cajero, desglose por medio de pago y todos los movimientos.",
+      "Haga clic sobre la caja que busca: se abre su detalle con la apertura, el cierre, quién abrió y quién cerró, el desglose por medio de pago y todos los movimientos. También puede usar 'Por día' para elegir el día directamente.",
       "Abajo a la derecha de esa ventana, haga clic en el botón 'Imprimir' (tiene el dibujito de una impresora).",
       "Si algo falla con la impresora, va a ver el cartel 'No se pudo imprimir el reporte': revise que esté prendida y conectada, y toque 'Imprimir' de nuevo."
      ],
@@ -7668,9 +7716,9 @@
       "listado de cajas impreso",
       "imprimir cajas de la semana"
      ],
-     "answer": "Sí. En el Historial de cajas hay un botón 'Imprimir rango' que imprime el listado de todas las cajas del período que eligió, con sus totales. Sirve para llevarle un resumen semanal o mensual al contador o al dueño.",
+     "answer": "Sí. En Caja General, pestaña 'Cajas diarias', hay un botón 'Imprimir rango' que imprime el listado de todas las cajas del período que eligió, con sus totales. Sirve para llevarle un resumen semanal o mensual al contador o al dueño.",
      "steps": [
-      "Presione F8, o haga clic en el menú 'Consultas' y después en 'Historial de Cajas'.",
+      "Presione F8, o haga clic en el menú 'Consultas' y después en 'Caja General', y toque la pestaña 'Cajas diarias'.",
       "Elija las fechas en 'Desde' y 'Hasta' (y el 'Cajero' si es administrador y quiere una sola persona).",
       "Haga clic en el botón 'Calcular' para que se llene la lista de cajas.",
       "Al lado de 'Calcular', haga clic en el botón 'Imprimir rango' (tiene el dibujito de una impresora). Si está gris es porque la lista está vacía: revise las fechas y toque 'Calcular' de nuevo."
@@ -7703,16 +7751,16 @@
      ],
      "answer": "La Caja General es la caja grande del negocio, separada de la caja del día: ahí se anotan cosas que no son ventas, como depósitos al banco, retiros del dueño, pago de servicios o sueldos. Tiene su propio saldo, que se va actualizando con cada movimiento.",
      "steps": [
-      "Presione F8, o haga clic en el menú 'Consultas' y después en 'Historial de Cajas'. La sección 'Caja General' está arriba de todo, con el dibujo de una billetera.",
-      "A la derecha usted ve el 'Saldo actual' en números grandes: esa es la plata que tiene hoy la Caja General.",
-      "Para anotar plata que entra, haga clic en el botón verde 'Registrar Ingreso'. Para plata que sale, en el botón rojo 'Registrar Egreso'. Se abre una ventanita con ese nombre y '(Caja General)' al lado.",
-      "En 'Monto' escriba cuánta plata (el cursor ya está ahí). Si lo deja en cero, sale el cartel 'El monto debe ser mayor a cero'.",
-      "En 'Concepto' escriba de qué se trata, por ejemplo 'depósito en el banco'. Es obligatorio: si lo deja vacío, aparece 'El concepto es obligatorio'.",
-      "En 'Categoría' elija de la lista: Depósito, Retiro, Servicios, Sueldos u Otros (o deje '(Sin categoría)').",
-      "Haga clic en el botón 'Registrar'. Va a ver el cartelito 'Ingreso registrado' (o 'Egreso registrado') y el movimiento aparece en 'Últimos movimientos' con el saldo actualizado.",
-      "Ojo: los movimientos de Caja General NO tocan el arqueo del cajón diario ni el 'Efectivo esperado' de la caja del día; son plata aparte, con su propio 'Saldo actual'.",
-      "Abajo se ven los últimos 10 movimientos. Para ver más atrás, haga clic en 'Ver todos': aparecen filtros por 'Desde', 'Hasta' y 'Tipo', y el botón 'Exportar Excel'.",
-      "Si no ve los botones 'Registrar Ingreso' y 'Registrar Egreso', su usuario no tiene permiso: solo el administrador y el encargado pueden usar la Caja General."
+      "Presione F8, o haga clic en el menú 'Consultas' y después en 'Caja General'. También está el botón 'Caja General' en la barra de accesos de arriba.",
+      "Se abre en la pestaña 'Caja General'. Arriba a la derecha ve el 'Efectivo', el 'Electrónico' y el 'Saldo total': esa es la plata que tiene hoy la Caja General.",
+      "Para anotar plata que entra, haga clic en el botón verde 'Ingreso'. Para plata que sale, en el botón rojo 'Egreso'. Se abre la ventanita 'Registrar Ingreso (Caja General)' o 'Registrar Egreso (Caja General)'.",
+      "En 'Monto' escriba cuánta plata. Si lo deja en cero, sale el cartel 'El monto debe ser mayor a cero'.",
+      "En 'Concepto' escriba de qué se trata, por ejemplo 'depósito en el banco'. Es obligatorio.",
+      "En 'Categoría' elija de la lista (o deje '(Sin categoría)') y en 'Medio' elija 'Efectivo' o 'Electrónico (transferencia / tarjeta)'.",
+      "Haga clic en 'Registrar'. Va a ver el cartelito 'Ingreso registrado' (o 'Egreso registrado') y el movimiento aparece en la lista con el saldo actualizado.",
+      "Ojo: los movimientos de Caja General NO tocan el arqueo de la caja del día; son plata aparte, con su propio saldo.",
+      "Para ver movimientos de otras fechas use los filtros 'Desde', 'Hasta' y 'Tipo'. El botón 'Exportar Excel' baja la lista.",
+      "Si no ve los botones 'Ingreso' y 'Egreso', su usuario no tiene permiso para registrar en la Caja General: pídaselo al administrador."
      ],
      "image": "caja-abierta-resumen.png"
     },
@@ -7728,7 +7776,7 @@
       "por que no veo caja general",
       "no veo los botones de caja general"
      ],
-     "answer": "La Caja General es solo para el administrador y el encargado, porque maneja la plata grande del negocio (depósitos, retiros, sueldos). Si entra al Historial de cajas y no ve los botones 'Registrar Ingreso' y 'Registrar Egreso', es porque su usuario no tiene ese permiso. El administrador puede dárselo a su rol: en la pantalla de Usuarios (F12), pestaña 'Roles', habilitando el área 'Caja' para el rol vendedor (ojo: eso habilita a todos los usuarios con ese rol, y les da también el permiso de cargar movimientos en la caja del día). Igual la Caja General no afecta el conteo de su caja del día: son cajas separadas.",
+     "answer": "La Caja General es solo para el administrador y el encargado, porque maneja la plata grande del negocio (depósitos, retiros, sueldos). Si entra a Caja General y no ve los botones 'Ingreso' y 'Egreso', es porque su usuario no tiene ese permiso. El administrador puede dárselo a su rol: en la pantalla de Usuarios (F12), pestaña 'Roles', habilitando el área 'Caja' para el rol vendedor (ojo: eso habilita a todos los usuarios con ese rol, y les da también el permiso de cargar movimientos en la caja del día). Igual la Caja General no afecta el conteo de su caja del día: son cajas separadas.",
      "steps": []
     },
     {
@@ -7744,9 +7792,9 @@
      ],
      "answer": "Sí, puede bajar a un archivo de Excel todos los movimientos de la Caja General del período que elija, con fecha, tipo, concepto, categoría, monto y saldo. Ideal para mandárselo al contador.",
      "steps": [
-      "Presione F8, o haga clic en el menú 'Consultas' y después en 'Historial de Cajas'.",
-      "En la sección 'Caja General' (arriba de todo), haga clic en 'Ver todos', a la derecha de 'Últimos movimientos'.",
-      "Se despliegan los filtros: elija las fechas en 'Desde' y 'Hasta', y en 'Tipo' puede dejar 'Todos' o elegir Ingresos, Egresos o 'Desde caja diaria'.",
+      "Presione F8, o haga clic en el menú 'Consultas' y después en 'Caja General'. Se abre en la pestaña 'Caja General'.",
+      "Arriba de la lista de movimientos están los filtros.",
+      "Elija las fechas en 'Desde' y 'Hasta'. En 'Tipo' puede dejar 'Todos' o elegir 'Ingresos', 'Egresos' o 'Desde caja diaria', y en 'Medio', 'Efectivo' o 'Electrónico'.",
       "Haga clic en el botón 'Exportar Excel'. Se guarda un archivo de Excel con el nombre 'caja-general' y las fechas elegidas.",
       "Si no hay nada para bajar en ese período, va a ver el cartel 'No hay movimientos para exportar': pruebe con otras fechas."
      ],
@@ -7859,7 +7907,7 @@
       "Cierre la caja normalmente con el botón rojo 'Cerrar caja' y después 'Confirmar cierre'.",
       "Si hay impresora configurada, el reporte se imprime solo. Si no hay, en el cartel verde de 'Caja cerrada' aparece un botón 'Imprimir reporte': tóquelo cuando quiera imprimirlo.",
       "Si la impresora falló, va a ver el aviso 'No se pudo imprimir el reporte — use \"Imprimir reporte\" para reintentar': revise que esté prendida y con papel, y toque ese botón.",
-      "Si ya se le fue el cartel, no pasa nada: presione F8 (Historial de Cajas), haga doble clic en la caja y toque 'Imprimir' en la ventana del reporte. Sale igual que el día original."
+      "Si ya se le fue el cartel, no pasa nada: presione F8 (Caja General, pestaña 'Cajas diarias'), haga doble clic en la caja y toque 'Imprimir' en la ventana del reporte. Sale igual que el día original."
      ],
      "image": "caja-abierta-resumen.png"
     },
@@ -7876,7 +7924,7 @@
       "a que hora se cerro",
       "control de cajeros"
      ],
-     "answer": "Sí, todo queda registrado. Cada caja guarda la fecha y hora de apertura y de cierre, y el nombre del cajero. Y cada movimiento adentro tiene su hora exacta. En 'Historial de cajas' (tecla F8) lo ve en la columna 'Cajero' de la tabla, y si abre el reporte completo (doble clic en la caja) aparecen 'Apertura', 'Cierre' y 'Cajero' con todos los datos. Por eso conviene escribir bien la descripción de cada movimiento: después cualquiera puede entender qué pasó y cuándo.",
+     "answer": "Sí, todo queda registrado. Cada caja guarda la fecha y hora de apertura y de cierre, y el nombre del cajero. Y cada movimiento adentro tiene su hora exacta. En Caja General, pestaña 'Cajas diarias' (tecla F8) lo ve en la columna 'Cajero' de la tabla, y si abre el reporte completo (doble clic en la caja) aparecen 'Apertura', 'Cierre' y 'Cajero' con todos los datos. Por eso conviene escribir bien la descripción de cada movimiento: después cualquiera puede entender qué pasó y cuándo.",
      "steps": []
     },
     {
@@ -7897,7 +7945,7 @@
      "answer": "No se arrastra solo: cada día, al abrir la caja, el campo 'Monto inicial' arranca en cero y usted escribe la plata que dejó de fondo. StockFlow no pasa automáticamente el efectivo del cierre de anoche a la apertura de hoy, así que fíjese cuánto quedó en el cajón (o mire el cierre de ayer en el Historial) y cargue ese número a mano.",
      "steps": [
       "Presione F4, o haga clic en el menú 'Operaciones' y después en 'Caja'.",
-      "Si quiere saber con cuánto cerró ayer, presione F8 (Historial de Cajas), busque la caja de ayer y mire la columna 'Cierre': ese es el efectivo que contó al cerrar.",
+      "Si quiere saber con cuánto cerró ayer, presione F8 (Caja General, pestaña 'Cajas diarias'), busque la caja de ayer y mire la columna 'Cierre': ese es el efectivo que contó al cerrar.",
       "Vuelva a Caja con F4 y, en el cuadro 'Caja cerrada', escriba ese monto en 'Monto inicial'.",
       "Toque el botón verde 'Abrir caja' (o Enter). Recuerde que el sistema no lo pone solo: siempre lo carga usted."
      ],
@@ -7924,7 +7972,7 @@
       "Si ya hay una caja abierta, va a ver el resumen del día (no el cuadro 'Caja cerrada'): esa es la única caja activa y es compartida por todos.",
       "Para arrancar otra (por ejemplo, otro turno), primero ciérrela con el botón rojo 'Cerrar caja' y 'Confirmar cierre'.",
       "Recién ahí la pantalla vuelve a 'Caja cerrada' y puede abrir una nueva con el 'Monto inicial' del turno siguiente.",
-      "Después, en F8 (Historial de Cajas), filtre por 'Cajero' para ver por separado lo de cada persona."
+      "Después, en F8 (Caja General, pestaña 'Cajas diarias'), filtre por 'Cajero' para ver por separado lo de cada persona."
      ],
      "image": "caja-abierta-resumen.png"
     },
@@ -7945,11 +7993,11 @@
      ],
      "answer": "El único paso automático entre cajas es del cajón hacia la Caja General (con 'Transferir a Caja General'); no hay un botón que devuelva plata de la Caja General al cajón diario. Para sacar plata de la Caja General usa 'Registrar Egreso' (por ejemplo con categoría 'Retiro' si es plata del dueño, o 'Servicios'/'Sueldos' según el caso). Eso baja el saldo de la Caja General y queda anotado, pero no entra solo al cajón del día: si esa plata va al cajón, cárguela aparte como ingreso en la caja diaria.",
      "steps": [
-      "Presione F8, o haga clic en el menú 'Consultas' y después en 'Historial de Cajas'. Arriba de todo está la sección 'Caja General'.",
-      "Haga clic en el botón rojo 'Registrar Egreso'. Se abre la ventanita 'Registrar Egreso (Caja General)'.",
+      "Presione F8, o haga clic en el menú 'Consultas' y después en 'Caja General'. Se abre en la pestaña 'Caja General'.",
+      "Haga clic en el botón rojo 'Egreso'. Se abre la ventanita 'Registrar Egreso (Caja General)'.",
       "En 'Monto' ponga cuánto saca y en 'Concepto' de qué se trata (por ejemplo 'retiro del dueño').",
       "En 'Categoría' elija la que corresponda: 'Retiro', 'Sueldos', 'Servicios', etc.",
-      "Toque 'Registrar': baja el 'Saldo actual' de la Caja General. Ojo: esto no suma solo al cajón diario; si la plata va al cajón, entre a Caja (F4) y cárguela ahí como 'Nuevo movimiento' de tipo Ingreso."
+      "Toque 'Registrar': baja el 'Saldo total' de la Caja General. Ojo: esto no suma solo al cajón diario; si la plata va al cajón, entre a Caja (F4) y cárguela ahí como 'Nuevo movimiento' de tipo Ingreso."
      ],
      "image": "caja-abierta-resumen.png"
     },
@@ -7971,7 +8019,7 @@
      "answer": "Son dos cosas distintas. La caja diaria (F4) es la del mostrador: se abre y se cierra cada día, ahí caen solas las ventas, cobranzas y compras del día, y al cerrar usted hace el arqueo del efectivo. La Caja General (dentro del Historial, F8) es como la caja fuerte o administrativa del negocio: acumula plata a lo largo del tiempo y ahí usted anota depósitos en el banco, sueldos, servicios, retiros del dueño y la plata que transfiere desde el cajón. La diaria se cierra todos los días; la General tiene un saldo que va y viene sin cerrarse.",
      "steps": [
       "Para la caja del mostrador (ventas del día, apertura y cierre): presione F4 o menú 'Operaciones' > 'Caja'.",
-      "Para la Caja General (movimientos administrativos y saldo acumulado): presione F8 o menú 'Consultas' > 'Historial de Cajas'; está arriba de todo.",
+      "Para la Caja General (movimientos administrativos y saldo acumulado): presione F8 o menú 'Consultas' > 'Caja General'.",
       "Regla simple: lo que es del día a día del mostrador va en la caja diaria; lo que es plata del negocio guardada (banco, sueldos, retiros) va en la Caja General.",
       "Para llevar efectivo del cajón a la General, use 'Transferir a Caja General' desde la caja diaria antes de cerrar."
      ],
@@ -7991,12 +8039,12 @@
       "hay buscador en la caja",
       "filtrar por medio de pago en la caja del dia"
      ],
-     "answer": "La pantalla de Caja del día (F4) no tiene buscador ni filtros: el cuadro 'Movimientos del día' lista todo lo del día ordenado por hora, del más nuevo al más viejo, y arriba tiene el 'Desglose por medio de pago' con los totales de cada medio. Si necesita filtrar por fecha, por cajero o buscar un cierre viejo, eso se hace en el Historial de Cajas (F8), no en la caja del día.",
+     "answer": "La pantalla de Caja del día (F4) no tiene buscador ni filtros: el cuadro 'Movimientos del día' lista todo lo del día ordenado por hora, del más nuevo al más viejo, y arriba tiene el 'Desglose por medio de pago' con los totales de cada medio. Si necesita filtrar por fecha, por cajero o buscar un cierre viejo, eso se hace en Caja General, pestaña 'Cajas diarias' (F8), no en la caja del día.",
      "steps": [
       "Presione F4, o menú 'Operaciones' > 'Caja', y mire el cuadro 'Movimientos del día': están todos, ordenados por hora (arriba el más reciente).",
       "Cada fila trae la hora, el tipo (Venta, Cobro, Compra o Movimiento), el medio de pago y el monto en Ingreso o Egreso.",
       "Para ver totales por medio, mire el cuadro 'Desglose por medio de pago', arriba.",
-      "Si quiere filtrar por fecha o por cajero, o buscar cajas de días anteriores, presione F8 (Historial de Cajas): ahí sí hay filtros de 'Desde', 'Hasta' y 'Cajero'."
+      "Si quiere filtrar por fecha o por cajero, o buscar cajas de días anteriores, presione F8 (Caja General, pestaña 'Cajas diarias'): ahí sí hay filtros de 'Desde', 'Hasta' y 'Cajero'."
      ],
      "image": "caja-abierta-resumen.png"
     },
@@ -8034,8 +8082,8 @@
      "answer": "La Caja General ahora tiene su PROPIA pantalla: menú 'Consultas' → 'Caja General' (después de Estadísticas, atajo F8). Ahí usted ve el saldo actual, los últimos movimientos, y puede registrar ingresos/egresos manuales o exportar a Excel. El acceso se controla con su propio permiso (área Caja, pestaña Roles en Usuarios) — se puede bloquear sin afectar los historiales.",
      "steps": [
       "Haga clic en el menú 'Consultas' (arriba) y elija 'Caja General' (o presione F8, o el botón 'Caja General' de la barra).",
-      "Arriba a la derecha está el saldo actual.",
-      "Con los botones 'Registrar Ingreso' / 'Registrar Egreso' usted carga movimientos manuales (requiere permiso).",
+      "Arriba a la derecha están el 'Efectivo', el 'Electrónico' y el 'Saldo total'.",
+      "Con los botones 'Ingreso' / 'Egreso' usted carga movimientos manuales (requiere permiso).",
       "'Ver todos' abre el listado completo con filtros por fecha y exportación a Excel."
      ]
     },
@@ -8089,7 +8137,7 @@
       "dice parcial en el historial",
       "boton completar caja"
      ],
-     "answer": "En Historial de Cajas, la columna 'Caja General' le muestra el estado de cada cierre: 'Ingresado' si entró completo, o 'Parcial' con cuánto falta. Si falta algo, toque 'Completar': el sistema propone justo la diferencia y la ingresa. Nunca le deja ingresar más de lo que ese cierre recaudó, así que no puede duplicar plata por error.",
+     "answer": "En Caja General, pestaña 'Cajas diarias', la columna 'Caja General' le muestra el estado de cada cierre: 'Ingresado' si entró completo, o 'Parcial' con cuánto falta. Si falta algo, toque 'Completar': el sistema propone justo la diferencia y la ingresa. Nunca le deja ingresar más de lo que ese cierre recaudó, así que no puede duplicar plata por error.",
      "steps": [
       "Vaya a Caja General y baje hasta 'Cajas diarias — arqueos y cierres'.",
       "Busque la caja en la columna 'Caja General': va a decir 'Parcial' con el importe que falta.",
@@ -8167,9 +8215,9 @@
       "no cuadra la caja general",
       "descuadre caja general"
      ],
-     "answer": "Lo más común es que un cierre haya entrado a medias: se ingresó sólo el efectivo contado y quedó afuera lo cobrado con tarjeta y transferencia. Revise en Historial de Cajas la columna 'Caja General' — si alguna dice 'Parcial', toque 'Completar'. Lo segundo a revisar es si alguna compra pagada por transferencia se registró como pagada en efectivo, porque eso desvía el reparto (el total sigue bien). Si el total está bien y sólo falla el reparto, use 'Ajustar efectivo / electrónico'.",
+     "answer": "Lo más común es que un cierre haya entrado a medias: se ingresó sólo el efectivo contado y quedó afuera lo cobrado con tarjeta y transferencia. Revise en Caja General, pestaña 'Cajas diarias', la columna 'Caja General' — si alguna dice 'Parcial', toque 'Completar'. Lo segundo a revisar es si alguna compra pagada por transferencia se registró como pagada en efectivo, porque eso desvía el reparto (el total sigue bien). Si el total está bien y sólo falla el reparto, use 'Ajustar efectivo / electrónico'.",
      "steps": [
-      "En Historial de Cajas mire la columna 'Caja General' y complete los cierres que digan 'Parcial'.",
+      "En Caja General, pestaña 'Cajas diarias', mire la columna 'Caja General' y complete los cierres que digan 'Parcial'.",
       "Filtre los movimientos por fecha y compare los totales del período con lo que esperaba.",
       "Revise que las compras tengan el medio de pago con el que realmente pagó.",
       "Si el total está bien pero el reparto no, use 'Ajustar efectivo / electrónico'."
@@ -8202,7 +8250,7 @@
       "por que dice caja diaria",
       "caja general para que sirve"
      ],
-     "answer": "«Caja diaria» (F4) es la caja del turno: apertura con saldo inicial, ventas y movimientos del día, arqueo y cierre. «Caja General» (F8) es el acumulado del comercio: recibe el depósito de cada cierre y los ingresos/egresos administrativos. En la pantalla de Caja General usted ve el Historial de cajas diarias arriba y los movimientos de Caja General abajo."
+     "answer": "«Caja diaria» (F4) es la caja del turno: apertura con saldo inicial, ventas y movimientos del día, arqueo y cierre. «Caja General» (F8) es el acumulado del comercio: recibe el depósito de cada cierre y los ingresos/egresos administrativos. La pantalla Caja General tiene dos pestañas: 'Caja General', con el saldo y los movimientos, y 'Cajas diarias', con el historial de cajas."
     },
     {
      "id": "filtro-medio-caja",
@@ -8213,7 +8261,7 @@
       "detalle de caja filtrar",
       "cuanto entro en efectivo en la caja"
      ],
-     "answer": "En el Historial de cajas diarias haga clic sobre la caja: se abre su detalle con la grilla de movimientos. Arriba de la grilla hay un selector de medio de pago y un tilde «Sólo ventas»; al usarlos aparece el TOTAL de lo filtrado. Desde cada venta de la lista usted salta a su detalle con un clic."
+     "answer": "En Caja General, pestaña 'Cajas diarias', haga clic sobre la caja: se abre su detalle con la grilla de movimientos. Arriba de la grilla hay un selector de medio de pago y un tilde «Sólo ventas»; al usarlos aparece el TOTAL de lo filtrado. Desde cada venta de la lista usted salta a su detalle con un clic."
     },
     {
      "id": "caja-se-cerro-otra-terminal",
@@ -9969,6 +10017,55 @@
      "answer": "El botón 'Cobrar período' aparece solo cuando cargó fechas en 'Desde' y 'Hasta'. Si está gris, al lado le aparece el motivo escrito: 'Sin comprobantes con saldo en este período' significa que las ventas de ese rango ya están pagas (o no hubo ventas a cuenta en esas fechas) — no hay nada de ese período por cobrar. Si el cliente igual le debe, la deuda es de otras fechas: amplíe el rango, o use 'Registrar cobranza' para cobrar contra el saldo total. Si dice 'Requiere permiso para cobrar', su usuario no tiene la cobranza habilitada: un administrador puede dársela en Usuarios, pestaña Roles.",
      "steps": null,
      "image": null
+    },
+    {
+     "id": "facturar-saldo",
+     "canonical": "¿Cómo le hago una factura por el saldo de la cuenta corriente?",
+     "patterns": [
+      "facturar saldo",
+      "facturar el saldo de la cuenta corriente",
+      "factura por lo que me debe",
+      "facturar la deuda del cliente",
+      "hacer factura de la cuenta corriente",
+      "el cliente me pide factura de lo que debe",
+      "factura por el saldo",
+      "facturar la cuenta corriente del mes",
+      "factura de remitos de cuenta corriente"
+     ],
+     "answer": "En 'Cuentas corrientes', dentro del cliente, el botón 'Facturar saldo' emite sólo el comprobante fiscal por el importe que usted indique, hasta lo que el cliente debe. No crea una venta ni cambia la cuenta corriente: la deuda queda igual y se cobra como siempre. El comprobante se archiva en PDF y figura en 'Facturas emitidas' y en el Libro IVA Ventas.",
+     "steps": [
+      "Presione F9 o haga clic en 'Ctas. Cte.' y abra el cliente.",
+      "Toque 'Facturar saldo'.",
+      "En 'Importe a facturar (IVA incluido)' escriba cuánto factura. Puede ser una parte del saldo, pero no puede superarlo.",
+      "Escriba el 'Concepto', por ejemplo 'Mercadería según remitos del mes'. Es el único renglón del comprobante.",
+      "Elija la 'Alícuota de IVA' (no aparece en la Factura C) y el punto de venta. La letra sale de la condición fiscal del cliente.",
+      "Toque 'Emitir Factura'. Abajo ve las facturas de saldo que ya se le emitieron a ese cliente.",
+      "Si hay que anularla, búsquela en 'Contabilidad' → 'Facturas emitidas' y haga una nota de crédito."
+     ]
+    },
+    {
+     "id": "pasar-cobro-otro-cliente",
+     "canonical": "Cargué una cobranza en el cliente equivocado: ¿cómo la paso al correcto?",
+     "patterns": [
+      "pasar cobro a otro cliente",
+      "pasar cobranza a otro cliente",
+      "cobre en la cuenta equivocada",
+      "cargue el pago en otro cliente",
+      "cobranza en el cliente equivocado",
+      "mover un pago a otro cliente",
+      "me equivoque de cliente al cobrar",
+      "corregir cliente de una cobranza",
+      "pasar pago a otra cuenta"
+     ],
+     "answer": "En 'Cuentas corrientes', en los movimientos del cliente donde quedó mal la cobranza, el ícono 'Pasar esta cobranza a otro cliente' la mueve a la cuenta correcta en un solo paso, con los mismos medios de pago y en la misma caja. Se pide el motivo y queda registrado en Auditoría.",
+     "steps": [
+      "Presione F9 o haga clic en 'Ctas. Cte.' y abra el cliente donde quedó mal cargada la cobranza.",
+      "En 'Movimientos', busque la cobranza y toque el ícono 'Pasar esta cobranza a otro cliente'.",
+      "En 'Cliente correcto' busque y elija el cliente; la lista muestra cuánto debe cada uno.",
+      "Escriba el 'Motivo', por ejemplo 'se cargó en la cuenta equivocada'. Es obligatorio.",
+      "Toque 'Pasar cobranza'. La deuda del primer cliente vuelve a como estaba y la del cliente correcto baja.",
+      "Si el cliente correcto debe menos que la cobranza, el sistema avisa con los importes y no cambia nada."
+     ]
     }
    ]
   },
@@ -11166,9 +11263,12 @@
       "por acceso remoto no puedo cobrar",
       "descargar backup desde el acceso remoto",
       "desde afuera puedo cargar compras",
-      "cobrar cuenta corriente desde casa"
+      "cobrar cuenta corriente desde casa",
+      "subir el certificado desde el acceso remoto",
+      "importar excel desde el acceso remoto",
+      "subir foto desde otra pc"
      ],
-     "answer": "Desde el acceso remoto usted hace todo lo que haría sentado en la PC del negocio, con su mismo usuario y lo que su rol permite: artículos, precios, compras, clientes, proveedores, cuentas corrientes (cobrar, anular, corregir), Caja General, reportes, estadísticas, contabilidad, facturar una venta ya hecha, notas de crédito, presupuestos, usuarios, configuración, Mercado Pago y catálogo web. Lo que NO se hace desde afuera: registrar ventas (tampoco convertir un pedido web o un presupuesto en venta) y abrir o cerrar la caja diaria: eso es de una PC del local. La caja abierta y su arqueo se ven, y puede registrar un ingreso o egreso suelto. Tampoco lo que toca la propia PC servidor: restaurar un respaldo, borrar la operativa, instalar el lector de facturas o la IA, elegir un archivo de su disco. Los respaldos sí se pueden descargar a la PC desde la que entra.",
+     "answer": "Desde el acceso remoto usted hace todo lo que haría sentado en la PC del negocio, con su mismo usuario y lo que su rol permite: artículos, precios, compras, clientes, proveedores, cuentas corrientes (cobrar, anular, corregir), Caja General, reportes, estadísticas, contabilidad, facturar una venta ya hecha, notas de crédito, presupuestos, usuarios, configuración, Mercado Pago y catálogo web. Lo que NO se hace desde afuera: registrar ventas (tampoco convertir un pedido web o un presupuesto en venta) y abrir o cerrar la caja diaria: eso es de una PC del local. La caja abierta y su arqueo se ven, y puede registrar un ingreso o egreso suelto. Tampoco lo que toca la propia PC servidor: restaurar un respaldo, borrar la operativa o instalar el lector de facturas o la IA. La foto de un artículo, un Excel para importar, el certificado de ARCA y las facturas en PDF sí se suben desde el equipo en el que está. Los respaldos se pueden descargar a la PC desde la que entra.",
      "steps": [
       "Si un botón no aparece y en su lugar hay un recuadro ámbar, es una de esas acciones: se hace desde una PC del local.",
       "Para vender o abrir/cerrar la caja, use una terminal del local (la tablet no reemplaza una caja).",
@@ -11286,6 +11386,27 @@
       "label": "Abrir Configuración",
       "screen": "configuracion"
      }
+    },
+    {
+     "id": "acceso-remoto-celular",
+     "canonical": "¿Se puede usar el acceso remoto desde el celular o la tablet?",
+     "patterns": [
+      "acceso remoto desde el celular",
+      "usar stockflow en el celular",
+      "entrar desde la tablet",
+      "stockflow en el telefono",
+      "ver la caja desde el celular",
+      "consultar ventas desde el celular",
+      "acceso remoto en el movil",
+      "se ve chiquito en el celular"
+     ],
+     "answer": "Sí. Desde el navegador del celular o la tablet, la pantalla se acomoda al tamaño del aparato: el menú queda en el botón 'Menú', el inicio muestra accesos grandes, las listas de ventas, cuentas corrientes y artículos se ven como tarjetas y las ventanas ocupan toda la pantalla. Un toque sobre un renglón lo abre. Se puede hacer todo lo que permite el acceso remoto, menos registrar ventas y abrir o cerrar la caja.",
+     "steps": [
+      "Abra en el navegador del celular la dirección del acceso remoto de su comercio e ingrese con su usuario.",
+      "Toque 'Menú', arriba a la derecha, para ver todas las opciones.",
+      "En la ficha de un artículo, 'Sacar foto' abre la cámara del teléfono.",
+      "En la PC no cambia nada: el diseño para celulares actúa sólo en pantallas chicas."
+     ]
     }
    ]
   },
@@ -12611,6 +12732,90 @@
       "dia de caja estadisticas"
      ],
      "answer": "Tilde 'Contar por día de caja', al lado de las fechas en Historial de Ventas, Estadísticas o Ventas por vendedor. Así cada venta cuenta para el día en que se abrió su caja: si abrió el lunes y cerró el martes a la 1:30, todo es del lunes. Queda recordado en esa PC. El Libro IVA siempre va por la fecha del comprobante."
+    },
+    {
+     "id": "gastos-cargar",
+     "canonical": "¿Cómo cargo un gasto del comercio, como la luz o el alquiler?",
+     "patterns": [
+      "cargar un gasto",
+      "registrar un gasto",
+      "anotar la luz",
+      "anotar el alquiler",
+      "pagar la luz",
+      "gastos del negocio",
+      "gastos del comercio",
+      "cargar sueldos",
+      "pago de impuestos",
+      "factura de la luz",
+      "donde anoto los gastos",
+      "gasto con factura",
+      "gasto sin factura",
+      "gastos fijos",
+      "registrar alquiler",
+      "cargar el gas",
+      "anotar un pago que no es mercaderia",
+      "gasto de servicios",
+      "como cargo los gastos"
+     ],
+     "answer": "En el menú 'Contabilidad' → 'Gastos' se cargan los gastos que no son mercadería: luz, alquiler, sueldos, impuestos, servicios. Si el gasto tiene factura, entra al Libro IVA Compras y a 'Facturas de compra' con su IVA, así el crédito fiscal no se pierde. Si no tiene factura, queda sólo como gasto.",
+     "steps": [
+      "Arriba haga clic en el menú 'Contabilidad' y después en 'Gastos'. Si no aparece, su usuario no tiene el área 'Gastos': pídasela al administrador.",
+      "Toque 'Nuevo gasto'.",
+      "Elija la 'Fecha', la 'Categoría' (por ejemplo Luz, Alquiler o Sueldos) y escriba el 'Concepto', por ejemplo 'Luz de octubre'.",
+      "En '¿Tiene factura?' elija 'Sí, factura A', 'Sí, factura B', 'Sí, factura C' o 'No, sin factura'.",
+      "Con factura: escriba el 'N° de comprobante', elija el 'Proveedor' y cargue el 'Neto gravado', la 'Alícuota de IVA' y, si las hay, las 'Percepciones y otros'. El sistema calcula el IVA y el 'Total del comprobante'.",
+      "Sin factura: escriba el 'Importe' y, si quiere, a quién se le pagó.",
+      "En 'Sale de' elija de dónde sale la plata: la caja diaria abierta, 'Caja General' o 'Ya pagado (no mueve caja)'. Elija también el 'Medio de pago'.",
+      "Toque 'Registrar'. El gasto aparece en la lista.",
+      "Una misma factura no se puede cargar dos veces: si ya está como gasto o como compra, el sistema avisa.",
+      "Para anular un gasto mal cargado, toque 'Anular' en su renglón. Si salió de una caja, el importe vuelve a esa caja; si tenía factura, queda anulada en el Libro IVA Compras."
+     ]
+    },
+    {
+     "id": "gastos-mes-a-mes",
+     "canonical": "¿Dónde veo cuánto gané o perdí cada mes, con los gastos incluidos?",
+     "patterns": [
+      "mes a mes",
+      "ingresos y egresos por mes",
+      "cuanto gane este mes",
+      "resultado del mes",
+      "cuanto perdi este mes",
+      "gane o perdi",
+      "balance mensual",
+      "ganancia mensual",
+      "ingresos menos gastos",
+      "gastos por mes",
+      "resumen mensual",
+      "cuanto me queda por mes",
+      "egresos del mes"
+     ],
+     "answer": "En 'Contabilidad' → 'Gastos', pestaña 'Mes a mes', ve los últimos doce meses: Ingresos (ventas menos devoluciones), Compras, los Gastos (con la parte de gastos fijos), los Egresos (compras más gastos) y el Resultado (ingresos menos egresos).",
+     "steps": [
+      "Haga clic en el menú 'Contabilidad' y después en 'Gastos'.",
+      "Toque la pestaña 'Mes a mes'.",
+      "Cada renglón es un mes. Pase el mouse por el título de cada columna para ver qué suma.",
+      "Los gastos de las categorías marcadas como fijas se ven aparte, en 'Gastos fijos'."
+     ]
+    },
+    {
+     "id": "gastos-categorias",
+     "canonical": "¿Cómo agrego o cambio una categoría de gastos?",
+     "patterns": [
+      "categorias de gastos",
+      "agregar categoria de gasto",
+      "nueva categoria de gasto",
+      "renombrar categoria de gasto",
+      "gasto fijo",
+      "marcar gasto fijo",
+      "cambiar nombre de categoria de gasto"
+     ],
+     "answer": "En 'Contabilidad' → 'Gastos', pestaña 'Categorías', puede agregar categorías propias y renombrarlas. Las que se repiten todos los meses (alquiler, sueldos) se marcan como 'Gasto fijo' y en el 'Mes a mes' se ven aparte.",
+     "steps": [
+      "Haga clic en el menú 'Contabilidad' y después en 'Gastos'.",
+      "Toque la pestaña 'Categorías'.",
+      "En 'Nueva categoría' escriba el nombre, tilde 'Gasto fijo' si corresponde y toque 'Agregar'.",
+      "Para cambiar el nombre de una categoría, use 'Renombrar' en su renglón."
+     ]
     }
    ]
   },
@@ -13641,6 +13846,19 @@
       "qr en el ticket"
      ],
      "answer": "Sale el punto de venta y el número que autorizó ARCA (por ejemplo 0004-00001247), junto con el CAE, su vencimiento y el código QR obligatorio. Antes salía el número interno del sistema, que no coincide con el de ARCA: si el cliente o el contador comparaban, no cerraba."
+    },
+    {
+     "id": "codigo-barras-factura",
+     "canonical": "¿Qué es el código de barras que sale en la factura A4?",
+     "patterns": [
+      "codigo de barras de la factura",
+      "barras debajo del cae",
+      "codigo de barras del comprobante",
+      "numeros abajo de la factura",
+      "rg 1702"
+     ],
+     "answer": "Es el código de barras del comprobante (RG 1702 de AFIP): resume el CUIT, el tipo de comprobante, el punto de venta, el CAE y su vencimiento. Sale debajo del CAE en la factura impresa en hoja A4 y en el PDF archivado. Es optativo: lo obligatorio es el código QR, que sigue saliendo.",
+     "steps": []
     }
    ]
   }

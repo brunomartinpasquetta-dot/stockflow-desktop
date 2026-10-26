@@ -28,7 +28,8 @@ async function main(): Promise<void> {
   const inicio = Date.now();
   // Reutiliza la base anterior: sólo se calculan las frases nuevas o cambiadas.
   const ia = new FlowyIA({ userDataDir: tmp, rutaIndiceBase: destino, log: (m) => console.log(`  · ${m}`) });
-  await ia.configurar({ modo: 'entender' });
+  // Desde la 1.19 la IA tiene un solo interruptor (antes era modo: 'entender').
+  await ia.configurar({ activada: true });
   await ia.preparar();
   const e = await ia.estado();
   if (e.indice.estado !== 'listo') {
