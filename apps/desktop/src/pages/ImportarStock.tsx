@@ -7,14 +7,15 @@ import { api, ApiError } from '@/lib/api'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { AvisoRemoto } from '@/components/AvisoRemoto'
-import { esNavegador, TEXTOS_SOLO_SERVIDOR } from '@/lib/entorno'
+import { SelectorArchivo } from '@/components/SelectorArchivo'
+import { leerArchivo } from '@/lib/archivos'
 import type { ImportMappingDTO, ImportOptionsDTO, ImportValidationResultDTO } from '@/types/api'
 
 type Step = 'pick' | 'map' | 'validate' | 'execute'
 
 interface ParsedFile {
-  filePath: string
+  /** Nombre del archivo subido en el servidor (carpeta temporal). */
+  archivoId: string
   sheets: string[]
   preview: Array<Record<string, unknown>>
   headers: string[]
@@ -56,16 +57,24 @@ export function ImportarStock() {
   const [result, setResult] = useState<{ created: number; skipped: number; familiesCreated: number; suppliersCreated: number; errors: { row: number; field: string; message: string }[] } | null>(null)
   const qc = useQueryClient()
 
-  async function onPickFile(): Promise<void> {
+  /**
+   * El archivo lo elige el selector del navegador y se SUBE al servidor (su
+   * contenido): así se importa igual desde la PC servidor, una terminal, el
+   * navegador o el acceso remoto.
+   */
+  async function onPickFile(archivos: File[]): Promise<void> {
+    const file = archivos[0]
+    if (!file) return
+    if (!/\.(xlsx|xls|csv)$/i.test(file.name)) {
+      toast.error('Formato no soportado. Use un archivo .xlsx, .xls o .csv.')
+      return
+    }
     setParseLoading(true)
     try {
-      const picked = await api.system.pickFile([{ name: 'Excel / CSV', extensions: ['xlsx', 'xls', 'csv'] }])
-      if (!picked.filePath) {
-        setParseLoading(false)
-        return
-      }
-      const data = await api.import.parseFile(picked.filePath)
-      setParsed({ filePath: picked.filePath, ...data })
+      const subido = await api.import.subirArchivo(await leerArchivo(file))
+      const { archivoId, nombre: _nombre, ...data } = subido
+      void _nombre
+      setParsed({ archivoId, ...data })
       // Auto-mapping heurístico por nombres comunes
       const initial: Partial<Record<keyof ImportMappingDTO, string>> = {}
       for (const h of data.headers) {
@@ -117,7 +126,7 @@ export function ImportarStock() {
         listPrice2: mapping.listPrice2 ?? null,
         listPrice3: mapping.listPrice3 ?? null,
       }
-      const r = await api.import.validate(parsed.filePath, fullMapping)
+      const r = await api.import.validate(parsed.archivoId, fullMapping)
       setValidation(r)
       setStep('validate')
     } catch (err) {
@@ -148,7 +157,7 @@ export function ImportarStock() {
         listPrice2: mapping.listPrice2 ?? null,
         listPrice3: mapping.listPrice3 ?? null,
       }
-      const r = await api.import.execute(parsed.filePath, fullMapping, options)
+      const r = await api.import.execute(parsed.archivoId, fullMapping, options)
       setResult(r)
       // Refrescar la lista de Artículos (si no, la grilla no muestra lo importado
       // hasta remmontar). queryKey ['articles'] = useArticles.
@@ -208,14 +217,18 @@ export function ImportarStock() {
           <CardContent className="flex flex-col items-center gap-3 py-6">
             <Upload className="h-8 w-8 text-muted-foreground" />
             <p className="text-sm text-muted-foreground">Formatos soportados: .xlsx, .xls, .csv</p>
-            {esNavegador() ? (
-              <AvisoRemoto className="max-w-xl">{TEXTOS_SOLO_SERVIDOR.importar}</AvisoRemoto>
-            ) : (
-              <Button onClick={() => void onPickFile()} disabled={parseLoading}>
-                {parseLoading && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
-                Seleccionar archivo
-              </Button>
-            )}
+            <SelectorArchivo
+              accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"
+              etiqueta="Archivo para importar"
+              onElegir={(f) => void onPickFile(f)}
+            >
+              {(abrir) => (
+                <Button onClick={abrir} disabled={parseLoading}>
+                  {parseLoading && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
+                  Seleccionar archivo
+                </Button>
+              )}
+            </SelectorArchivo>
           </CardContent>
         </Card>
       )}

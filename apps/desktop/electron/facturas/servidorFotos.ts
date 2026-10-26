@@ -331,8 +331,24 @@ export function atenderFotos(puerta: PuertaFotos, log?: Log): RutaFotos {
   };
 }
 
+/**
+ * Varias rutas de `/lan/foto/…` en una: cada una contesta lo suyo (devuelve
+ * true) o deja pasar (false) a la siguiente. Así comparten el prefijo las
+ * facturas por teléfono y la foto del artículo con el celular (fotoArticulo.ts).
+ */
+export function combinarRutas(...rutas: (RutaFotos | null | undefined)[]): RutaFotos {
+  const lista = rutas.filter((r): r is RutaFotos => typeof r === 'function');
+  return async (req, res) => {
+    for (const r of lista) if (await r(req, res)) return true;
+    return false;
+  };
+}
+
 export interface ServidorFotosOpciones {
-  puerta: PuertaFotos;
+  /** Las facturas por teléfono. Alcanza con esto o con `ruta`. */
+  puerta?: PuertaFotos;
+  /** Ruta ya armada (p. ej. `combinarRutas(...)`): manda sobre `puerta`. */
+  ruta?: RutaFotos;
   /** Default 7790. Con 0 el sistema elige uno libre (tests): ver `puerto`. */
   port?: number;
   /** Default `0.0.0.0`: el teléfono entra por la red Wi-Fi del local. */
@@ -357,7 +373,9 @@ export class ServidorFotos {
       warn: (m) => console.warn('[fotos]', m),
       error: (m) => console.error('[fotos]', m),
     };
-    this.ruta = atenderFotos(opts.puerta, this.log);
+    if (opts.ruta) this.ruta = opts.ruta;
+    else if (opts.puerta) this.ruta = atenderFotos(opts.puerta, this.log);
+    else throw new Error('ServidorFotos necesita `puerta` o `ruta`');
   }
 
   /** Puerto en el que está escuchando, o null si está detenido. */
@@ -388,7 +406,7 @@ export class ServidorFotos {
         server.off('error', reject);
         server.on('error', (err) => this.log.error(`servidor de fotos: ${err.message}`));
         this.server = server;
-        this.log.info(`fotos de facturas escuchando en :${this.puerto}`);
+        this.log.info(`escucha del teléfono abierta en :${this.puerto}`);
         resolve();
       });
     });

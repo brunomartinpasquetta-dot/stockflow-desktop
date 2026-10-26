@@ -11,12 +11,13 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { CheckCircle2, FileKey, FolderOpen, Loader2, Plug, Plus, ShieldCheck, Trash2, XCircle } from 'lucide-react'
+import { CheckCircle2, FileKey, FolderOpen, Loader2, Plug, Plus, ShieldCheck, Trash2, Upload, XCircle } from 'lucide-react'
 
 import { api, ApiError } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { useLanMode } from '@/contexts/LanContext'
-import { AvisoRemoto } from '@/components/AvisoRemoto'
+import { SelectorArchivo } from '@/components/SelectorArchivo'
+import { leerArchivo } from '@/lib/archivos'
 import { TEXTOS_SOLO_SERVIDOR } from '@/lib/entorno'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -107,6 +108,36 @@ function FacturacionInner() {
     } catch (err) {
       // En el navegador / acceso remoto no hay selector de archivos: se avisa.
       toast.error(err instanceof ApiError ? err.message : 'No se pudo elegir el archivo')
+    }
+  }
+
+  /**
+   * Desde una terminal, el navegador o el acceso remoto: el certificado y su
+   * clave se eligen JUNTOS y se suben a la PC servidor (que es la que firma).
+   * Allá se controla que el par sirva y se guarda fuera de la instalación;
+   * queda en uso al guardar la configuración.
+   */
+  const [subiendoCert, setSubiendoCert] = useState(false)
+  async function subirCert(archivos: File[]): Promise<void> {
+    const esCert = (f: File) => /\.(crt|pem|cer)$/i.test(f.name)
+    const esClave = (f: File) => /\.key$/i.test(f.name)
+    const cert = archivos.find(esCert)
+    const clave = archivos.find(esClave)
+    if (!cert || !clave || archivos.length !== 2) {
+      toast.error('Elija los dos archivos juntos: el certificado (.crt) y su clave privada (.key).')
+      return
+    }
+    setSubiendoCert(true)
+    try {
+      const r = await api.fiscal.subirCertificado(await leerArchivo(cert), await leerArchivo(clave))
+      setForm((f) => ({ ...f, certPath: r.certPath }))
+      toast.success(
+        `Certificado subido a la PC servidor${r.titular ? ` (${r.titular})` : ''}, vence el ${new Date(r.vence).toLocaleDateString('es-AR')}. Guarde la configuración para usarlo.`,
+      )
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'No se pudo subir el certificado')
+    } finally {
+      setSubiendoCert(false)
     }
   }
 
@@ -208,15 +239,37 @@ function FacturacionInner() {
                   Elegir certificado…
                 </Button>
               )}
-              <span className="font-mono text-xs text-muted-foreground">
+              {esPuesto && (
+                <SelectorArchivo
+                  accept=".crt,.pem,.cer,.key"
+                  multiple
+                  etiqueta="Certificado y clave privada"
+                  onElegir={(f) => void subirCert(f)}
+                >
+                  {(abrir) => (
+                    <Button variant="outline" onClick={abrir} disabled={subiendoCert}>
+                      {subiendoCert ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                      Subir certificado y clave…
+                    </Button>
+                  )}
+                </SelectorArchivo>
+              )}
+              <span className="font-mono text-xs text-muted-foreground" data-ruta-certificado>
                 {form.certPath || 'Ningún certificado seleccionado'}
               </span>
             </div>
-            {esPuesto && <AvisoRemoto>{TEXTOS_SOLO_SERVIDOR.certificado}</AvisoRemoto>}
-            <span className="text-xs text-muted-foreground">
-              La clave privada tiene que estar en la misma carpeta y con el mismo nombre, pero
-              terminada en <span className="font-mono">.key</span>.
-            </span>
+            {esPuesto ? (
+              <span className="text-xs text-muted-foreground">
+                Elija juntos el certificado (<span className="font-mono">.crt</span>) y su clave privada (
+                <span className="font-mono">.key</span>). Se guardan en la PC servidor, en una carpeta que las
+                actualizaciones no tocan, y quedan en uso al guardar la configuración.
+              </span>
+            ) : (
+              <span className="text-xs text-muted-foreground">
+                La clave privada tiene que estar en la misma carpeta y con el mismo nombre, pero
+                terminada en <span className="font-mono">.key</span>.
+              </span>
+            )}
           </div>
 
           <label className="flex items-center gap-2 text-sm">

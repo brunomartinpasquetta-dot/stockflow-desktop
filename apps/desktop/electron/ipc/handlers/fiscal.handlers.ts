@@ -18,6 +18,8 @@ import {
 } from '@stockflow/shared';
 
 import { ArcaGatewayImpl } from '../../fiscal/ArcaGatewayImpl';
+import { CertificadoInvalido, guardarCertificadoSubido } from '../../fiscal/certificadoSubido';
+import { bytesDe } from '../../lan/subidas';
 import { codigoDePuntoDeVenta, explicarPuntoDeVenta, type PuntoHabilitado } from '../../fiscal/explicar-pv';
 import { WsfeApiError } from '../../fiscal/WsfeClient';
 import {
@@ -35,6 +37,7 @@ import type {
   IssuedVoucherDTO,
   SalePointDTO,
   SaveFiscalConfigDTO,
+  SubirCertificadoResultadoDTO,
 } from '../types';
 
 /**
@@ -449,6 +452,31 @@ export function buildFiscalHandlers(deps: HandlerDeps): HandlerMap {
         }
         const guardada = deps.repos.fiscal.saveConfig(payload) as FiscalConfigDTO;
         return guardada;
+      },
+    ),
+
+    /**
+     * Certificado y clave privada enviados desde otra PC (terminal, navegador
+     * o acceso remoto): el CONTENIDO de los dos archivos. Se controlan (que el
+     * par sea válido y corresponda) y se guardan en la PC servidor, fuera del
+     * directorio de instalación y sin pisar nada (ver fiscal/certificadoSubido.ts).
+     * Devuelve la ruta en el servidor para la configuración: queda en uso
+     * cuando el administrador guarda.
+     */
+    'fiscal:subirCertificado': withSession(
+      deps,
+      async (payload: { certificado?: unknown; clave?: unknown }, ctx): Promise<SubirCertificadoResultadoDTO> => {
+        requireAdmin(ctx.currentUser?.role);
+        const certificado = bytesDe(payload?.certificado);
+        const clave = bytesDe(payload?.clave);
+        if (!certificado || certificado.datos.length === 0) throw new ValidationError('certificado', 'Falta el archivo del certificado (.crt).');
+        if (!clave || clave.datos.length === 0) throw new ValidationError('clave', 'Falta el archivo de la clave privada (.key).');
+        try {
+          return guardarCertificadoSubido(resguardoDir(deps.userDataDir), certificado.datos, clave.datos);
+        } catch (e) {
+          if (e instanceof CertificadoInvalido) throw new ValidationError('certificado', e.message);
+          throw e;
+        }
       },
     ),
 

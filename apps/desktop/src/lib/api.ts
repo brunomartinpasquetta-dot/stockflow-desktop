@@ -5,6 +5,13 @@
 import { urlDePing } from '@/lib/direccionServidor'
 
 import type {
+  ArchivoSubidoDTO,
+  CargaPdfResultadoDTO,
+  EstadoFotoCelularDTO,
+  FacturaPdfPaginaDTO,
+  FotoCelularDTO,
+  ImportSubidaDTO,
+  SubirCertificadoResultadoDTO,
   CreateExpenseInputDTO,
   ListExpensesInputDTO,
   FacturaDeVentaDTO,
@@ -225,6 +232,9 @@ export const api = {
     /** La revisión devuelve la factura a la pantalla de Compras (`pantalla`) que la espera. */
     aCompras: (id: string, pantalla?: string | null): Promise<{ recibe: boolean }> =>
       unwrap(sf().facturas.aCompras({ id, ...(pantalla ? { pantalla } : {}) })),
+    /** «Cargar factura (PDF)»: las páginas ya preparadas (ver lib/facturaPdf.ts). */
+    cargarPdf: (nombre: string, paginas: FacturaPdfPaginaDTO[]): Promise<CargaPdfResultadoDTO> =>
+      unwrap(sf().facturas.cargarPdf({ nombre, paginas })),
   },
   novedades: {
     pendientes: (): Promise<NovedadesPendientesDTO> => unwrap(sf().novedades.pendientes()),
@@ -282,8 +292,12 @@ export const api = {
     findByBarcode: (barcode: string): Promise<ArticleDTO | null> => unwrap(sf().articles.findByBarcode({ barcode })),
     searchByText: (query: string): Promise<ArticleDTO[]> => unwrap(sf().articles.searchByText({ query })),
     findLowStock: (): Promise<ArticleDTO[]> => unwrap(sf().articles.findLowStock()),
-    uploadImage: (articleId: string, sourcePath: string): Promise<{ imagePath: string }> =>
-      unwrap(sf().articles.uploadImage({ articleId, sourcePath })),
+    /** Sube la imagen (su CONTENIDO): funciona igual en el servidor, una terminal, el navegador y el acceso remoto. */
+    uploadImage: (articleId: string, archivo: ArchivoSubidoDTO): Promise<{ imagePath: string }> =>
+      unwrap(sf().articles.uploadImage({ articleId, archivo })),
+    /** Enlace (QR) para sacarle la foto al artículo con el celular. */
+    fotoCelular: (articleId: string): Promise<FotoCelularDTO> => unwrap(sf().articles.fotoCelular({ articleId })),
+    estadoFotoCelular: (sesion: string): Promise<EstadoFotoCelularDTO> => unwrap(sf().articles.estadoFotoCelular({ sesion })),
     removeImage: (articleId: string): Promise<{ ok: true }> =>
       unwrap(sf().articles.removeImage({ articleId })),
     recalcularMargenes: (soloVacios: boolean): Promise<{ actualizados: number; sinCosto: number; yaTenian: number }> =>
@@ -377,6 +391,9 @@ export const api = {
     } | null> => unwrap(sf().fiscal.getConfigPublic()),
     saveConfig: (payload: SaveFiscalConfigDTO): Promise<FiscalConfigDTO> =>
       unwrap(sf().fiscal.saveConfig(payload)),
+    /** Certificado y clave (contenido) desde otra PC: quedan en la PC servidor. Sólo admin. */
+    subirCertificado: (certificado: ArchivoSubidoDTO, clave: ArchivoSubidoDTO): Promise<SubirCertificadoResultadoDTO> =>
+      unwrap(sf().fiscal.subirCertificado({ certificado, clave })),
     testConnection: (): Promise<{ ok: boolean; message: string; servers?: string }> =>
       unwrap(sf().fiscal.testConnection()),
     listSalePoints: (): Promise<SalePointDTO[]> => unwrap(sf().fiscal.listSalePoints()),
@@ -723,10 +740,12 @@ export const api = {
   import: {
     parseFile: (filePath: string): Promise<{ sheets: string[]; preview: Array<Record<string, unknown>>; headers: string[]; totalRows: number }> =>
       unwrap(sf().import.parseFile({ filePath })),
-    validate: (filePath: string, mapping: ImportMappingDTO): Promise<ImportValidationResultDTO> =>
-      unwrap(sf().import.validate({ filePath, mapping })),
-    execute: (filePath: string, mapping: ImportMappingDTO, options: ImportOptionsDTO): Promise<ImportExecuteResultDTO> =>
-      unwrap(sf().import.execute({ filePath, mapping, options })),
+    /** Sube el Excel/CSV (contenido) al servidor; los pasos siguientes lo nombran con `archivoId`. */
+    subirArchivo: (archivo: ArchivoSubidoDTO): Promise<ImportSubidaDTO> => unwrap(sf().import.subirArchivo({ archivo })),
+    validate: (archivoId: string, mapping: ImportMappingDTO): Promise<ImportValidationResultDTO> =>
+      unwrap(sf().import.validate({ archivoId, mapping })),
+    execute: (archivoId: string, mapping: ImportMappingDTO, options: ImportOptionsDTO): Promise<ImportExecuteResultDTO> =>
+      unwrap(sf().import.execute({ archivoId, mapping, options })),
     onProgress: (cb: (p: { done: number; total: number }) => void): (() => void) => sf().import.onProgress(cb),
   },
   lan: {

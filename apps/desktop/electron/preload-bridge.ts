@@ -239,6 +239,83 @@ export const REMOTO_DENIED_CHANNELS = new Set<string>([
 /** Mensaje con que el servidor rechaza lo de arriba por la puerta del túnel. */
 export const MENSAJE_RECHAZO_REMOTO = 'Esa operación sólo puede hacerse desde el local, no por acceso remoto';
 
+/**
+ * Un archivo que la pantalla le manda al servidor: el CONTENIDO, nunca una
+ * ruta. Una ruta sólo sirve en la misma máquina; desde una terminal, el
+ * navegador o el acceso remoto, el archivo está en el disco de OTRA PC.
+ * En la app instalada viaja por IPC tal cual (Uint8Array); hacia el servidor
+ * de la red viaja como parte de un `multipart/form-data` (`POST /lan/subir`).
+ */
+export interface ArchivoSubido {
+  nombre: string;
+  /** Tipo MIME que informó el navegador (orientativo: el handler mira el contenido). */
+  tipo: string;
+  datos: Uint8Array;
+}
+
+/**
+ * Canales que reciben archivos y, por canal, el tope de CADA archivo y cuántos
+ * pueden venir. Por la red van por `POST /lan/subir` (ver lan/subidas.ts) en
+ * vez de `/lan/rpc`, que lee JSON de hasta 2 MB. Pasan las mismas puertas que
+ * cualquier canal (PIN, sesión, `lanServerAccepts`, acceso remoto, licencia) y
+ * el ROL lo decide el handler.
+ */
+export const CANALES_DE_SUBIDA: Readonly<Record<string, { maxBytes: number; maxArchivos: number }>> = {
+  // Foto del artículo: la pantalla la achica antes de mandarla.
+  'articles:uploadImage': { maxBytes: 2 * 1024 * 1024, maxArchivos: 1 },
+  // Excel / CSV para importar artículos.
+  'import:subirArchivo': { maxBytes: 20 * 1024 * 1024, maxArchivos: 1 },
+  // Certificado de ARCA y su clave privada (unos pocos KB cada uno).
+  'fiscal:subirCertificado': { maxBytes: 256 * 1024, maxArchivos: 2 },
+  // Factura de compra en PDF: una imagen por página (la arma la pantalla).
+  'facturas:cargarPdf': { maxBytes: 4 * 1024 * 1024, maxArchivos: 40 },
+};
+
+/** Tope del cuerpo entero de una subida por la red (todas las partes juntas). */
+export const MAX_SUBIDA_BYTES = 25 * 1024 * 1024;
+
+/**
+ * ¿`v` es un archivo listo para subir (`{ nombre, tipo, datos: Uint8Array }`)?
+ * Sin `instanceof`: lo que cruza el contextBridge de Electron llega
+ * reconstruido en el mundo del preload, y un Uint8Array de otro "mundo" no es
+ * `instanceof` del de acá. `ArrayBuffer.isView` mira el tipo real.
+ */
+export function esArchivoSubido(v: unknown): v is ArchivoSubido {
+  if (!v || typeof v !== 'object') return false;
+  const a = v as { nombre?: unknown; datos?: unknown };
+  return typeof a.nombre === 'string' && ArrayBuffer.isView(a.datos) && Object.prototype.toString.call(a.datos) === '[object Uint8Array]';
+}
+
+/**
+ * Separa los archivos del resto del pedido: cada archivo queda reemplazado por
+ * `{ __archivo: 'a0' }` (`a1`, `a2`…) y se devuelve aparte, con esa clave,
+ * para mandarlo como una parte del multipart. El servidor hace lo inverso
+ * (`armarPayload` en lan/subidas.ts). Sólo se recorren objetos y listas comunes.
+ */
+export function separarArchivos(payload: unknown): { json: unknown; archivos: { clave: string; archivo: ArchivoSubido }[] } {
+  const archivos: { clave: string; archivo: ArchivoSubido }[] = [];
+  const visitar = (v: unknown, profundidad: number): unknown => {
+    if (esArchivoSubido(v)) {
+      const clave = `a${archivos.length}`;
+      archivos.push({ clave, archivo: v });
+      return { __archivo: clave };
+    }
+    if (profundidad > 8 || v === null || typeof v !== 'object') return v;
+    if (Array.isArray(v)) return v.map((x) => visitar(x, profundidad + 1));
+    const salida: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) salida[k] = visitar(x, profundidad + 1);
+    return salida;
+  };
+  return { json: visitar(payload, 0), archivos };
+}
+
+/** Texto formal del tope de un archivo («El archivo supera los 2 MB permitidos»). */
+export function mensajeTopeArchivo(maxBytes: number): string {
+  const mb = maxBytes / (1024 * 1024);
+  const tope = mb >= 1 ? `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB` : `${Math.round(maxBytes / 1024)} KB`;
+  return `El archivo supera los ${tope} permitidos.`;
+}
+
 /** ¿El servidor atiende este canal cuando la visita entra por el acceso remoto? */
 export function remotoAccepts(channel: string): boolean {
   if (!lanServerAccepts(channel)) return false;
@@ -366,11 +443,78 @@ export function createCaller(
     }
   }
 
+  /**
+   * Un canal que recibe archivos, hacia el servidor de la red: `POST
+   * /lan/subir?canal=…` con el pedido y los archivos como multipart. El canal
+   * y el PIN van en la dirección para que el servidor rechace ANTES de leer un
+   * solo byte del cuerpo; la sesión, en `Authorization` como siempre.
+   */
+  async function httpSubida(channel: string, payload: unknown): Promise<IpcResponse<unknown>> {
+    if (!lanCfg) {
+      return { ok: false, code: 'INTERNAL', message: 'Configuración LAN ausente' };
+    }
+    const regla = CANALES_DE_SUBIDA[channel]!;
+    const { json, archivos } = separarArchivos(payload);
+    if (archivos.length > regla.maxArchivos) {
+      return { ok: false, code: 'VALIDATION', message: 'Se enviaron más archivos de los permitidos.' };
+    }
+    const grande = archivos.find((a) => a.archivo.datos.byteLength > regla.maxBytes);
+    if (grande) return { ok: false, code: 'VALIDATION', message: mensajeTopeArchivo(regla.maxBytes) };
+    const form = new FormData();
+    form.append('payload', JSON.stringify(json ?? null));
+    for (const { clave, archivo } of archivos) {
+      // Copia a un ArrayBuffer propio: un Uint8Array que mira un pedazo de
+      // otro buffer subiría el buffer entero.
+      const blob = new Blob([new Uint8Array(archivo.datos)], { type: archivo.tipo || 'application/octet-stream' });
+      form.append(clave, blob, archivo.nombre || 'archivo');
+    }
+    const url = new URL(`${baseDelServidor(lanCfg)}/lan/subir`);
+    url.searchParams.set('canal', channel);
+    if (lanCfg.token) url.searchParams.set('pin', lanCfg.token);
+    const controller = new AbortController();
+    // Una subida por el acceso remoto con internet lento tarda más que un RPC.
+    const timer = setTimeout(() => controller.abort(), Math.max(timeoutMs, SUBIDA_TIMEOUT_MS));
+    try {
+      const headers: Record<string, string> = {};
+      if (state.sessionToken) headers['authorization'] = `Bearer ${state.sessionToken}`;
+      const res = await doFetch(url.toString(), { method: 'POST', headers, body: form, signal: controller.signal });
+      let body: IpcResponse<unknown>;
+      try {
+        body = (await res.json()) as IpcResponse<unknown>;
+      } catch {
+        return { ok: false, code: 'INTERNAL', message: 'Respuesta inválida del servidor LAN' };
+      }
+      if (res.status === 401) {
+        setToken(null);
+        return body.ok ? { ok: false, code: 'UNAUTHENTICATED', message: 'Sesión expirada' } : body;
+      }
+      return body;
+    } catch (err) {
+      const aborted = (err as { name?: string })?.name === 'AbortError';
+      return {
+        ok: false,
+        code: 'INTERNAL',
+        message: aborted
+          ? 'El archivo no terminó de enviarse al servidor (se agotó el tiempo). Intente de nuevo.'
+          : 'Sin conexión con el servidor de la caja principal',
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   return (channel: string, payload?: unknown): Promise<IpcResponse<unknown>> => {
-    if (shouldRouteLan(channel, mode)) return httpRpc(channel, payload);
+    if (shouldRouteLan(channel, mode)) {
+      return Object.prototype.hasOwnProperty.call(CANALES_DE_SUBIDA, channel)
+        ? httpSubida(channel, payload)
+        : httpRpc(channel, payload);
+    }
     return io.invoke(channel, payload);
   };
 }
+
+/** Tiempo máximo de una subida por la red (una factura en PDF por internet lento). */
+const SUBIDA_TIMEOUT_MS = 180_000;
 
 type CallFn = <T>(channel: string, payload?: unknown) => Promise<IpcResponse<T>>;
 
@@ -441,6 +585,7 @@ export function createApiBridge(
       marcarCargada: (p) => c<{ ok: true; guardados: number }>('facturas:marcarCargada', p),
       seguir: (p) => c<FacturasSeguimientoDTO>('facturas:seguir', p),
       aCompras: (p) => c<{ recibe: boolean }>('facturas:aCompras', p),
+      cargarPdf: (p) => c<never>('facturas:cargarPdf', p),
     },
     catalogo: {
       estadisticas: (p) => c<CatalogoEstadisticasDTO>('catalogo:estadisticas', p),
@@ -474,6 +619,8 @@ export function createApiBridge(
       searchByText: (p) => c<never>('articles:searchByText', p),
       findLowStock: () => c<never>('articles:findLowStock'),
       uploadImage: (p) => c<never>('articles:uploadImage', p),
+      fotoCelular: (p) => c<never>('articles:fotoCelular', p),
+      estadoFotoCelular: (p) => c<never>('articles:estadoFotoCelular', p),
       removeImage: (p) => c<never>('articles:removeImage', p),
       getImageDataUrl: (p) => c<never>('articles:getImageDataUrl', p),
       recalcularMargenes: (p) => c<never>('articles:recalcularMargenes', p),
@@ -527,6 +674,7 @@ export function createApiBridge(
       getConfig: () => c<never>('fiscal:getConfig'),
       getConfigPublic: () => c<never>('fiscal:getConfigPublic'),
       saveConfig: (p) => c<never>('fiscal:saveConfig', p),
+      subirCertificado: (p) => c<never>('fiscal:subirCertificado', p),
       testConnection: () => c<never>('fiscal:testConnection'),
       listSalePoints: () => c<never>('fiscal:listSalePoints'),
       fetchSalePointsFromArca: () => c<never>('fiscal:fetchSalePointsFromArca'),
@@ -731,6 +879,7 @@ export function createApiBridge(
     },
     import: {
       parseFile: (p) => c<never>('import:parse-file', p),
+      subirArchivo: (p) => c<never>('import:subirArchivo', p),
       validate: (p) => c<never>('import:validate', p),
       execute: (p) => c<never>('import:execute', p),
       onProgress: (cb) => on('import:progress', (p) => cb(p as never)),

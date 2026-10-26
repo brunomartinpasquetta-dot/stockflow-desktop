@@ -7,6 +7,7 @@ import type { LocalDatabase, Repositories } from '@stockflow/db';
 
 import type { FlowyIA } from '../assistant/ia/flowyIA';
 import type { InstaladorOllama } from '../assistant/ia/instalador';
+import type { FotosArticuloCelular } from '../facturas/fotoArticulo';
 import type { FacturasTelefono } from '../facturas/servicio';
 import type { BackupService } from '../backup/BackupService';
 import type { HardwareManager } from '../hardware/HardwareManager';
@@ -63,6 +64,12 @@ export interface HandlerDeps {
    * atiende el servidor) y en los tests que no lo usan.
    */
   facturas?: FacturasTelefono;
+  /**
+   * Foto del artículo con el celular (QR en la ficha). Vive donde está la
+   * base: ausente en una terminal de la red (lo atiende el servidor) y en los
+   * tests que no lo usan.
+   */
+  fotosArticulo?: FotosArticuloCelular;
   /** Extras LAN (server-side): inyectados por main.ts cuando hay LanServer. */
   lanExtras?: {
     getConnectedClients?: () => { ip: string; lastSeen: number }[];

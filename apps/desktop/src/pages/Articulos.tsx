@@ -22,6 +22,7 @@ import {
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import {
+  Camera,
   ChevronDown,
   ChevronUp,
   FileSpreadsheet,
@@ -32,6 +33,7 @@ import {
   Printer,
   RotateCcw,
   Search,
+  Smartphone,
   Trash2,
   X,
 } from 'lucide-react'
@@ -58,7 +60,9 @@ import {
 } from '@/components/ui/table'
 import { useCanWrite } from '@/contexts/LicenseContext'
 import { usePermission } from '@/contexts/AuthContext'
-import { esNavegador, TEXTOS_SOLO_SERVIDOR } from '@/lib/entorno'
+import { esPantallaTactil, prepararFotoArticulo } from '@/lib/archivos'
+import { SelectorArchivo } from '@/components/SelectorArchivo'
+import { VincularTelefonoDialog } from '@/components/VincularTelefonoDialog'
 import {
   useArticleMutations,
   useArticlePriceHistory,
@@ -76,7 +80,7 @@ import { QuantityInput } from '@/components/ui/quantity-input'
 import { primerExcesoDelCarrito } from '@/lib/entradaNumerica'
 import { MENSAJE_CANTIDAD_ALTA, superaElTope } from '@/lib/topes'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type { ArticleDTO, FamilyDTO, SupplierDTO, Unit } from '@/types/api'
+import type { ArchivoSubidoDTO, ArticleDTO, FamilyDTO, FotoCelularDTO, SupplierDTO, Unit } from '@/types/api'
 
 const VAT_OPTIONS = [
   { value: '0.00', label: '0%' },
@@ -226,7 +230,8 @@ export function Articulos() {
   const [sortKey, setSortKey] = useState<SortKey>('description')
   const [sortDir, setSortDir] = useState<SortDir>('asc')
   // Imagen que el usuario eligió en `create` y todavía no se subió.
-  const [pendingImageSource, setPendingImageSource] = useState<string | null>(null)
+  // Imagen elegida mientras se CREA el artículo: se sube al guardarlo (su contenido, no una ruta).
+  const [pendingImageSource, setPendingImageSource] = useState<ArchivoSubidoDTO | null>(null)
   // Quick-create dialogs para proveedor / familia
   const [quickCreate, setQuickCreate] = useState<'supplier' | 'family' | null>(null)
 
@@ -1044,8 +1049,8 @@ interface ArticuloFormProps {
   saving: boolean
   articleId: string | null
   imagePath: string | null
-  pendingImageSource: string | null
-  onPendingImageChange: (path: string | null) => void
+  pendingImageSource: ArchivoSubidoDTO | null
+  onPendingImageChange: (archivo: ArchivoSubidoDTO | null) => void
   onQuickCreateSupplier: () => void
   onQuickCreateFamily: () => void
 }
@@ -1455,14 +1460,26 @@ interface ArticleImagePickerProps {
   articleId: string | null
   imagePath: string | null
   disabled: boolean
-  pendingSource: string | null
-  onPendingChange: (path: string | null) => void
+  pendingSource: ArchivoSubidoDTO | null
+  onPendingChange: (archivo: ArchivoSubidoDTO | null) => void
   isCreating: boolean
 }
 
+/**
+ * Imagen del artículo. El archivo lo elige el selector del NAVEGADOR y se
+ * manda su contenido: así funciona igual en la PC servidor, en una terminal,
+ * en la terminal por navegador y por el acceso remoto (antes, fuera del
+ * servidor, sólo se explicaba que no se podía). En un celular o una tablet se
+ * ofrece además «Sacar foto», que abre la cámara; en una PC, «Foto con el
+ * celular»: un QR que abre la cámara del teléfono y la foto llega acá.
+ */
 function ArticleImagePicker(props: ArticleImagePickerProps): React.ReactElement {
   const { articleId, imagePath, disabled, pendingSource, onPendingChange, isCreating } = props
   const qc = useQueryClient()
+  const [subiendo, setSubiendo] = useState(false)
+  const [celular, setCelular] = useState(false)
+  const [enlace, setEnlace] = useState<FotoCelularDTO | null>(null)
+  const tactil = esPantallaTactil()
 
   const imgQuery = useQuery({
     queryKey: ['articleImage', articleId],
@@ -1473,22 +1490,40 @@ function ArticleImagePicker(props: ArticleImagePickerProps): React.ReactElement 
     enabled: !!articleId && !!imagePath,
   })
 
-  async function pickAndUpload(): Promise<void> {
+  // Mientras el QR está abierto se pregunta si ya llegó la foto del celular.
+  const estadoCelular = useQuery({
+    queryKey: ['fotoCelular', enlace?.sesion],
+    queryFn: () => api.articles.estadoFotoCelular(enlace!.sesion),
+    enabled: celular && !!enlace,
+    refetchInterval: 2000,
+  })
+  const recibidas = estadoCelular.data?.recibidas ?? 0
+  useEffect(() => {
+    if (recibidas === 0 || !articleId) return
+    void qc.invalidateQueries({ queryKey: ['articleImage', articleId] })
+    void qc.invalidateQueries({ queryKey: ['articles'] })
+  }, [recibidas, articleId, qc])
+
+  async function subir(archivos: File[]): Promise<void> {
+    const file = archivos[0]
+    if (!file) return
+    setSubiendo(true)
     try {
-      const { filePath } = await api.system.pickImage()
-      if (!filePath) return
+      const archivo = await prepararFotoArticulo(file)
       if (isCreating || !articleId) {
         // Se sube después de crear el artículo.
-        onPendingChange(filePath)
+        onPendingChange(archivo)
         toast.info('La imagen se subirá al guardar el artículo')
         return
       }
-      await api.articles.uploadImage(articleId, filePath)
+      await api.articles.uploadImage(articleId, archivo)
       await qc.invalidateQueries({ queryKey: ['articleImage', articleId] })
       await qc.invalidateQueries({ queryKey: ['articles'] })
       toast.success('Imagen actualizada')
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'No se pudo cargar la imagen')
+    } finally {
+      setSubiendo(false)
     }
   }
 
@@ -1509,41 +1544,92 @@ function ArticleImagePicker(props: ArticleImagePickerProps): React.ReactElement 
 
   const dataUrl = imgQuery.data?.dataUrl ?? null
   const hasImage = !!imagePath || !!pendingSource
-  // En el navegador (terminal o acceso remoto) no hay selector de archivos:
-  // la foto se carga desde la PC servidor. Se explica en lugar del botón.
-  const enNavegador = esNavegador()
+  const bloqueado = disabled || subiendo
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex h-32 w-full items-center justify-center overflow-hidden rounded-md border border-dashed bg-muted text-xs text-muted-foreground">
-        {pendingSource ? (
+        {subiendo ? (
+          <span>Subiendo la imagen…</span>
+        ) : pendingSource ? (
           <span className="px-2 text-center">Imagen seleccionada — se subirá al guardar</span>
         ) : dataUrl ? (
-          <img src={dataUrl} alt="Artículo" className="h-full w-full object-contain" />
+          <img src={dataUrl} alt="Artículo" data-imagen-articulo className="h-full w-full object-contain" />
         ) : imagePath && imgQuery.isLoading ? (
           <span>Cargando…</span>
         ) : (
           <span className="text-center">Sin imagen</span>
         )}
       </div>
-      {enNavegador && <p className="text-xs text-muted-foreground">{TEXTOS_SOLO_SERVIDOR.fotoArticulo}</p>}
-      <div className="flex gap-2">
-        {!enNavegador && (
+      <div className="flex flex-wrap gap-2">
+        <SelectorArchivo accept="image/jpeg,image/png,image/webp,image/*" etiqueta="Imagen del artículo" onElegir={(f) => void subir(f)}>
+          {(abrir) => (
+            <Button size="sm" variant="outline" disabled={bloqueado} onClick={abrir}>
+              {hasImage ? 'Cambiar' : 'Cargar imagen'}
+            </Button>
+          )}
+        </SelectorArchivo>
+        {tactil && (
+          <SelectorArchivo accept="image/*" capture="environment" etiqueta="Sacar foto del artículo" onElegir={(f) => void subir(f)}>
+            {(abrir) => (
+              <Button size="sm" variant="outline" disabled={bloqueado} onClick={abrir}>
+                <Camera className="mr-1 h-4 w-4" />
+                Sacar foto
+              </Button>
+            )}
+          </SelectorArchivo>
+        )}
+        {!tactil && articleId && !isCreating && (
           <Button
             size="sm"
             variant="outline"
-            disabled={disabled}
-            onClick={pickAndUpload}
+            disabled={bloqueado}
+            title="Muestra un código QR: con la cámara del celular le saca la foto al producto y aparece acá."
+            onClick={() => {
+              setEnlace(null)
+              setCelular(true)
+            }}
           >
-            {hasImage ? 'Cambiar' : 'Cargar imagen'}
+            <Smartphone className="mr-1 h-4 w-4" />
+            Foto con el celular
           </Button>
         )}
         {hasImage && (
-          <Button size="sm" variant="outline" disabled={disabled} onClick={remove}>
+          <Button size="sm" variant="outline" disabled={bloqueado} onClick={remove}>
             Quitar
           </Button>
         )}
       </div>
+      {articleId && (
+        <VincularTelefonoDialog
+          open={celular}
+          onClose={() => {
+            setCelular(false)
+            setEnlace(null)
+          }}
+          titulo="Foto con el celular"
+          descripcion="Escanee el código con la cámara del celular. Se abre una página para sacarle una foto al producto; la foto aparece en esta ficha."
+          altQr="Código QR para sacar la foto con el celular"
+          pedirEnlace={() => api.articles.fotoCelular(articleId)}
+          onEnlace={setEnlace}
+          nota="Con el mismo enlace puede sacar otra foto: reemplaza a la anterior."
+        >
+          <p className="text-sm" data-estado-foto-celular>
+            {recibidas > 0 ? 'Foto recibida: ya se ve en la ficha.' : 'Esperando la foto del celular…'}
+          </p>
+          {recibidas > 0 && (
+            <Button
+              size="sm"
+              onClick={() => {
+                setCelular(false)
+                setEnlace(null)
+              }}
+            >
+              Listo
+            </Button>
+          )}
+        </VincularTelefonoDialog>
+      )}
     </div>
   )
 }

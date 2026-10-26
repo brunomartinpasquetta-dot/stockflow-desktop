@@ -19,6 +19,7 @@ import { PREFIJO_FOTOS } from '../../facturas/servidorFotos';
 import { elegirIpLocal, FacturasError, type FacturasTelefono } from '../../facturas/servicio';
 import { type HandlerDeps, type HandlerMap, withSession } from '../handler-context';
 import type {
+  CargaPdfResultadoDTO,
   EstadoFacturasDTO,
   FacturaEscaneadaDetalleDTO,
   FacturaEscaneadaResumenDTO,
@@ -114,6 +115,19 @@ export function buildFacturasHandlers(deps: HandlerDeps): HandlerMap {
       requirePermission(ctx.currentUser, 'manage_purchases');
       return conMensaje(() => servicio().enviarACompras(payload?.id, payload?.pantalla));
     }),
+
+    /**
+     * «Cargar factura (PDF)»: las páginas del PDF ya preparadas por la
+     * pantalla (imagen + texto con posición + QR). Cada comprobante del
+     * archivo queda como una factura en la cola. No crea ninguna compra.
+     */
+    'facturas:cargarPdf': withSession(
+      deps,
+      async (payload: { nombre?: string; paginas?: unknown }, ctx): Promise<CargaPdfResultadoDTO> => {
+        requirePermission(ctx.currentUser, 'manage_purchases');
+        return conMensaje(() => servicio().cargarPdf({ nombre: payload?.nombre, paginas: payload?.paginas, userId: ctx.currentUser.id }));
+      },
+    ),
 
     'facturas:listar': withSession(deps, async (_payload: unknown, ctx): Promise<FacturaEscaneadaResumenDTO[]> => {
       requirePermission(ctx.currentUser, 'manage_purchases');

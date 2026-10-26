@@ -52,7 +52,17 @@ import { leerEncabezado, type EncabezadoLeido } from './encabezado';
 import { LectorFacturas, MODELO_LECTOR_POR_DEFECTO } from './lector';
 import { armarRenglones, calidadDeFoto, type LecturaSistema } from './lectorSistema';
 import { detectarFormato, MOTIVO_PEGADO, parsearTexto, totalesDelTexto, unirHojas, type RenglonLeido } from './parser';
-import { leerQrFiscal, type DatosQr } from './qrFiscal';
+import {
+  agruparPaginas,
+  claveDeComprobante,
+  LECTOR_PDF,
+  marcaDeCopia,
+  MAX_COMPROBANTES_POR_PDF,
+  MAX_HOJAS_POR_COMPROBANTE,
+  PdfInvalido,
+  sanearPaginasPdf,
+} from './pdfPaginas';
+import { decodificarUrlQr, leerQrFiscal, type DatosQr } from './qrFiscal';
 import { MAX_FOTO_BYTES, type PuertaFotos } from './servidorFotos';
 
 /* ─────────────────────────────── tipos ─────────────────────────────── */
@@ -318,6 +328,16 @@ export interface EstadoFacturas {
   ultimoError: string | null;
 }
 
+/** Lo que devuelve «Cargar factura (PDF)». */
+export interface ResultadoCargaPdf {
+  /** Una por comprobante, en el orden del archivo. */
+  facturas: { id: string; hojas: number }[];
+  /** Páginas que no se cargaron por ser copias o estar repetidas. */
+  omitidas: number;
+  /** Avisos para mostrar tal cual. */
+  avisos: string[];
+}
+
 /** Error con texto pensado para mostrarle al usuario (en la PC o en el teléfono). */
 export class FacturasError extends Error {
   constructor(
@@ -573,6 +593,11 @@ const RE_AVISO_DE_BORDE = /falta parte de la hoja/i;
 
 /** Lo que se guarda al lado de cada foto leída con el lector del sistema (`hoja-N.json`). */
 interface LecturaGuardada {
+  /**
+   * Contenido del QR fiscal de la hoja, si ya se conoce (lo encontró la
+   * pantalla en un PDF): la cola no lo vuelve a buscar en la imagen.
+   */
+  qr?: string | null;
   lectura: LecturaSistema;
   /** Avisos de `calidadDeFoto` (vacío = foto buena). */
   problemas: string[];
@@ -1124,7 +1149,11 @@ export class FacturasTelefono implements PuertaFotos {
     try {
       const j = JSON.parse(readFileSync(this.rutaLectura(id, foto), 'utf8')) as Partial<LecturaGuardada>;
       if (!j?.lectura || !Array.isArray(j.lectura.textos)) return null;
-      return { lectura: j.lectura, problemas: Array.isArray(j.problemas) ? j.problemas.filter((p) => typeof p === 'string') : [] };
+      return {
+        lectura: j.lectura,
+        problemas: Array.isArray(j.problemas) ? j.problemas.filter((p) => typeof p === 'string') : [],
+        ...(typeof j.qr === 'string' ? { qr: j.qr } : {}),
+      };
     } catch {
       return null;
     }
@@ -1132,7 +1161,9 @@ export class FacturasTelefono implements PuertaFotos {
 
   private guardarLectura(id: string, foto: string, guardada: LecturaGuardada): void {
     try {
-      writeFileSync(this.rutaLectura(id, foto), JSON.stringify(guardada), 'utf8');
+      // El QR que trajo la hoja (PDF) no se pierde al guardar una lectura nueva.
+      const qr = guardada.qr ?? this.lecturaGuardada(id, foto)?.qr ?? null;
+      writeFileSync(this.rutaLectura(id, foto), JSON.stringify(qr ? { ...guardada, qr } : guardada), 'utf8');
     } catch (e) {
       this.log.warn(`no se pudo guardar la lectura de ${foto}: ${(e as Error).message}`);
     }
@@ -1428,6 +1459,92 @@ export class FacturasTelefono implements PuertaFotos {
     for (const [id, t] of this.pedidosACompras) if (ahora - t > VIDA_PEDIDO_MS) this.pedidosACompras.delete(id);
   }
 
+  /* ------------------------------ facturas en PDF ------------------------------ */
+
+  /** Texto de la hoja si salió del propio PDF (renglones armados), o null si hay que leer la imagen. */
+  private textoDelPdf(id: string, foto: string): string | null {
+    const g = this.lecturaGuardada(id, foto);
+    if (!g || g.lectura.lector !== LECTOR_PDF || g.lectura.textos.length === 0) return null;
+    return armarRenglones(g.lectura).join('\n');
+  }
+
+  /**
+   * Factura de compra en PDF («Cargar factura (PDF)»). Llegan las páginas ya
+   * preparadas por la pantalla (ver pdfPaginas.ts); acá se separan por
+   * comprobante, se omiten las copias y cada comprobante queda como una
+   * factura en la cola, igual que las del teléfono. Las páginas con texto no
+   * pasan por ningún lector: se leen al instante. De acá tampoco sale nunca
+   * una compra.
+   */
+  async cargarPdf(input: { nombre?: unknown; paginas?: unknown; userId: string | null }): Promise<ResultadoCargaPdf> {
+    if (!this.encendido()) {
+      throw new FacturasError('La carga de facturas está desactivada. Se activa en Configuración → Facturas por teléfono.', 'apagado');
+    }
+    if (!this.activo()) throw new FacturasError('El sistema está en sólo lectura: no se pueden cargar facturas.', 'apagado');
+    let paginas: ReturnType<typeof sanearPaginasPdf>;
+    try {
+      paginas = sanearPaginasPdf(input?.paginas, MAX_FOTO_BYTES);
+    } catch (e) {
+      if (e instanceof PdfInvalido) throw new FacturasError(e.message);
+      throw e;
+    }
+    const cuitPropio = await this.cuitDeLaEmpresa();
+    const textos = paginas.map((p) => (p.lectura ? armarRenglones(p.lectura).join('\n') : ''));
+    const { grupos, omitidas } = agruparPaginas(
+      paginas.map((p, i) => {
+        const texto = textos[i]!;
+        const qr = p.qr ? decodificarUrlQr(p.qr) : null;
+        const numero = !qr && texto ? leerEncabezado([texto], { cuitPropio }).numero : null;
+        return { clave: claveDeComprobante(qr, numero), copia: texto ? marcaDeCopia(texto) : null, texto };
+      }),
+    );
+    if (grupos.length > MAX_COMPROBANTES_POR_PDF) {
+      throw new FacturasError(`El PDF trae ${grupos.length} comprobantes y se aceptan hasta ${MAX_COMPROBANTES_POR_PDF}. Divídalo en archivos más chicos.`);
+    }
+    if (grupos.some((g) => g.length > MAX_HOJAS_POR_COMPROBANTE)) {
+      throw new FacturasError(`Un comprobante del PDF tiene más de ${MAX_HOJAS_POR_COMPROBANTE} páginas: no se puede cargar como una sola factura.`);
+    }
+    const cuenta = this.repos.scannedInvoices.contarPorEstado();
+    const pendientes = ESTADOS_PENDIENTES.reduce((t, e) => t + (cuenta[e] ?? 0), 0);
+    if (pendientes + grupos.length > this.limites.pendientes) {
+      throw new FacturasError('Hay demasiadas facturas esperando lectura. Espere a que se lean y vuelva a intentar.');
+    }
+    const facturas: { id: string; hojas: number }[] = [];
+    for (const grupo of grupos) {
+      const f = this.repos.scannedInvoices.crear({ createdBy: input.userId });
+      const dir = this.dirDe(f.id);
+      mkdirSync(dir, { recursive: true });
+      const fotos: string[] = [];
+      grupo.forEach((i, n) => {
+        const p = paginas[i]!;
+        const nombre = `hoja-${n + 1}.jpg`;
+        writeFileSync(join(dir, nombre), p.jpeg);
+        if (p.lectura || p.qr) {
+          this.guardarLectura(f.id, nombre, {
+            // Escaneada: sin cajas; la cola la lee con el lector de texto.
+            lectura: p.lectura ?? { ancho: 1, alto: 1, textos: [], lector: LECTOR_PDF },
+            problemas: [],
+            ...(p.qr ? { qr: p.qr } : {}),
+          });
+        }
+        fotos.push(nombre);
+      });
+      this.repos.scannedInvoices.actualizar(f.id, { photos: fotos, status: 'en_cola', pagesDone: 0, error: null });
+      facturas.push({ id: f.id, hojas: fotos.length });
+    }
+    this.arrancarCola();
+    this.log.info(`PDF cargado: ${paginas.length} páginas → ${facturas.length} factura(s), ${omitidas.length} omitida(s)`);
+    const avisos: string[] = [];
+    if (omitidas.length > 0) {
+      avisos.push(
+        omitidas.length === 1
+          ? 'Se omitió 1 página que es una copia (duplicado o triplicado) o está repetida.'
+          : `Se omitieron ${omitidas.length} páginas que son copias (duplicado o triplicado) o están repetidas.`,
+      );
+    }
+    return { facturas, omitidas: omitidas.length, avisos };
+  }
+
   /* ------------------------------ cola de lectura ------------------------------ */
 
   /**
@@ -1526,7 +1643,10 @@ export class FacturasTelefono implements PuertaFotos {
     let conSistema = await this.leeConSistema();
     /** Alguna hoja se terminó leyendo con Ollama porque el lector del sistema falló. */
     let huboRespaldo = false;
-    estaLectura.lento = !conSistema;
+    /** Hojas cuyo texto salió del propio PDF (sin lector). */
+    let hojasPdf = 0;
+    const todasPdf = f.photos.every((n) => this.textoDelPdf(f.id, n) !== null);
+    estaLectura.lento = !conSistema && !todasPdf;
     let qr: DatosQr | null = null;
     /** Hojas (desde 1) que salieron cortadas en un borde: sus códigos pueden estar incompletos. */
     const hojasCortadas = new Set<number>();
@@ -1547,7 +1667,13 @@ export class FacturasTelefono implements PuertaFotos {
         estaLectura.hoja = i + 1;
         const nombre = f.photos[i]!;
         let leido: string | null = null;
-        if (conSistema) {
+        // Página de un PDF con texto: el texto es el del archivo, exacto. Ni el
+        // lector del sistema ni Ollama («Mejorar lectura») pueden mejorarlo.
+        const delPdf = this.textoDelPdf(f.id, nombre);
+        if (delPdf !== null) {
+          leido = delPdf;
+          hojasPdf++;
+        } else if (conSistema) {
           // Si la hoja ya se leyó al recibirla (o en una lectura anterior), no
           // se vuelve a leer la foto: se rearman los renglones de esa lectura.
           let guardada = this.lecturaGuardada(f.id, nombre);
@@ -1590,7 +1716,8 @@ export class FacturasTelefono implements PuertaFotos {
         textos.push(leido);
         repo.actualizar(f.id, { pagesText: textos, pagesDone: textos.length });
       }
-      this.anotarLector(f.id, conSistema ? 'sistema' : huboRespaldo ? 'mixto' : 'ollama');
+      // Todo del PDF: se anota como "sistema" para que el rearmado use las cajas guardadas.
+      this.anotarLector(f.id, conSistema || hojasPdf === f.photos.length ? 'sistema' : huboRespaldo ? 'mixto' : 'ollama');
       if (conSistema || huboRespaldo) {
         f.photos.forEach((nombre, i) => {
           if (this.lecturaGuardada(f.id, nombre)?.problemas.some((p) => RE_AVISO_DE_BORDE.test(p))) hojasCortadas.add(i + 1);
@@ -1600,7 +1727,13 @@ export class FacturasTelefono implements PuertaFotos {
       // El QR fiscal se busca hoja por hoja hasta el primero. Es lento y
       // bloquea (decodifica el JPEG en JS), así que entre hojas se le devuelve
       // el control al resto de la app.
+      // El que ya trajo la hoja (lo encontró la pantalla en el PDF) va primero.
       for (const nombre of f.photos) {
+        const conocido = this.lecturaGuardada(f.id, nombre)?.qr;
+        qr = conocido ? decodificarUrlQr(conocido) : null;
+        if (qr) break;
+      }
+      for (const nombre of qr ? [] : f.photos) {
         await new Promise((r) => setImmediate(r));
         if (!vigente()) return soltar();
         try {

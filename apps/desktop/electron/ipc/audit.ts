@@ -12,12 +12,15 @@ import type { HandlerDeps, HandlerFn } from './handler-context';
 
 /** Verbos de método que marcan una operación de escritura auditable. */
 export const MUTATING_VERBS =
-  /^(create|update|delete|void|add|receive|pay|transfer|open|close|apply|rollback|convert|import|adjust|activate|deactivate|toggle|restore|change|set(?!tings)|register|send|reset|anular|corregir|vincular|recrear|marcar|guardar|aplicar|pasar|facturar)/i;
+  /^(create|update|delete|void|add|receive|pay|transfer|open|close|apply|rollback|convert|import|adjust|activate|deactivate|toggle|restore|change|set(?!tings)|register|send|reset|anular|corregir|vincular|recrear|marcar|guardar|aplicar|pasar|facturar|upload|subir|cargarPdf)/i;
 // Verbos en castellano (13-oct-2026): «anularCobro», «anularPago» y
 // «corregirOrigenDePago» NO quedaban en Auditoría, y tampoco avisaban a los
 // puestos por navegador que refrescaran. La misma expresión la usa LanServer.ts.
 // 25-oct-2026: «pasarCobro» (cobranza a otro cliente) y «facturarSaldo»
 // (factura del saldo de una cuenta) emiten comprobantes y mueven caja: se auditan.
+// 25-oct-2026: subir archivos («uploadImage», «subirArchivo», «subirCertificado»,
+// «cargarPdf») también: cambian la foto del artículo, el certificado de ARCA o
+// cargan facturas, y los puestos por navegador tienen que refrescar.
 
 /** Canales que, aunque matcheen un verbo, NO se auditan (ruido de UI/hardware). */
 const IGNORED_CHANNELS = new Set([
@@ -126,6 +129,13 @@ const DESCRIBE: Record<string, Describe> = {
   'suppliers:create': (_p, r) => `Proveedor creado: ${s(g(r, 'name'))}`,
   'suppliers:update': (_p, r) => `Proveedor modificado: ${s(g(r, 'name'))}`,
   'suppliers:delete': (p, r) => `Proveedor ${g(r, 'dadoDeBaja') ? 'dado de baja' : 'eliminado'} (${s(g(p, 'id'))})`,
+  'articles:uploadImage': (p) => `Imagen del artículo actualizada (${s(g(p, 'articleId'))})`,
+  'import:subirArchivo': (_p, r) => `Archivo para importar subido: ${s(g(r, 'nombre'))} (${s(g(r, 'totalRows'))} filas)`,
+  'fiscal:subirCertificado': (_p, r) => `Certificado de ARCA subido${g(r, 'titular') ? ` (${s(g(r, 'titular'))})` : ''}: ${s(g(r, 'certPath'))}`,
+  'facturas:cargarPdf': (_p, r) => {
+    const n = (g(r, 'facturas') as unknown[] | undefined)?.length ?? 0;
+    return `Factura en PDF cargada: ${n} comprobante(s)${Number(g(r, 'omitidas')) > 0 ? `, ${s(g(r, 'omitidas'))} página(s) omitidas por ser copias` : ''}`;
+  },
   'promotions:create': (_p, r) => `Promoción creada: ${s(g(g(r, 'promotion'), 'name') ?? g(r, 'name'))}`,
   'promotions:update': (_p, r) => `Promoción modificada: ${s(g(g(r, 'promotion'), 'name') ?? g(r, 'name'))}`,
   'promotions:delete': (p) => `Promoción eliminada (${s(g(p, 'id'))})`,

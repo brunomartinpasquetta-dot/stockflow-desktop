@@ -6,6 +6,9 @@
  * Hay hasta dos enlaces con el mismo permiso: el de la red del local (Wi-Fi) y,
  * si el acceso remoto está conectado, el de internet. Se muestra uno por vez.
  *
+ * La ficha del artículo lo reutiliza para «Foto con el celular»: el enlace lo
+ * pide `pedirEnlace` (`articles.fotoCelular`) y la nota del pie es otra.
+ *
  * Compras lo reutiliza para «Cargar con el teléfono» (CargaTelefonoCompras):
  * recibe el enlace (`onEnlace`, para seguir la factura de esa sesión), pone
  * debajo del QR lo que va pasando (`children`) y oculta el QR cuando el
@@ -37,6 +40,9 @@ export function VincularTelefonoDialog({
   ocultarQr = false,
   error: errorExterno,
   children,
+  pedirEnlace,
+  nota = 'Con el mismo enlace puede enviar varias facturas, una por vez. Mientras el teléfono envía hojas, el enlace no vence.',
+  altQr = 'Código QR para vincular el teléfono',
 }: {
   open: boolean
   onClose: () => void
@@ -50,6 +56,12 @@ export function VincularTelefonoDialog({
   error?: (mensaje: string) => ReactNode
   /** Lo que va debajo del QR (o en su lugar, con `ocultarQr`). */
   children?: ReactNode
+  /** De dónde sale el enlace (por defecto, el de las facturas por teléfono). */
+  pedirEnlace?: () => Promise<FacturasVincularDTO>
+  /** Nota al pie del QR. */
+  nota?: ReactNode
+  /** Texto alternativo de la imagen del QR. */
+  altQr?: string
 }) {
   const [enlace, setEnlace] = useState<FacturasVincularDTO | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -63,8 +75,10 @@ export function VincularTelefonoDialog({
   // `onEnlace` puede cambiar en cada render del que lo usa: se guarda aparte
   // para no pedir un enlace nuevo por eso.
   const avisarEnlace = useRef(onEnlace)
+  const pedir = useRef(pedirEnlace)
   useEffect(() => {
     avisarEnlace.current = onEnlace
+    pedir.current = pedirEnlace
   })
 
   // Cada vez que se abre (o se toca "Generar otro") se pide un enlace nuevo.
@@ -77,8 +91,7 @@ export function VincularTelefonoDialog({
     setError(null)
     setQr(null)
     avisarEnlace.current?.(null)
-    api.facturas
-      .vincular()
+    ;(pedir.current ? pedir.current() : api.facturas.vincular())
       .then((r) => {
         if (!vivo) return
         setEnlace(r)
@@ -180,7 +193,7 @@ export function VincularTelefonoDialog({
             {/* Fondo blanco fijo: con el tema oscuro el QR no se lee. */}
             <div className={cn('rounded-lg border bg-white p-2', vencido && 'opacity-20')}>
               {qr ? (
-                <img src={qr} alt="Código QR para vincular el teléfono" className="h-72 w-72" />
+                <img src={qr} alt={altQr} className="h-72 w-72" />
               ) : (
                 <div className="flex h-72 w-72 items-center justify-center">
                   <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
@@ -206,10 +219,7 @@ export function VincularTelefonoDialog({
                     : 'El teléfono debe estar conectado a la misma red Wi-Fi que esta PC.'}
                 </p>
                 <p className="select-all break-all text-center font-mono text-[11px] text-muted-foreground">{url}</p>
-                <p className="text-center text-xs text-muted-foreground">
-                  Con el mismo enlace puede enviar varias facturas, una por vez. Mientras el teléfono envía hojas, el enlace no
-                  vence.
-                </p>
+                <p className="text-center text-xs text-muted-foreground">{nota}</p>
               </>
             )}
             {children}

@@ -1994,6 +1994,84 @@ export interface EstadoFacturasDTO {
   ultimoError: string | null;
 }
 
+/**
+ * Un archivo que la pantalla le manda al servidor: el CONTENIDO, nunca una
+ * ruta (por la red viaja como multipart por `POST /lan/subir`; ver
+ * `CANALES_DE_SUBIDA` en preload-bridge.ts).
+ */
+export interface ArchivoSubidoDTO {
+  nombre: string;
+  tipo: string;
+  datos: Uint8Array;
+}
+
+/** Una caja de texto de una página de PDF (coordenadas 0..1, "y" hacia abajo, en la base del texto). */
+export interface CajaTextoPdfDTO {
+  t: string;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** Alto de la letra como fracción del alto de la página. */
+  h: number;
+}
+
+/** Una página de una factura en PDF, ya preparada por la pantalla. */
+export interface FacturaPdfPaginaDTO {
+  /** Tamaño de la imagen de la página (px). */
+  ancho: number;
+  alto: number;
+  /** Texto del PDF con su posición (vacío si la página es escaneada). */
+  textos: CajaTextoPdfDTO[];
+  /** Contenido del QR fiscal si se encontró (enlace del PDF o imagen de la página). */
+  qr: string | null;
+  /** Imagen de la página (JPEG). */
+  imagen: ArchivoSubidoDTO;
+}
+
+/** Resultado de «Cargar factura (PDF)». */
+export interface CargaPdfResultadoDTO {
+  /** Una por comprobante del archivo. */
+  facturas: { id: string; hojas: number }[];
+  /** Páginas omitidas por ser copias (duplicado/triplicado) o estar repetidas. */
+  omitidas: number;
+  avisos: string[];
+}
+
+/** Enlace del QR de «Foto con el celular» (ficha del artículo). Al menos uno viene con valor. */
+export interface FotoCelularDTO {
+  urlLocal: string | null;
+  urlInternet: string | null;
+  vence: number;
+  /** Para seguir el enlace desde la ficha (`articles.estadoFotoCelular`). No sirve para mandar fotos. */
+  sesion: string;
+}
+
+export interface EstadoFotoCelularDTO {
+  vigente: boolean;
+  recibidas: number;
+  ultima: number | null;
+}
+
+/** Excel/CSV subido para importar: lo mismo que `import.parseFile` más su nombre en el servidor. */
+export interface ImportSubidaDTO {
+  archivoId: string;
+  nombre: string;
+  sheets: string[];
+  preview: Array<Record<string, unknown>>;
+  headers: string[];
+  totalRows: number;
+}
+
+/** Certificado de ARCA subido desde otra PC: dónde quedó en el servidor y qué dice. */
+export interface SubirCertificadoResultadoDTO {
+  certPath: string;
+  titular: string | null;
+  cuit: string | null;
+  /** Vencimiento (ms). */
+  vence: number;
+}
+
 /** Enlaces para el QR de "Vincular teléfono". Al menos uno viene con valor. */
 export interface FacturasVincularDTO {
   /** Por la red Wi-Fi del local; null si la PC no tiene red. */
@@ -2484,6 +2562,8 @@ export interface ApiSurface {
     seguir(payload: { sesion?: string; id?: string; esperaRevision?: boolean; pantalla?: string }): Res<FacturasSeguimientoDTO>;
     /** La revisión devuelve la factura a la pantalla de Compras (`pantalla`) que la espera. `recibe: false` = nadie la espera. */
     aCompras(payload: { id: string; pantalla?: string }): Res<{ recibe: boolean }>;
+    /** «Cargar factura (PDF)»: cada comprobante del archivo queda como una factura en la cola. */
+    cargarPdf(payload: { nombre: string; paginas: FacturaPdfPaginaDTO[] }): Res<CargaPdfResultadoDTO>;
   };
   onboarding: {
     status(): Res<OnboardingStatusDTO>;
@@ -2528,6 +2608,8 @@ export interface ApiSurface {
     getConfig(): Res<FiscalConfigDTO | null>;
     getConfigPublic(): Res<{ enabled: boolean; environment: 'homologacion' | 'produccion'; vatCondition: 'RI' | 'MT' } | null>;
     saveConfig(payload: SaveFiscalConfigDTO): Res<FiscalConfigDTO>;
+    /** Certificado y clave privada (contenido) desde otra PC: quedan guardados en el servidor. Sólo admin. */
+    subirCertificado(payload: { certificado: ArchivoSubidoDTO; clave: ArchivoSubidoDTO }): Res<SubirCertificadoResultadoDTO>;
     testConnection(): Res<{ ok: boolean; message: string; servers?: string }>;
     listSalePoints(): Res<SalePointDTO[]>;
     fetchSalePointsFromArca(): Res<{ number: number; type: string; blocked: boolean }[]>;
@@ -2568,7 +2650,11 @@ export interface ApiSurface {
     findByBarcode(payload: { barcode: string }): Res<ArticleDTO | null>;
     searchByText(payload: { query: string }): Res<ArticleDTO[]>;
     findLowStock(): Res<ArticleDTO[]>;
-    uploadImage(payload: { articleId: string; sourcePath: string }): Res<{ imagePath: string }>;
+    /** Lo normal es mandar el CONTENIDO (`archivo`); `sourcePath` sólo vale en la PC servidor. */
+    uploadImage(payload: { articleId: string; archivo?: ArchivoSubidoDTO; sourcePath?: string }): Res<{ imagePath: string }>;
+    /** Enlace de un solo artículo para sacarle la foto con el celular (QR). */
+    fotoCelular(payload: { articleId: string }): Res<FotoCelularDTO>;
+    estadoFotoCelular(payload: { sesion: string }): Res<EstadoFotoCelularDTO>;
     removeImage(payload: { articleId: string }): Res<{ ok: true }>;
     /** Carga la utilidad de todos los artículos a partir de sus precios actuales. */
     recalcularMargenes(payload?: { soloVacios?: boolean }): Res<{ actualizados: number; sinCosto: number; yaTenian: number }>;
@@ -2869,9 +2955,13 @@ export interface ApiSurface {
       headers: string[];
       totalRows: number;
     }>;
-    validate(payload: { filePath: string; mapping: ImportMappingDTO }): Res<ImportValidationResultDTO>;
+    /** Sube el Excel/CSV (contenido) a una carpeta temporal del servidor. */
+    subirArchivo(payload: { archivo: ArchivoSubidoDTO }): Res<ImportSubidaDTO>;
+    /** `archivoId` (lo subido) o, sólo en la PC servidor, `filePath`. */
+    validate(payload: { filePath?: string; archivoId?: string; mapping: ImportMappingDTO }): Res<ImportValidationResultDTO>;
     execute(payload: {
-      filePath: string;
+      filePath?: string;
+      archivoId?: string;
       mapping: ImportMappingDTO;
       options: ImportOptionsDTO;
     }): Res<ImportExecuteResultDTO>;

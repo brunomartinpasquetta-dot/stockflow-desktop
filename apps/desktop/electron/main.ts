@@ -13,9 +13,12 @@ import { DesktopWindowsManager } from './desktop-windows';
 import { getDatabasePath, initialize, shutdown, type DbHandle } from './bootstrap/db';
 import { getMachineId } from './bootstrap/machine';
 import { applySessionSecret } from './bootstrap/session';
+import { EscuchaTelefono } from './facturas/escuchaTelefono';
+import { FotosArticuloCelular } from './facturas/fotoArticulo';
 import { LectorSistema } from './facturas/lectorSistema';
-import { FacturasTelefono } from './facturas/servicio';
-import { atenderFotos, PUERTO_FOTOS, ServidorFotos } from './facturas/servidorFotos';
+import { elegirIpLocal, FacturasTelefono } from './facturas/servicio';
+import { atenderFotos, combinarRutas, PUERTO_FOTOS, type RutaFotos } from './facturas/servidorFotos';
+import { guardarImagenArticulo } from './ipc/handlers/articles.handlers';
 import { HardwareManager } from './hardware/HardwareManager';
 import { ExcelImportService } from './import/ExcelImportService';
 import { registerIpcHandlers, buildAllHandlers } from './ipc';
@@ -52,7 +55,14 @@ let backupService: BackupService | null = null;
 let lanServer: LanServer | null = null;
 let tunel: TunelManager | null = null;
 let facturas: FacturasTelefono | null = null;
-let servidorFotos: ServidorFotos | null = null;
+/** Foto del artículo con el celular (QR en la ficha). Sólo donde está la base. */
+let fotosArticulo: FotosArticuloCelular | null = null;
+/**
+ * La escucha del teléfono en la red del local (0.0.0.0:7790), compartida por
+ * las facturas por teléfono y la foto del artículo: se abre mientras alguna la
+ * necesita (ver facturas/escuchaTelefono.ts).
+ */
+let escuchaTelefono: EscuchaTelefono | null = null;
 let facturasTimer: NodeJS.Timeout | null = null;
 let updaterController: UpdaterController | null = null;
 let desktopWindows: DesktopWindowsManager | null = null;
@@ -76,9 +86,10 @@ export async function prepararseParaActualizar(): Promise<void> {
   try { await hardwareManager?.dispose(); } catch { /* */ }
   if (facturasTimer) { clearTimeout(facturasTimer); facturasTimer = null; }
   try { await facturas?.apagar(); } catch { /* */ }   // corta la lectura en curso (sigue al reabrir)
-  if (servidorFotos) {
-    try { await servidorFotos.stop(); } catch { /* */ }
-    servidorFotos = null;
+  try { fotosArticulo?.apagar(); } catch { /* */ }
+  if (escuchaTelefono) {
+    try { await escuchaTelefono.detener(); } catch { /* */ }
+    escuchaTelefono = null;
   }
   if (lanServer) {
     try { await lanServer.stop(); } catch { /* */ }   // ESPERAR: libera el puerto y suelta la UI servida
@@ -294,6 +305,40 @@ function bootstrap(): { lanArgs: string[] } {
     log: (m) => console.log(`[flowy-ia] ${m}`),
   });
 
+  // Escucha del teléfono (facturas por teléfono y foto del artículo con el
+  // celular): una sola, en un solo puerto. La ruta se arma al primer pedido,
+  // cuando ya existen los dos servicios (ver `rutaFotos` más abajo).
+  let rutaFotosArmada: RutaFotos | null = null;
+  const rutaFotos: RutaFotos = (req, res) =>
+    (rutaFotosArmada ??= combinarRutas(fotosArticulo?.atender ?? null, facturas ? atenderFotos(facturas) : null))(req, res);
+  if (lanCfg.mode !== 'client') {
+    escuchaTelefono = new EscuchaTelefono({
+      ruta: rutaFotos,
+      port: PUERTO_FOTOS_EFECTIVO,
+      host: '0.0.0.0',
+      log: {
+        info: (m) => console.info(`[telefono] ${m}`),
+        warn: (m) => console.warn(`[telefono] ${m}`),
+        error: (m) => console.error(`[telefono] ${m}`),
+      },
+    });
+    // Foto del artículo con el celular: guarda con el mismo código que la ficha.
+    const repos = dbHandle.repos;
+    fotosArticulo = new FotosArticuloCelular({
+      guardar: async (articleId, jpeg) => {
+        await guardarImagenArticulo(userDataDir, repos, articleId, jpeg);
+        // Las ventanas abiertas (y los puestos por navegador) refrescan la ficha.
+        for (const w of BrowserWindow.getAllWindows()) {
+          if (!w.isDestroyed()) w.webContents.send('data:changed', { channel: 'articles:uploadImage', group: 'articles' });
+        }
+        lanServer?.marcarCambio();
+      },
+      licenciaActiva: () => (licenseManager?.getState().status ?? 'unlicensed') === 'active',
+      escucha: escuchaTelefono,
+      ipLocal: () => elegirIpLocal(),
+    });
+  }
+
   // Facturas de compra por teléfono. Vienen APAGADAS. Viven donde está la
   // base: una terminal de la red le pide todo al servidor. El lector usa el
   // mismo Ollama que Flowy (la dirección se toma en cada uso: puede cambiar
@@ -328,36 +373,19 @@ function bootstrap(): { lanArgs: string[] } {
     });
     facturas = servicio;
     /**
-     * La escucha del teléfono (0.0.0.0:7790) existe SÓLO con la opción activa.
-     * Hace falta aunque haya servidor de red: en el comercio de una sola PC
-     * LanServer escucha nada más que en 127.0.0.1.
+     * Las facturas piden la escucha del teléfono (0.0.0.0:7790) SÓLO con la
+     * opción activa. Hace falta aunque haya servidor de red: en el comercio de
+     * una sola PC LanServer escucha nada más que en 127.0.0.1. El estado que
+     * muestran las facturas es el de la escucha mientras ellas la piden.
      */
+    const escucha = escuchaTelefono!;
+    escucha.alCambiar = (e) => {
+      servicio.servidorFotos = escucha.quiere('facturas') ? e : { puerto: null, error: null };
+    };
     const aplicarEscucha = (activo: boolean): void => {
-      if (!activo) {
-        const viejo = servidorFotos;
-        servidorFotos = null;
-        servicio.servidorFotos = { puerto: null, error: null };
-        if (viejo) void viejo.stop().catch(() => undefined);
-        return;
-      }
-      if (servidorFotos) return;
-      const nuevo = new ServidorFotos({ puerta: servicio, port: PUERTO_FOTOS, host: '0.0.0.0' });
-      servidorFotos = nuevo;
-      nuevo
-        .start()
-        .then(() => {
-          // Si la apagaron mientras abría, no queda escuchando.
-          if (servidorFotos !== nuevo) return void nuevo.stop();
-          servicio.servidorFotos = { puerto: nuevo.puerto, error: null };
-        })
-        .catch((err: unknown) => {
-          console.error('[facturas] no se pudo abrir la escucha del teléfono:', err);
-          if (servidorFotos === nuevo) servidorFotos = null;
-          servicio.servidorFotos = {
-            puerto: null,
-            error: `No se pudo abrir el puerto ${PUERTO_FOTOS} para el teléfono. Cierre el programa que lo usa y reinicie StockFlow.`,
-          };
-        });
+      void escucha.querer('facturas', activo).then(() => {
+        servicio.servidorFotos = escucha.quiere('facturas') ? escucha.estado() : { puerto: null, error: null };
+      });
     };
     servicio.alConfigurar = (c) => aplicarEscucha(c.activo);
     aplicarEscucha(servicio.getConfig().activo);
@@ -379,7 +407,6 @@ function bootstrap(): { lanArgs: string[] } {
       }
     }, 15_000);
   }
-  const rutaFotos = facturas ? atenderFotos(facturas) : undefined;
 
   // Gestor de ventanas nativas del SO (v0.1.17): cada pantalla abre como una
   // BrowserWindow independiente que carga la app en modo embedded.
@@ -428,6 +455,7 @@ function bootstrap(): { lanArgs: string[] } {
     flowyIA,
     ollamaInstalador,
     facturas: facturas ?? undefined,
+    fotosArticulo: fotosArticulo ?? undefined,
     emit: (channel: string, payload: unknown) => {
       // A TODAS las ventanas, no solo a la principal: cada módulo abre su propia
       // BrowserWindow con su cache aislada, así que un cambio hecho en una
@@ -643,7 +671,21 @@ function bootstrap(): { lanArgs: string[] } {
  * Puerto local por el que el túnel entrega las visitas de internet. No se
  * publica a la red: la escucha está atada a 127.0.0.1.
  */
-const PUERTO_TUNEL = 7788;
+const PUERTO_TUNEL = puertoDePrueba('STOCKFLOW_PUERTO_TUNEL') ?? 7788;
+
+/**
+ * Puerto de la escucha del teléfono (facturas y foto del artículo). Fijo en
+ * 7790; la variable de entorno existe SÓLO para probar una copia aislada en la
+ * misma PC que la app de atención sin chocar con sus puertos (nunca se usa en
+ * un comercio: sin la variable, todo queda igual).
+ */
+const PUERTO_FOTOS_EFECTIVO = puertoDePrueba('STOCKFLOW_PUERTO_FOTOS') ?? PUERTO_FOTOS;
+
+/** Puerto alternativo para pruebas aisladas (ver arriba), o null. */
+function puertoDePrueba(variable: string): number | null {
+  const n = Number(process.env[variable]);
+  return Number.isInteger(n) && n >= 1024 && n <= 65535 ? n : null;
+}
 
 /** El manual de usuario (PDF) que viaja con la app. */
 function rutaManual(): string {
@@ -776,9 +818,10 @@ if (!app.requestSingleInstanceLock()) {
     // con la base todavía abierta) y libera el puerto del teléfono.
     if (facturasTimer) { clearTimeout(facturasTimer); facturasTimer = null; }
     void facturas?.apagar();
-    if (servidorFotos) {
-      void servidorFotos.stop();
-      servidorFotos = null;
+    try { fotosArticulo?.apagar(); } catch { /* */ }
+    if (escuchaTelefono) {
+      void escuchaTelefono.detener();
+      escuchaTelefono = null;
     }
     if (lanServer) {
       void lanServer.stop(); // libera el puerto LAN (evita EADDRINUSE al reabrir)

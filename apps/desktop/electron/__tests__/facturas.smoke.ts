@@ -1429,8 +1429,9 @@ async function main(): Promise<void> {
     } as unknown as HandlerDeps;
     const h = buildFacturasHandlers(deps);
     const llamar = async <T>(canal: string, payload?: unknown): Promise<IpcResponse<T>> => (await h[canal]!(payload)) as IpcResponse<T>;
-    const CANALES = ['estado', 'configurar', 'descargarLector', 'vincular', 'seguir', 'aCompras', 'listar', 'obtener', 'foto', 'guardar', 'releer', 'descartar', 'marcarCargada'];
-    check('están los 13 canales del diseño', CANALES.every((c) => typeof h[`facturas:${c}`] === 'function') && Object.keys(h).length === CANALES.length, Object.keys(h).join(', '));
+    // `cargarPdf` (25-oct-2026): factura de compra en PDF (ver facturas-pdf.smoke.ts).
+    const CANALES = ['estado', 'configurar', 'descargarLector', 'vincular', 'seguir', 'aCompras', 'listar', 'obtener', 'foto', 'guardar', 'releer', 'descartar', 'marcarCargada', 'cargarPdf'];
+    check('están los 14 canales del diseño', CANALES.every((c) => typeof h[`facturas:${c}`] === 'function') && Object.keys(h).length === CANALES.length, Object.keys(h).join(', '));
 
     rol = null;
     const sinSesion = await Promise.all(CANALES.map((c) => llamar(`facturas:${c}`, { id: id2 })));

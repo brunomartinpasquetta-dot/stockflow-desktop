@@ -20,7 +20,7 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ChevronLeft, ChevronRight, Loader2, Plus, Search, Smartphone, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, FileText, Loader2, Plus, Search, Smartphone, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { api, ApiError } from '@/lib/api'
@@ -60,6 +60,8 @@ import { useWindowNav } from '@/lib/useWindowNav'
 import { cn } from '@/lib/utils'
 import { SupplierPicker } from '@/components/SupplierPicker'
 import { VincularTelefonoDialog } from '@/components/VincularTelefonoDialog'
+import { SelectorArchivo } from '@/components/SelectorArchivo'
+import { ErrorPdf, leerFacturaPdf } from '@/lib/facturaPdf'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -229,6 +231,34 @@ function Lista({ onAbrir }: { onAbrir: (id: string) => void }) {
   const filas = lista.data ?? []
 
   /**
+   * «Cargar factura (PDF)»: el PDF se abre acá (texto, imagen y QR de cada
+   * página) y la PC separa los comprobantes y los deja en la lista, como las
+   * fotos del teléfono. Se pueden elegir varios PDF a la vez.
+   */
+  const [leyendoPdf, setLeyendoPdf] = useState<{ archivo: string; pagina: number; paginas: number } | null>(null)
+  async function cargarPdfs(archivos: File[]): Promise<void> {
+    for (const file of archivos) {
+      try {
+        setLeyendoPdf({ archivo: file.name, pagina: 0, paginas: 0 })
+        const leido = await leerFacturaPdf(file, (p) => setLeyendoPdf({ archivo: file.name, ...p }))
+        setLeyendoPdf({ archivo: file.name, pagina: leido.paginas.length, paginas: leido.paginas.length })
+        const r = await api.facturas.cargarPdf(leido.nombre, leido.paginas)
+        refrescar()
+        toast.success(
+          r.facturas.length === 1
+            ? `«${file.name}»: factura cargada. Se está leyendo; en unos segundos queda lista para revisar.`
+            : `«${file.name}»: el PDF traía ${r.facturas.length} comprobantes y se cargaron ${r.facturas.length} facturas.`,
+        )
+        for (const aviso of r.avisos) toast.info(aviso)
+      } catch (err) {
+        toast.error(err instanceof ErrorPdf ? err.message : `«${file.name}»: ${mensajeError(err, 'No se pudo cargar el PDF.')}`)
+      } finally {
+        setLeyendoPdf(null)
+      }
+    }
+  }
+
+  /**
    * Atajo: la factura salió completa (proveedor, todo vinculado, nada en
    * revisar, el total coincide) y pasa al formulario de Compras sin abrir la
    * revisión. Se vuelve a controlar acá con los artículos de hoy; ante
@@ -281,13 +311,28 @@ function Lista({ onAbrir }: { onAbrir: (id: string) => void }) {
         <div className="flex flex-col">
           <h1 className="text-lg font-semibold">Facturas escaneadas</h1>
           <p className="text-xs text-muted-foreground">
-            Facturas de proveedores fotografiadas con el teléfono. Se revisan y se pasan al formulario de Compras.
+            Facturas de proveedores fotografiadas con el teléfono o cargadas en PDF. Se revisan y se pasan al formulario de
+            Compras.
           </p>
         </div>
-        <Button onClick={() => setVincular(true)} disabled={!activo}>
-          <Smartphone className="mr-2 h-4 w-4" />
-          Vincular teléfono
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <SelectorArchivo accept="application/pdf,.pdf" multiple etiqueta="Factura en PDF" onElegir={(f) => void cargarPdfs(f)}>
+            {(abrir) => (
+              <Button variant="outline" onClick={abrir} disabled={!activo || leyendoPdf !== null}>
+                {leyendoPdf ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}
+                {leyendoPdf
+                  ? leyendoPdf.paginas > 0
+                    ? `Leyendo el PDF (${leyendoPdf.pagina} de ${leyendoPdf.paginas})…`
+                    : 'Abriendo el PDF…'
+                  : 'Cargar factura (PDF)'}
+              </Button>
+            )}
+          </SelectorArchivo>
+          <Button onClick={() => setVincular(true)} disabled={!activo}>
+            <Smartphone className="mr-2 h-4 w-4" />
+            Vincular teléfono
+          </Button>
+        </div>
       </div>
 
       {estado.data && !activo && (
@@ -328,7 +373,8 @@ function Lista({ onAbrir }: { onAbrir: (id: string) => void }) {
             ) : filas.length === 0 ? (
               <tr>
                 <td colSpan={9} className="py-10 text-center text-sm text-muted-foreground">
-                  No hay facturas escaneadas. Toque «Vincular teléfono» para enviar la primera.
+                  No hay facturas escaneadas. Toque «Vincular teléfono» para enviar la primera, o «Cargar factura (PDF)» si el
+                  proveedor la mandó en PDF.
                 </td>
               </tr>
             ) : (

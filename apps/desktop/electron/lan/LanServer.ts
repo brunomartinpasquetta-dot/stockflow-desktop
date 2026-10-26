@@ -3,6 +3,8 @@
  *
  * Expone:
  *  - `POST /lan/rpc { channel, payload, token }` — RPC sobre los handlers IPC.
+ *  - `POST /lan/subir?canal=…` — los canales que reciben archivos (multipart;
+ *    mismas puertas que /lan/rpc, ver `atenderSubida` y lan/subidas.ts).
  *  - `GET  /lan/ping` — keepalive sin auth (registra al cliente).
  *
  * Auth en /lan/rpc:
@@ -48,6 +50,7 @@ import type { SessionStore } from '../ipc/session-store';
 import type { IpcResponse } from '../ipc/types';
 import { lanServerAccepts, MENSAJE_RECHAZO_REMOTO, remotoAccepts } from '../preload-bridge';
 import { MUTATING_VERBS } from '../ipc/audit';
+import { armarPayload, leerCuerpoBinario, leerMultipart, reglaDelCanal, topeDelCuerpo } from './subidas';
 
 interface InfoCliente {
   lastSeen: number;
@@ -497,6 +500,9 @@ export class LanServer {
     const tipos: Record<string, string> = {
       '.html': 'text/html; charset=utf-8',
       '.js': 'text/javascript; charset=utf-8',
+      // El lector de PDF (pdf.js) trae su "worker" como módulo .mjs: sin un tipo
+      // de JavaScript el navegador se niega a ejecutarlo.
+      '.mjs': 'text/javascript; charset=utf-8',
       '.css': 'text/css; charset=utf-8',
       '.json': 'application/json; charset=utf-8',
       '.svg': 'image/svg+xml',
@@ -635,6 +641,134 @@ export class LanServer {
     createReadStream(entrada.fullPath).pipe(res);
   }
 
+  /**
+   * `POST /lan/subir?canal=<canal>[&pin=<PIN>]` — un canal que recibe ARCHIVOS
+   * (foto de artículo, Excel a importar, certificado de ARCA, factura en PDF):
+   * ver lan/subidas.ts. Pasa por las MISMAS puertas que /lan/rpc y en el mismo
+   * orden, pero todo lo que se puede decidir sin el cuerpo se decide ANTES de
+   * leerlo: origen, PIN (por la red local), canal permitido y con archivos,
+   * acceso remoto, licencia y sesión. Recién ahí se lee el cuerpo, con el tope
+   * del canal (413 si se pasa). El handler corre con el usuario de la sesión y
+   * decide por su ROL; un permiso negado vuelve como 403.
+   */
+  private async atenderSubida(req: IncomingMessage, res: ServerResponse, esTunel: boolean): Promise<void> {
+    const directa = req.socket.remoteAddress ?? '';
+    const remote = ipDelVisitante(req, esTunel);
+    // Si se contesta antes de leer el cuerpo, la conexión se cierra: lo que el
+    // cliente siga mandando no se lee ni se junta en memoria.
+    const cortar = (status: number, body: unknown, extra: Record<string, string> = {}): void => {
+      sendJson(res, status, body, { connection: 'close', ...extra });
+      res.once('finish', () => req.socket.destroy());
+    };
+    if (!isLanRemote(directa)) {
+      this.log.warn(`subida: origen rechazado (no-LAN): ${directa}`);
+      cortar(403, { ok: false, code: 'PERMISSION_DENIED', message: 'Origen no permitido' });
+      return;
+    }
+    const url = new URL(req.url ?? '/', 'http://x');
+    if (!esTunel) {
+      const bloqueoPin = this.segundosBloqueada(`pin:${remote}`, MAX_FALLOS_PIN);
+      if (bloqueoPin > 0) {
+        cortar(429, { ok: false, code: 'PERMISSION_DENIED', message: `Demasiados intentos de PIN fallidos. Espere ${bloqueoPin} segundos y vuelva a intentar.` }, { 'retry-after': String(bloqueoPin) });
+        return;
+      }
+      if (!mismoToken(url.searchParams.get('pin'), this.opts.token)) {
+        this.registrarFallo(`pin:${remote}`);
+        this.log.warn(`subida: PIN incorrecto desde ${remote}`);
+        cortar(401, { ok: false, code: 'UNAUTHENTICATED', message: 'Token inválido' });
+        return;
+      }
+      this.fallos.delete(`pin:${remote}`);
+    }
+    const channel = url.searchParams.get('canal') ?? '';
+    if (!lanServerAccepts(channel)) {
+      cortar(403, { ok: false, code: 'PERMISSION_DENIED', message: 'Esa operación sólo puede hacerse en el servidor' });
+      return;
+    }
+    if (esTunel && !remotoAccepts(channel)) {
+      cortar(403, { ok: false, code: 'PERMISSION_DENIED', message: MENSAJE_RECHAZO_REMOTO });
+      return;
+    }
+    const handler = Object.prototype.hasOwnProperty.call(this.opts.handlers, channel) ? this.opts.handlers[channel] : undefined;
+    if (!handler || !reglaDelCanal(channel)) {
+      cortar(404, { ok: false, code: 'NOT_FOUND', message: 'Ese canal no recibe archivos' });
+      return;
+    }
+    const licencia = this.opts.licenseStatus ? this.opts.licenseStatus() : 'active';
+    if (licencia !== 'active' && esEscritura(channel)) {
+      cortar(403, { ok: false, code: 'PERMISSION_DENIED', message: mensajeSoloLectura(licencia) });
+      return;
+    }
+    // La sesión SIEMPRE: subir un archivo nunca es anónimo (no hay excepción
+    // como auth:login). Sin sessionStore/resolveUser (algunos tests) no hay
+    // con quién correr el handler: se rechaza.
+    if (!this.opts.sessionStore || !this.opts.resolveUser) {
+      cortar(401, { ok: false, code: 'UNAUTHENTICATED', message: 'No hay una sesión activa' });
+      return;
+    }
+    const authHdr = (req.headers['authorization'] ?? '') as string;
+    const match = /^Bearer\s+(.+)$/.exec(authHdr.trim());
+    const verified = match ? verifyJwt(match[1] ?? '', this.jwtSecret) : null;
+    if (!verified) {
+      cortar(401, { ok: false, code: 'UNAUTHENTICATED', message: match ? 'Sesión expirada o inválida' : 'No hay una sesión activa' });
+      return;
+    }
+    let user: UserLite | null;
+    try {
+      user = await this.opts.resolveUser(verified.sub);
+    } catch (err) {
+      this.log.error(`subida: resolveUser falló: ${err instanceof Error ? err.message : String(err)}`);
+      cortar(500, { ok: false, code: 'INTERNAL', message: 'Error resolviendo sesión' });
+      return;
+    }
+    if (!user || !user.active) {
+      cortar(401, { ok: false, code: 'UNAUTHENTICATED', message: 'Usuario no disponible' });
+      return;
+    }
+
+    const cuerpo = await leerCuerpoBinario(req, topeDelCuerpo(channel));
+    if (!cuerpo.ok) {
+      if (cuerpo.motivo === 'excedido') {
+        cortar(413, { ok: false, code: 'VALIDATION', message: 'El archivo es demasiado grande para enviarlo.' });
+      } else if (cuerpo.motivo === 'lento') {
+        cortar(408, { ok: false, code: 'VALIDATION', message: 'El archivo no terminó de llegar. Intente de nuevo.' });
+      } else {
+        req.socket.destroy(); // el cliente se fue: no hay a quién contestarle
+      }
+      return;
+    }
+    const partes = leerMultipart(cuerpo.datos, req.headers['content-type']);
+    if (!partes) {
+      sendJson(res, 400, { ok: false, code: 'VALIDATION', message: 'El envío no tiene el formato esperado.' });
+      return;
+    }
+    const armado = armarPayload(channel, partes);
+    if (!armado.ok) {
+      sendJson(res, armado.status, { ok: false, code: 'VALIDATION', message: armado.message });
+      return;
+    }
+    this.touchClient(req, {
+      usuario: user.fullName ?? user.username,
+      ultimaAccion: channel,
+      via: /Mozilla/i.test(String(req.headers['user-agent'] ?? '')) ? 'navegador' : 'app',
+    });
+    let response: IpcResponse<unknown>;
+    try {
+      response = (await this.opts.sessionStore.runWith(
+        user as unknown as Parameters<SessionStore['runWith']>[0],
+        'lan-impersonation',
+        () => handler(armado.payload) as Promise<IpcResponse<unknown>>,
+      )) as IpcResponse<unknown>;
+    } catch (err) {
+      this.log.error(`subida: handler '${channel}' tiró: ${err instanceof Error ? err.message : String(err)}`);
+      sendJson(res, 500, { ok: false, code: 'INTERNAL', message: 'Error interno del handler' });
+      return;
+    }
+    if (response.ok && MUTATING_VERBS.test(channel.split(':')[1] ?? '')) this.marcarCambio();
+    const status = response.ok ? 200 : response.code === 'PERMISSION_DENIED' ? 403 : response.code === 'UNAUTHENTICATED' ? 401 : 200;
+    sendJson(res, status, response);
+  }
+
   /** Segundos que le faltan a `clave` para salir del bloqueo; 0 si no está bloqueada. */
   private segundosBloqueada(clave: string, max: number): number {
     const ahora = Date.now();
@@ -715,6 +849,11 @@ export class LanServer {
     if (req.method === 'GET' && this.opts.webRoot) {
       const servido = await this.servirEstatico(req, res);
       if (servido) return;
+    }
+    // Archivos (foto, Excel, certificado, factura en PDF): ver `atenderSubida`.
+    if (req.method === 'POST' && req.url?.split('?')[0] === '/lan/subir') {
+      await this.atenderSubida(req, res, esTunel);
+      return;
     }
     if (req.method !== 'POST' || req.url !== '/lan/rpc') {
       sendJson(res, 404, { ok: false, code: 'NOT_FOUND', message: 'Ruta inexistente' });

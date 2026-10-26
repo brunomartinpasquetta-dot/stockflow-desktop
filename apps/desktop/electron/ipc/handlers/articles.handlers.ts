@@ -2,10 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { BusinessRuleError, requirePermission } from '@stockflow/core';
-import type { NewArticle } from '@stockflow/db';
+import type { NewArticle, Repositories } from '@stockflow/db';
 
+import { bytesDe, extensionDeImagen, TOKEN_DE_LA_RED } from '../../lan/subidas';
 import { type HandlerDeps, type HandlerMap, withSession } from '../handler-context';
-import type { ArticleDTO } from '../types';
+import type { ArticleDTO, EstadoFotoCelularDTO, FotoCelularDTO } from '../types';
 
 const ALLOWED_IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'] as const;
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2MB
@@ -52,6 +53,46 @@ function mimeFromExt(ext: string): string {
     default:
       return 'application/octet-stream';
   }
+}
+
+/**
+ * Guarda la imagen de un artículo a partir de su CONTENIDO (lo usan la ficha,
+ * por IPC o por `/lan/subir`, y la foto que manda el celular). El formato se
+ * decide por los primeros bytes, no por el nombre: un archivo que no es JPG,
+ * PNG ni WEBP no entra aunque se llame «foto.jpg». Queda en
+ * `article-images/<id>.<ext>` (relativo al userData, como siempre) y, si había
+ * otra con distinta extensión, se borra.
+ */
+export async function guardarImagenArticulo(
+  userDataDir: string,
+  repos: Pick<Repositories, 'articles'>,
+  articleId: string,
+  datos: Buffer,
+): Promise<{ imagePath: string }> {
+  const article = await repos.articles.findById(articleId);
+  if (!article) throw new BusinessRuleError('article_not_found', 'El artículo no existe');
+  const ext = extensionDeImagen(datos);
+  if (!ext) throw new BusinessRuleError('invalid_image_extension', 'El archivo no es una imagen JPG, PNG o WEBP.');
+  if (datos.length > MAX_IMAGE_BYTES) {
+    throw new BusinessRuleError('image_too_large', `La imagen excede 2MB (${(datos.length / 1024 / 1024).toFixed(2)}MB)`);
+  }
+  const dir = imagesDir(userDataDir);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const destAbs = path.join(dir, `${articleId}${ext}`);
+  if (article.imagePath) {
+    const prevAbs = rutaDeImagen(userDataDir, article.imagePath);
+    if (prevAbs && fs.existsSync(prevAbs) && prevAbs !== destAbs) {
+      try { fs.unlinkSync(prevAbs); } catch { /* ignore */ }
+    }
+  }
+  // Primero a un temporal y después el cambio de nombre: si se corta a mitad
+  // de camino no queda una imagen rota con el nombre bueno.
+  const tmp = `${destAbs}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, datos);
+  fs.renameSync(tmp, destAbs);
+  const relPath = path.join('article-images', `${articleId}${ext}`);
+  await repos.articles.update(articleId, { imagePath: relPath });
+  return { imagePath: relPath };
 }
 
 export function buildArticlesHandlers(deps: HandlerDeps): HandlerMap {
@@ -140,14 +181,35 @@ export function buildArticlesHandlers(deps: HandlerDeps): HandlerMap {
     }),
 
     // -------------------------------------------------------- imagen
+    /**
+     * Imagen del artículo. Lo normal es que llegue el CONTENIDO (`archivo`):
+     * así funciona igual en la PC servidor, en una terminal, en el navegador
+     * y por el acceso remoto. `sourcePath` (una ruta del disco) queda sólo
+     * para la app instalada en ESTA PC: llegada por la red, la ruta es del
+     * disco de otra máquina (y no se le deja al cliente señalar archivos del
+     * servidor).
+     */
     'articles:uploadImage': withSession(
       deps,
       async (
-        payload: { articleId: string; sourcePath: string },
+        payload: { articleId: string; sourcePath?: string; archivo?: unknown },
         ctx,
       ): Promise<{ imagePath: string }> => {
         requirePermission(ctx.currentUser, 'manage_articles');
-        const { articleId, sourcePath } = payload;
+        const articleId = typeof payload?.articleId === 'string' ? payload.articleId : '';
+        if (payload?.archivo !== undefined) {
+          const archivo = bytesDe(payload.archivo);
+          if (!archivo || archivo.datos.length === 0) throw new BusinessRuleError('image_not_found', 'No llegó la imagen.');
+          return guardarImagenArticulo(deps.userDataDir, ctx.repos, articleId, archivo.datos);
+        }
+        const sourcePath = typeof payload?.sourcePath === 'string' ? payload.sourcePath : '';
+        if (!sourcePath) throw new BusinessRuleError('image_not_found', 'No llegó la imagen.');
+        if (deps.sessionStore.getSession()?.token === TOKEN_DE_LA_RED) {
+          throw new BusinessRuleError(
+            'image_path_remote',
+            'Desde otra PC la imagen se envía como archivo. Actualice la pantalla y vuelva a elegirla.',
+          );
+        }
         const article = await ctx.repos.articles.findById(articleId);
         if (!article) {
           throw new BusinessRuleError('article_not_found', 'El artículo no existe');
@@ -185,6 +247,38 @@ export function buildArticlesHandlers(deps: HandlerDeps): HandlerMap {
         const relPath = path.join('article-images', destFilename);
         await ctx.repos.articles.update(articleId, { imagePath: relPath });
         return { imagePath: relPath };
+      },
+    ),
+    /**
+     * Foto del artículo con el CELULAR: crea un enlace de un solo uso (QR) que
+     * abre la cámara del teléfono; la foto llega a la ficha abierta (ver
+     * electron/facturas/fotoArticulo.ts). Vive en la PC servidor: desde una
+     * terminal se le pide a ella.
+     */
+    'articles:fotoCelular': withSession(
+      deps,
+      async (payload: { articleId: string }, ctx): Promise<FotoCelularDTO> => {
+        requirePermission(ctx.currentUser, 'manage_articles');
+        const fotos = deps.fotosArticulo;
+        if (!fotos) throw new BusinessRuleError('foto_celular', 'La foto con el celular no está disponible en esta PC.');
+        const article = await ctx.repos.articles.findById(typeof payload?.articleId === 'string' ? payload.articleId : '');
+        if (!article) throw new BusinessRuleError('article_not_found', 'El artículo no existe');
+        const tunel = deps.lanExtras?.tunel?.estado();
+        const internet = tunel?.estado === 'conectado' && tunel.direccion ? tunel.direccion.replace(/\/+$/, '') : null;
+        try {
+          return await fotos.crearSesion({ articleId: article.id, descripcion: article.description, userId: ctx.currentUser.id, internet });
+        } catch (e) {
+          throw new BusinessRuleError('foto_celular', e instanceof Error ? e.message : 'No se pudo preparar el enlace del celular.');
+        }
+      },
+    ),
+    'articles:estadoFotoCelular': withSession(
+      deps,
+      async (payload: { sesion: string }, ctx): Promise<EstadoFotoCelularDTO> => {
+        requirePermission(ctx.currentUser, 'view_articles');
+        const fotos = deps.fotosArticulo;
+        if (!fotos) return { vigente: false, recibidas: 0, ultima: null };
+        return fotos.estado(typeof payload?.sesion === 'string' ? payload.sesion : '');
       },
     ),
     'articles:removeImage': withSession(
