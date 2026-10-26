@@ -38,6 +38,12 @@ export interface FinancialSummary {
   };
   sales: { total: string; count: number; vatAmount: string };
   purchases: { total: string; count: number; vatAmount: string };
+  /**
+   * Gastos del comercio del período (0046): total de todos los gastos
+   * registrados y el IVA de los que tienen factura, que también resta en la
+   * posición de IVA.
+   */
+  expenses: { total: string; count: number; vatAmount: string };
   cmv: { total: string; calculatedFromCurrent: boolean };
   grossResult: string;
   grossMarginPct: string;
@@ -82,6 +88,13 @@ export interface VatBookPurchaseRow {
   vat27: string;
   total: string;
   status: 'completed' | 'voided' | 'pending';
+  /**
+   * De dónde viene la fila: una compra de mercadería o un gasto con factura
+   * (0046). Ausente = compra (compatibilidad con puestos viejos).
+   */
+  origin?: 'purchase' | 'expense';
+  /** Concepto del gasto (sólo `origin: 'expense'`). */
+  description?: string;
 }
 
 function vatBucketKey(rate: string | number): 'vat21' | 'vat105' | 'vat27' | null {
@@ -195,6 +208,12 @@ export class AccountingService {
     }
     const purchasesTotal = sumDecimals(purchasesCompleted.map((p) => p.total));
 
+    // 3b) Gastos del comercio (0046). El IVA de los que tienen factura es
+    // crédito fiscal igual que el de una compra: resta en la posición de IVA.
+    const expensesAll = await this.ctx.repos.expenses.list({ from, to });
+    const expensesTotal = sumDecimals(expensesAll.map((e) => e.total));
+    const expensesVat = sumDecimals(expensesAll.filter((e) => e.hasInvoice).map((e) => e.vatAmount));
+
     // 4) CMV con el costo congelado al vender; el actual sólo si la línea no lo tiene.
     const articleCostById = new Map(articles.map((a) => [a.id, a.costPrice]));
     let cmv = '0.0000';
@@ -224,7 +243,7 @@ export class AccountingService {
     const netResult = subDecimal(grossResult, financialCosts);
 
     // 6) Posición IVA
-    const vatPosition = subDecimal(salesVat, purchasesVat);
+    const vatPosition = subDecimal(subDecimal(salesVat, purchasesVat), expensesVat);
 
     return {
       period: { from, to },
@@ -237,6 +256,7 @@ export class AccountingService {
       },
       sales: { total: salesTotal, count: salesCompleted.length, vatAmount: salesVat },
       purchases: { total: purchasesTotal, count: purchasesCompleted.length, vatAmount: purchasesVat },
+      expenses: { total: expensesTotal, count: expensesAll.length, vatAmount: expensesVat },
       cmv: { total: cmv, calculatedFromCurrent: usoCostoActual },
       grossResult,
       grossMarginPct,
@@ -423,6 +443,32 @@ export class AccountingService {
         vat27,
         total: p.total,
         status: p.status,
+        origin: 'purchase',
+      });
+    }
+
+    // Gastos CON factura (0046): la luz, el alquiler o el contador tienen el
+    // mismo crédito fiscal que una compra de mercadería. Entran al libro con
+    // su emisor, comprobante, neto y alícuota; los sin factura no.
+    const gastos = await this.ctx.repos.expenses.findInvoicedByDateRange(input.from, input.to);
+    for (const g of gastos) {
+      const sup = g.supplierId ? supplierById.get(g.supplierId) : undefined;
+      const key = vatBucketKey(g.vatRate);
+      rows.push({
+        purchaseId: g.id,
+        date: g.date,
+        type: g.voucherType ?? 'X',
+        supplierInvoiceNumber: g.invoiceNumber ?? '',
+        supplierName: sup?.name ?? g.payeeName ?? '—',
+        supplierCuit: sup?.cuit ?? null,
+        netAmount: g.netAmount,
+        vat21: key === 'vat21' ? g.vatAmount : '0.0000',
+        vat105: key === 'vat105' ? g.vatAmount : '0.0000',
+        vat27: key === 'vat27' ? g.vatAmount : '0.0000',
+        total: g.total,
+        status: g.status,
+        origin: 'expense',
+        description: g.description,
       });
     }
 

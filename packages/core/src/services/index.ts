@@ -18,6 +18,15 @@ import { SupplierAccountsService } from './supplierAccounts.service';
 import { MpQrService, type MpTokenStoreLike } from './mpQr.service';
 import { AccountingService } from './accounting.service';
 import { AnalyticsService } from './analytics.service';
+import { ExpensesService } from './expenses.service';
+
+export {
+  ExpensesService,
+  normalizarNumeroComprobante,
+  type CreateExpenseDraft,
+  type ExpenseDTO,
+  type ExpenseMonthRow,
+} from './expenses.service';
 
 export { AuthService, type LoginResult } from './auth.service';
 export { CompanyService } from './company.service';
@@ -179,6 +188,7 @@ export interface Services {
   search: SearchService;
   mpQr: MpQrService;
   accounting: AccountingService;
+  expenses: ExpensesService;
 }
 
 export interface CreateServicesOptions {
@@ -211,5 +221,6 @@ export function createServices(ctx: ServiceContext, opts: CreateServicesOptions 
     search: new SearchService(ctx),
     mpQr: new MpQrService(ctx, mpTokenStore, opts.mpBaseUrl),
     accounting: new AccountingService(ctx),
+    expenses: new ExpensesService(ctx),
   };
 }

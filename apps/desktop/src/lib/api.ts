@@ -5,6 +5,8 @@
 import { urlDePing } from '@/lib/direccionServidor'
 
 import type {
+  CreateExpenseInputDTO,
+  ListExpensesInputDTO,
   FacturasEmitidasPaginaDTO,
   FacturasEmitidasTotalesDTO,
   ItemParaDevolucionDTO,
@@ -553,6 +555,18 @@ export const api = {
       unwrap(sf().accounting.getVatBookSales(input)),
     getVatBookPurchases: (input: { from: number; to: number }) =>
       unwrap(sf().accounting.getVatBookPurchases(input)),
+  },
+  /** Gastos del comercio (0046): luz, alquiler, sueldos; con o sin factura. */
+  expenses: {
+    list: (input: ListExpensesInputDTO = {}) => unwrap(sf().expenses.list(input)),
+    get: (id: string) => unwrap(sf().expenses.get({ id })),
+    create: (input: CreateExpenseInputDTO) => unwrap(sf().expenses.create(input)),
+    void: (id: string) => unwrap(sf().expenses.void({ id })),
+    getMonthly: (months = 12) => unwrap(sf().expenses.getMonthly({ months })),
+    listCategories: (includeInactive = false) => unwrap(sf().expenses.listCategories({ includeInactive })),
+    createCategory: (input: { name: string; isFixed: boolean }) => unwrap(sf().expenses.createCategory(input)),
+    updateCategory: (id: string, input: { name?: string; isFixed?: boolean; active?: boolean }) =>
+      unwrap(sf().expenses.updateCategory({ id, ...input })),
   },
   cashGeneral: {
     getBalance: () => unwrap(sf().cashGeneral.getBalance()),

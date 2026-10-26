@@ -71,6 +71,7 @@
     "test:direccion-de-red": "tsx electron/__tests__/direccion-de-red.smoke.ts",
     "test:caja-cierre": "tsx electron/__tests__/caja-cierre.smoke.ts",
     "test:caja-general": "tsx electron/__tests__/caja-general.smoke.ts",
+    "test:gastos": "tsx electron/__tests__/gastos.smoke.ts",
     "test:cajas-dia-turno": "tsx electron/__tests__/cajas-dia-turno.smoke.ts",
     "test:origen-pago": "tsx electron/__tests__/origen-pago.smoke.ts",
     "test:origen-pago-caja-cerrada": "tsx electron/__tests__/origen-pago-caja-cerrada.smoke.ts",

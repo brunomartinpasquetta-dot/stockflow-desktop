@@ -382,6 +382,8 @@ export const cashMovements = sqliteTable(
      * eso un pago cargado con el origen equivocado no tenía arreglo.
      */
     supplierPaymentId: text('supplier_payment_id'),
+    /** Gasto del comercio que originó este egreso (migración 0046). */
+    relatedExpenseId: text('related_expense_id'),
     createdAt: createdAtCol(),
   },
   (t) => ({
@@ -827,6 +829,80 @@ export const purchaseLines = sqliteTable(
   },
   (t) => ({
     purchaseIdx: index('idx_purchase_lines_purchase').on(t.purchaseId),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/* expenseCategories — categorías de gastos del comercio (0046)        */
+/* ------------------------------------------------------------------ */
+export const expenseCategories = sqliteTable('expense_categories', {
+  id: pk(),
+  name: text('name').notNull().unique(),
+  /** Gasto fijo: se repite todos los meses (alquiler, luz, sueldos). */
+  isFixed: integer('is_fixed', { mode: 'boolean' }).notNull().default(false),
+  active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: createdAtCol(),
+  updatedAt: updatedAtCol(),
+});
+
+/* ------------------------------------------------------------------ */
+/* expenses — gastos del comercio (0046)                               */
+/* ------------------------------------------------------------------ */
+/**
+ * Un gasto es un egreso que NO es mercadería: luz, alquiler, sueldos,
+ * impuestos. Con factura (`hasInvoice`) lleva emisor (proveedor), tipo y
+ * número de comprobante, neto, alícuota e IVA, y entra al Libro IVA Compras.
+ * Sin factura queda sólo como gasto. `fundingSource` dice de dónde salió la
+ * plata: caja diaria abierta, Caja General o ninguna (ya pagado por fuera).
+ */
+export const expenses = sqliteTable(
+  'expenses',
+  {
+    id: pk(),
+    number: integer('number').notNull(),
+    date: integer('date').notNull(),
+    categoryId: text('category_id')
+      .notNull()
+      .references(() => expenseCategories.id),
+    supplierId: text('supplier_id').references(() => suppliers.id),
+    /** Nombre libre de a quién se le pagó, cuando no es un proveedor cargado. */
+    payeeName: text('payee_name'),
+    description: text('description').notNull(),
+    hasInvoice: integer('has_invoice', { mode: 'boolean' }).notNull().default(false),
+    voucherType: text('voucher_type', { enum: ['A', 'B', 'C'] }),
+    invoiceNumber: text('invoice_number'),
+    netAmount: text('net_amount').notNull(),
+    vatRate: text('vat_rate').notNull().default('0.00'),
+    vatAmount: text('vat_amount').notNull().default('0.0000'),
+    /** Percepciones y otros conceptos no gravados: suman al total, no al IVA. */
+    otherTaxes: text('other_taxes').notNull().default('0.0000'),
+    total: text('total').notNull(),
+    fundingSource: text('funding_source', { enum: ['daily', 'general', 'none'] }).notNull(),
+    cashRegisterId: text('cash_register_id').references(() => cashRegisters.id),
+    paymentMethodId: text('payment_method_id').references(() => paymentMethods.id),
+    status: text('status', { enum: ['completed', 'voided'] }).notNull().default('completed'),
+    notes: text('notes'),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    voidedAt: integer('voided_at'),
+    createdAt: createdAtCol(),
+    updatedAt: updatedAtCol(),
+  },
+  (t) => ({
+    dateIdx: index('idx_expenses_date').on(t.date),
+    categoryIdx: index('idx_expenses_category').on(t.categoryId),
+    supplierIdx: index('idx_expenses_supplier').on(t.supplierId),
+    voucherTypeCheck: check(
+      'expenses_voucher_type_check',
+      sql`${t.voucherType} IS NULL OR ${t.voucherType} IN ('A', 'B', 'C')`,
+    ),
+    fundingSourceCheck: check(
+      'expenses_funding_source_check',
+      sql`${t.fundingSource} IN ('daily', 'general', 'none')`,
+    ),
+    statusCheck: check('expenses_status_check', sql`${t.status} IN ('completed', 'voided')`),
   }),
 );
 
@@ -1708,6 +1784,10 @@ export type QuoteLine = typeof quoteLines.$inferSelect;
 export type NewQuoteLine = typeof quoteLines.$inferInsert;
 export type Purchase = typeof purchases.$inferSelect;
 export type NewPurchase = typeof purchases.$inferInsert;
+export type Expense = typeof expenses.$inferSelect;
+export type NewExpense = typeof expenses.$inferInsert;
+export type ExpenseCategory = typeof expenseCategories.$inferSelect;
+export type NewExpenseCategory = typeof expenseCategories.$inferInsert;
 export type PurchaseLine = typeof purchaseLines.$inferSelect;
 export type NewPurchaseLine = typeof purchaseLines.$inferInsert;
 export type AccountReceivable = typeof accountsReceivable.$inferSelect;
@@ -1737,6 +1817,8 @@ export const localSchema = {
   salePayments,
   purchases,
   purchaseLines,
+  expenseCategories,
+  expenses,
   accountsReceivable,
   payments,
   supplierAccountsPayable,

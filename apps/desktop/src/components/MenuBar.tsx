@@ -167,6 +167,8 @@ const GROUPS: MenuGroup[] = [
       { pageKey: 'libro-iva-compras', label: 'Libro IVA Compras', icon: Calculator, requires: 'view_accounting' },
       { pageKey: 'facturas-emitidas', label: 'Facturas emitidas', icon: Receipt, requires: 'view_accounting' },
       { pageKey: 'compras-por-proveedor', label: 'Facturas de compra', icon: Truck, requires: 'view_accounting' },
+      // Gastos del comercio (luz, alquiler, sueldos) y el mes a mes; área «Gastos» en Roles.
+      { pageKey: 'gastos', label: 'Gastos', icon: Wallet, requires: 'view_expenses' },
       { separator: true, label: '' },
       // También desde acá (Bruno, 9-oct-2026): es la misma pantalla que en Consultas (F8).
       { pageKey: 'caja-general', label: 'Caja General', icon: Banknote, requires: 'view_cash_general' },

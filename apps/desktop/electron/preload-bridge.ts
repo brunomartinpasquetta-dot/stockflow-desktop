@@ -123,6 +123,8 @@ export const LAN_ROUTED_GROUPS = new Set([
   'auth',
   'mpQr',
   'accounting',
+  // Gastos del comercio (0046): viven en la base del servidor, como las compras.
+  'expenses',
   'cashGeneral',
   'analytics',
   // Catálogo web: la config vive en la base (companies) del servidor.
@@ -763,6 +765,16 @@ export function createApiBridge(
       getSummary: (p) => c<never>('accounting:getSummary', p),
       getVatBookSales: (p) => c<never>('accounting:getVatBookSales', p),
       getVatBookPurchases: (p) => c<never>('accounting:getVatBookPurchases', p),
+    },
+    expenses: {
+      list: (p) => c<never>('expenses:list', p),
+      get: (p) => c<never>('expenses:get', p),
+      create: (p) => c<never>('expenses:create', p),
+      void: (p) => c<never>('expenses:void', p),
+      getMonthly: (p) => c<never>('expenses:getMonthly', p),
+      listCategories: (p) => c<never>('expenses:listCategories', p),
+      createCategory: (p) => c<never>('expenses:createCategory', p),
+      updateCategory: (p) => c<never>('expenses:updateCategory', p),
     },
     cashGeneral: {
       getBalance: () => c<never>('cashGeneral:getBalance'),

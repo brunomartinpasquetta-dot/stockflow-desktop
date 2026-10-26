@@ -14,6 +14,7 @@ import { exigirDentroDelTope, exigirTotalesRazonables } from '@stockflow/db';
 
 import { requirePermission } from '../auth/permissions';
 import { assertPhysicalCashAvailable } from './cash.service';
+import { normalizarNumeroComprobante } from './expenses.service';
 import type { ServiceContext } from '../context';
 import { BusinessRuleError, NotFoundError, ValidationError } from '../errors';
 import { type PriceMode, calculateSaleTotals } from '../pricing';
@@ -113,6 +114,24 @@ export class PurchasesService {
 
     const supplier = await repos.suppliers.findById(input.supplierId);
     if (!supplier) throw new NotFoundError('Proveedor', input.supplierId);
+
+    // Gastos (0046): si esa misma factura ya se cargó como GASTO, cargarla
+    // además como compra computaría dos veces el IVA. Sólo mira gastos: entre
+    // compras no se agrega ninguna regla (sin gastos cargados no cambia nada).
+    const numeroFactura = input.supplierInvoiceNumber?.trim();
+    if (numeroFactura && (input.type === 'A' || input.type === 'B' || input.type === 'C')) {
+      const buscado = normalizarNumeroComprobante(numeroFactura);
+      const gasto = (await repos.expenses.comprobantesDelProveedor(input.supplierId, input.type)).find(
+        (c) => c.origen === 'gasto' && normalizarNumeroComprobante(c.invoiceNumber) === buscado,
+      );
+      if (gasto) {
+        throw new BusinessRuleError(
+          'duplicate_supplier_invoice',
+          `La factura ${input.type} ${numeroFactura} de «${supplier.name}» ya está cargada como gasto #${gasto.number} ` +
+            '(Contabilidad → Gastos) y no se registra de nuevo para no computar dos veces el IVA',
+        );
+      }
+    }
 
     const modoPrecios = input.priceUpdateMode ?? (input.updatePrices ? 'manual' : undefined);
     /** costo × (1 + margen%) redondeado a peso entero: $4.815,90 → $4.816. */

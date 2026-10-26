@@ -30,6 +30,7 @@ import { buildInventoryHandlers } from './handlers/inventory.handlers';
 import { buildLanHandlers } from './handlers/lan.handlers';
 import { buildMpQrHandlers } from './handlers/mpQr.handlers';
 import { buildAccountingHandlers } from './handlers/accounting.handlers';
+import { buildExpensesHandlers } from './handlers/expenses.handlers';
 import { buildDesktopWindowsHandlers } from './handlers/desktopWindows.handlers';
 import { buildLicenseHandlers } from './handlers/license.handlers';
 import { buildPaymentMethodsHandlers } from './handlers/paymentMethods.handlers';
@@ -93,6 +94,7 @@ const BUILDERS: HandlerBuilder[] = [
   buildPrintHandlers,
   buildMpQrHandlers,
   buildAccountingHandlers,
+  buildExpensesHandlers,
   buildDesktopWindowsHandlers,
   buildWhatsAppHandlers,
   buildAssistantHandlers,

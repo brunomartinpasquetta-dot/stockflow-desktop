@@ -7,12 +7,23 @@
  * (A, B, C y X): la pantalla sirve para controlar lo que se le compró a cada
  * proveedor, no sólo el crédito fiscal.
  */
-import type { PurchaseDTO, SupplierDTO, VoucherType } from '@/types/api'
+// Ruta relativa (no `@/types/api`): la prueba `test:gastos` corre estas
+// funciones desde el proceso de Electron, donde el alias `@/` no existe.
+import type { ExpenseDTO, PurchaseDTO, SupplierDTO, VoucherType } from '../../electron/ipc/types'
 
 type EstadoCompra = PurchaseDTO['status']
 
 export interface CompraProveedorFila {
+  /** Id de la compra, o del gasto si `origen === 'gasto'`. */
   purchaseId: string
+  /**
+   * Compra de mercadería o gasto con factura (luz, alquiler): el gasto
+   * entra acá porque es un comprobante del proveedor como cualquier otro
+   * (0046), pero no tiene artículos ni se anula desde esta pantalla.
+   */
+  origen: 'compra' | 'gasto'
+  /** Concepto del gasto (sólo `origen === 'gasto'`). */
+  concepto?: string
   date: number
   type: VoucherType
   /** Número interno de StockFlow (correlativo por tipo). */
@@ -65,6 +76,7 @@ export function armarFilas(compras: PurchaseDTO[], proveedores: SupplierDTO[]): 
     const sup = porId.get(p.supplierId)
     return {
       purchaseId: p.id,
+      origen: 'compra' as const,
       date: p.date,
       type: p.type,
       number: p.number,
@@ -79,6 +91,38 @@ export function armarFilas(compras: PurchaseDTO[], proveedores: SupplierDTO[]): 
       status: p.status,
     }
   })
+}
+
+/**
+ * Gastos CON factura como filas del listado (0046). Los sin factura no entran:
+ * no son un comprobante del proveedor. Sólo los que tienen proveedor cargado
+ * (un gasto con factura siempre lo tiene; el filtro es defensivo).
+ */
+export function armarFilasDeGastos(gastos: ExpenseDTO[], proveedores: SupplierDTO[]): CompraProveedorFila[] {
+  const porId = new Map(proveedores.map((s) => [s.id, s]))
+  const filas: CompraProveedorFila[] = []
+  for (const g of gastos) {
+    if (!g.hasInvoice || !g.supplierId) continue
+    const sup = porId.get(g.supplierId)
+    filas.push({
+      purchaseId: g.id,
+      origen: 'gasto',
+      concepto: g.description,
+      date: g.date,
+      type: g.voucherType ?? 'X',
+      number: g.number,
+      supplierInvoiceNumber: g.invoiceNumber,
+      supplierId: g.supplierId,
+      supplierCode: sup?.code ?? '',
+      supplierName: sup?.name ?? g.supplierName ?? '—',
+      supplierCuit: sup?.cuit ?? g.supplierCuit ?? null,
+      net: fix4(Number(g.total) - Number(g.vatAmount)),
+      vat: g.vatAmount,
+      total: g.total,
+      status: g.status,
+    })
+  }
+  return filas
 }
 
 export function filtrarFilas(filas: CompraProveedorFila[], f: FiltrosCompras): CompraProveedorFila[] {

@@ -316,6 +316,13 @@
       "when": 1786725688791,
       "tag": "0045_clientes_dados_de_baja",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "6",
+      "when": 1786725689791,
+      "tag": "0046_gastos",
+      "breakpoints": true
     }
   ]
 }

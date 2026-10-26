@@ -61,6 +61,7 @@ const AREA_BY_GROUP: Record<string, string> = {
   import: 'Importación',
   mpQr: 'MercadoPago',
   accounting: 'Contabilidad',
+  expenses: 'Gastos',
 };
 
 type Describe = (payload: unknown, result: unknown) => string;
@@ -75,6 +76,11 @@ const DESCRIBE: Record<string, Describe> = {
     return `Venta ${s(g(sale, 'type'))} #${s(g(sale, 'number'))} por $${s(g(sale, 'total'))}`;
   },
   'sales:void': (_p, r) => `Anulación de venta ${s(g(r, 'type'))} #${s(g(r, 'number'))} por $${s(g(r, 'total'))}`,
+  'expenses:create': (_p, r) =>
+    `Gasto #${s(g(r, 'number'))} (${s(g(r, 'categoryName'))}) «${s(g(r, 'description'))}» por $${s(g(r, 'total'))}${g(r, 'hasInvoice') ? ' con factura' : ''}`,
+  'expenses:void': (_p, r) => `Anulación de gasto #${s(g(r, 'number'))} «${s(g(r, 'description'))}» por $${s(g(r, 'total'))}`,
+  'expenses:createCategory': (_p, r) => `Nueva categoría de gasto «${s(g(r, 'name'))}»${g(r, 'isFixed') ? ' (fijo)' : ''}`,
+  'expenses:updateCategory': (_p, r) => `Categoría de gasto «${s(g(r, 'name'))}» modificada`,
   'returns:createForSale': (_p, r) => {
     const ret = g(r, 'ret');
     // Lo que realmente se reintegró (con «Deudas a precio actual» puede no ser

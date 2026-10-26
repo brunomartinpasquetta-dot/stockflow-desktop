@@ -19,6 +19,7 @@ import { PaymentMethodRepository } from './paymentMethod.repository';
 import { PriceUpdateRepository } from './priceUpdate.repository';
 import { PurchaseRepository } from './purchase.repository';
 import { PurchaseLineRepository } from './purchaseLine.repository';
+import { ExpenseRepository } from './expense.repository';
 import { RolePermissionRepository } from './rolePermission.repository';
 import { PromotionRepository } from './promotion.repository';
 import { ReturnRepository } from './return.repository';
@@ -63,6 +64,7 @@ export {
 } from './priceUpdate.repository';
 export { PurchaseRepository, type PurchaseWithLines } from './purchase.repository';
 export { PurchaseLineRepository } from './purchaseLine.repository';
+export { ExpenseRepository, type ListExpensesFilter, type MonthlyTotalsRow } from './expense.repository';
 export {
   RolePermissionRepository,
   type ConfigurableRole,
@@ -126,6 +128,8 @@ export interface Repositories {
   quotes: QuoteRepository;
   purchases: PurchaseRepository;
   purchaseLines: PurchaseLineRepository;
+  /** Gastos del comercio y sus categorías (0046). */
+  expenses: ExpenseRepository;
   cashRegisters: CashRegisterRepository;
   cashMovements: CashMovementRepository;
   cashGeneral: CashGeneralRepository;
@@ -163,6 +167,7 @@ export function createRepositories(db: LocalDatabase): Repositories {
     quotes: new QuoteRepository(db),
     purchases: new PurchaseRepository(db),
     purchaseLines: new PurchaseLineRepository(db),
+    expenses: new ExpenseRepository(db),
     cashRegisters: new CashRegisterRepository(db),
     cashMovements: new CashMovementRepository(db),
     cashGeneral: new CashGeneralRepository(db),

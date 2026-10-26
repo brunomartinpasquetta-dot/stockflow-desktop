@@ -207,6 +207,12 @@ export function Contabilidad() {
                   <div className="text-lg font-medium tabular-nums">
                     {formatCurrency(data.purchases.vatAmount)}
                   </div>
+                  {/* Gastos con factura (0046): su IVA también resta en la posición. */}
+                  {Number(data.expenses?.vatAmount ?? 0) > 0 && (
+                    <div className="text-xs text-muted-foreground tabular-nums">
+                      Crédito de gastos: {formatCurrency(data.expenses.vatAmount)}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <div className="text-xs uppercase text-muted-foreground">Posición</div>

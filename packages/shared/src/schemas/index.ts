@@ -14,6 +14,7 @@ export * from './promotion.schema';
 export * from './quote.schema';
 export * from './purchaseLine.schema';
 export * from './purchase.schema';
+export * from './expense.schema';
 export * from './accountsReceivable.schema';
 export * from './payment.schema';
 export * from './supplierAccount.schema';

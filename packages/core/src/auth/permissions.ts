@@ -64,6 +64,8 @@ export const PERMISSION_ACTIONS = [
   'manage_quotes',
   'manage_promotions',
   'view_cash_general',
+  'view_expenses',
+  'manage_expenses',
 ] as const;
 
 export type PermissionAction = (typeof PERMISSION_ACTIONS)[number];
@@ -153,6 +155,12 @@ export const PERMISSION_AREAS: readonly PermissionArea[] = [
     key: 'medios_pago',
     label: 'Medios de pago',
     actions: ['manage_payment_methods', 'manage_cards', 'manage_mp_qr'],
+  },
+  {
+    // Gastos del comercio (0046): cargar luz, alquiler, sueldos, ver el mes a mes.
+    key: 'gastos',
+    label: 'Gastos',
+    actions: ['view_expenses', 'manage_expenses'],
   },
 ] as const;
 

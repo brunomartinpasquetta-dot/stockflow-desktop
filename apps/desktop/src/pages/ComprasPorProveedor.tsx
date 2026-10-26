@@ -16,9 +16,11 @@ import { useCanWrite } from '@/contexts/LicenseContext'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { PERIOD_PRESETS, dayEnd, dayStart } from '@/lib/periodPresets'
 import { exportComprasPorProveedorToExcel } from '@/lib/excelExport'
+import { useWindowNav } from '@/lib/useWindowNav'
 import {
   agruparPorProveedor,
   armarFilas,
+  armarFilasDeGastos,
   filtrarFilas,
   ordenarPorFecha,
   sumarFilas,
@@ -87,6 +89,20 @@ export function ComprasPorProveedor() {
     queryKey: ['purchasesHistory', applied.from, applied.to],
     queryFn: () => api.purchases.listByDateRange(applied.from ?? 0, applied.to ?? HASTA_SIEMPRE),
   })
+  // Gastos CON factura (0046): la factura de luz o del contador es un
+  // comprobante del proveedor como cualquier otro y tiene que verse acá.
+  // Los dos hooks siempre, en el mismo orden (un `||` entre hooks llama al
+  // segundo sólo a veces y React se rompe si el permiso cambia en caliente).
+  const puedeVerGastos = usePermission('view_expenses')
+  const puedeCargarGastos = usePermission('manage_expenses')
+  const canViewExpenses = puedeVerGastos || puedeCargarGastos
+  const expensesQuery = useQuery({
+    queryKey: ['expenses', 'conFactura', applied.from, applied.to],
+    queryFn: () =>
+      api.expenses.list({ from: applied.from ?? 0, to: applied.to ?? HASTA_SIEMPRE, hasInvoice: true, includeVoided: true }),
+    enabled: canViewExpenses,
+  })
+  const openWindow = useWindowNav()
 
   function calcular(): void {
     setApplied({ from: fromIso ? dayStart(fromIso) : null, to: toIsoVal ? dayEnd(toIsoVal) : null })
@@ -110,12 +126,18 @@ export function ComprasPorProveedor() {
 
   const filas = useMemo(
     () =>
-      filtrarFilas(armarFilas(purchasesQuery.data ?? [], suppliersQuery.data ?? []), {
-        supplierId,
-        type: typeFilter,
-        incluirAnuladas,
-      }),
-    [purchasesQuery.data, suppliersQuery.data, supplierId, typeFilter, incluirAnuladas],
+      filtrarFilas(
+        [
+          ...armarFilas(purchasesQuery.data ?? [], suppliersQuery.data ?? []),
+          ...armarFilasDeGastos(expensesQuery.data ?? [], suppliersQuery.data ?? []),
+        ],
+        {
+          supplierId,
+          type: typeFilter,
+          incluirAnuladas,
+        },
+      ),
+    [purchasesQuery.data, expensesQuery.data, suppliersQuery.data, supplierId, typeFilter, incluirAnuladas],
   )
   const grupos = useMemo(() => (vista === 'proveedor' ? agruparPorProveedor(filas) : []), [filas, vista])
   // Plano: de la más nueva a la más vieja, de a POR_PAGINA ("Mostrar más").
@@ -126,7 +148,7 @@ export function ComprasPorProveedor() {
 
   if (!canView) return <SinPermiso area="Facturas de compra" />
 
-  const detalle = detailId ? filas.find((r) => r.purchaseId === detailId) : undefined
+  const detalle = detailId ? filas.find((r) => r.purchaseId === detailId && r.origen === 'compra') : undefined
 
   function onExcel(): void {
     if (filas.length === 0) return
@@ -141,14 +163,20 @@ export function ComprasPorProveedor() {
 
   function filaCompra(r: CompraProveedorFila, conProveedor: boolean) {
     const voided = r.status === 'voided'
+    const esGasto = r.origen === 'gasto'
+    // El gasto no tiene artículos: su detalle vive en la pantalla de Gastos.
+    const ver = () => (esGasto ? openWindow('gastos') : setDetailId(r.purchaseId))
     return (
       <TableRow
-        key={r.purchaseId}
+        key={`${r.origen}-${r.purchaseId}`}
         className={cn('cursor-pointer', voided && 'line-through opacity-60')}
-        onDoubleClick={() => setDetailId(r.purchaseId)}
+        onDoubleClick={ver}
       >
         <TableCell>{formatDate(r.date)}</TableCell>
-        <TableCell><Badge variant="outline">{r.type}</Badge></TableCell>
+        <TableCell>
+          <Badge variant="outline">{r.type}</Badge>
+          {esGasto && <Badge variant="outline" className="ml-1" title={r.concepto}>Gasto</Badge>}
+        </TableCell>
         <TableCell><NumeroCell fila={r} /></TableCell>
         {conProveedor && <TableCell>{r.supplierName}</TableCell>}
         <TableCell className="text-right tabular-nums">{formatCurrency(r.net)}</TableCell>
@@ -156,7 +184,7 @@ export function ComprasPorProveedor() {
         <TableCell className="text-right font-medium tabular-nums">{formatCurrency(r.total)}</TableCell>
         <TableCell><EstadoBadge status={r.status} /></TableCell>
         <TableCell className="text-right">
-          <Button variant="ghost" size="sm" onClick={() => setDetailId(r.purchaseId)}>Ver</Button>
+          <Button variant="ghost" size="sm" onClick={ver}>Ver</Button>
         </TableCell>
       </TableRow>
     )

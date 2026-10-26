@@ -1105,6 +1105,8 @@ export interface FinancialSummaryDTO {
   assets: { articlesValue: string; cashValue: string; total: string };
   sales: { total: string; count: number; vatAmount: string };
   purchases: { total: string; count: number; vatAmount: string };
+  /** Gastos del comercio del período (0046); su IVA con factura resta en la posición. */
+  expenses: { total: string; count: number; vatAmount: string };
   cmv: { total: string; calculatedFromCurrent: boolean };
   grossResult: string;
   grossMarginPct: string;
@@ -1144,6 +1146,102 @@ export interface VatBookPurchaseRowDTO {
   vat27: string;
   total: string;
   status: 'completed' | 'voided' | 'pending';
+  /** Compra de mercadería o gasto con factura (0046). Ausente = compra. */
+  origin?: 'purchase' | 'expense';
+  /** Concepto del gasto (sólo `origin: 'expense'`). */
+  description?: string;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Gastos del comercio (0046)                                               */
+/* ----------------------------------------------------------------------- */
+export type ExpenseVoucherType = 'A' | 'B' | 'C';
+export type ExpenseFundingSource = 'daily' | 'general' | 'none';
+export type ExpenseStatus = 'completed' | 'voided';
+
+export interface ExpenseCategoryDTO {
+  id: string;
+  name: string;
+  /** Se repite todos los meses (alquiler, luz, sueldos). */
+  isFixed: boolean;
+  active: boolean;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ExpenseDTO {
+  id: string;
+  number: number;
+  date: number;
+  categoryId: string;
+  categoryName: string;
+  categoryIsFixed: boolean;
+  supplierId: string | null;
+  supplierName: string | null;
+  supplierCuit: string | null;
+  payeeName: string | null;
+  description: string;
+  hasInvoice: boolean;
+  voucherType: ExpenseVoucherType | null;
+  invoiceNumber: string | null;
+  netAmount: string;
+  vatRate: string;
+  vatAmount: string;
+  otherTaxes: string;
+  total: string;
+  fundingSource: ExpenseFundingSource;
+  cashRegisterId: string | null;
+  paymentMethodId: string | null;
+  paymentMethodName: string | null;
+  status: ExpenseStatus;
+  notes: string | null;
+  userId: string;
+  userName: string;
+  voidedAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CreateExpenseInputDTO {
+  date?: number;
+  categoryId: string;
+  supplierId?: string | null;
+  payeeName?: string | null;
+  description: string;
+  hasInvoice: boolean;
+  voucherType?: ExpenseVoucherType | null;
+  invoiceNumber?: string | null;
+  /** Con factura: neto gravado. Sin factura: el importe total. */
+  netAmount: string;
+  vatRate?: string;
+  vatAmount?: string;
+  otherTaxes?: string;
+  fundingSource: ExpenseFundingSource;
+  cashRegisterId?: string | null;
+  paymentMethodId?: string | null;
+  notes?: string | null;
+}
+
+export interface ListExpensesInputDTO {
+  from?: number;
+  to?: number;
+  categoryId?: string;
+  supplierId?: string;
+  hasInvoice?: boolean;
+  includeVoided?: boolean;
+  limit?: number;
+}
+
+/** Un mes calendario ('YYYY-MM'): ventas, compras, gastos (y fijos), egresos y resultado. */
+export interface ExpenseMonthRowDTO {
+  month: string;
+  income: string;
+  purchases: string;
+  expenses: string;
+  fixedExpenses: string;
+  outflow: string;
+  result: string;
 }
 
 export interface AddMovementInputDTO {
@@ -2766,6 +2864,16 @@ export interface ApiSurface {
     getSummary(payload: DateRangeDTO): Res<FinancialSummaryDTO>;
     getVatBookSales(payload: DateRangeDTO & { type?: 'A' | 'B' | 'C' | 'X' | 'all' }): Res<VatBookSaleRowDTO[]>;
     getVatBookPurchases(payload: DateRangeDTO): Res<VatBookPurchaseRowDTO[]>;
+  };
+  expenses: {
+    list(payload?: ListExpensesInputDTO): Res<ExpenseDTO[]>;
+    get(payload: { id: string }): Res<ExpenseDTO>;
+    create(payload: CreateExpenseInputDTO): Res<ExpenseDTO>;
+    void(payload: { id: string }): Res<ExpenseDTO>;
+    getMonthly(payload?: { months?: number }): Res<ExpenseMonthRowDTO[]>;
+    listCategories(payload?: { includeInactive?: boolean }): Res<ExpenseCategoryDTO[]>;
+    createCategory(payload: { name: string; isFixed: boolean }): Res<ExpenseCategoryDTO>;
+    updateCategory(payload: { id: string; name?: string; isFixed?: boolean; active?: boolean }): Res<ExpenseCategoryDTO>;
   };
   updater: {
     checkNow(): Res<{ status: string; version?: string }>;

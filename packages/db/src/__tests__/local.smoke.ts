@@ -60,6 +60,9 @@ const EXPECTED_TABLES = [
   'scanned_invoices',
   // Migración 0044: actualizaciones de «Deudas a precio actual».
   'ar_price_adjustments',
+  // Migración 0046: gastos del comercio y sus categorías.
+  'expense_categories',
+  'expenses',
 ];
 
 let failures = 0;

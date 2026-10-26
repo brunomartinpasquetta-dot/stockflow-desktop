@@ -44,6 +44,8 @@ const PERMISSION_AREA_KEYS = [
   'reportes',
   'contabilidad',
   'medios_pago',
+  // Gastos del comercio (0046): el encargado la tiene habilitada de fábrica.
+  'gastos',
 ] as const;
 
 /** Áreas habilitadas por defecto para el rol seller. El resto queda denegado. */
