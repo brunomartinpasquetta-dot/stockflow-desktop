@@ -11,7 +11,11 @@
  * Si el formulario ya tiene renglones, pregunta antes de reemplazarlos. De acá
  * no sale ninguna compra: la confirma el usuario en Compras, como siempre.
  *
- * Sólo se monta con la opción activa: apagada, Compras no cambia en nada.
+ * «Cargar factura (PDF)» usa el mismo camino (`pdf`): Compras manda el PDF a
+ * la PC (`facturas.cargarPdf`) y acá se sigue esa factura por su id, sin QR,
+ * hasta que llena el formulario o se abre su revisión.
+ *
+ * Viene incluido en Compras, sin nada que activar.
  */
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -31,7 +35,7 @@ import {
   tipoDeEncabezado,
   type PrefillDeFactura,
 } from '@/lib/facturaACompra'
-import { VincularTelefonoDialog } from '@/components/VincularTelefonoDialog'
+import { AvisoSinLector, VincularTelefonoDialog } from '@/components/VincularTelefonoDialog'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -43,10 +47,20 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { ArticleDTO, FacturaEscaneadaDetalleDTO, FacturasSeguimientoItemDTO, PriceMode } from '@/types/api'
+
+/** La factura en PDF que Compras acaba de mandar a la PC y que hay que seguir. */
+export interface FacturaPdfASeguir {
+  id: string
+  nombre: string
+  hojas: number
+}
 
 /** Estados en los que la factura todavía se está mandando o leyendo. */
 const EN_CAMINO = new Set(['recibiendo', 'en_cola', 'leyendo'])
+/** Errores de lectura que quieren decir «esta PC no tiene con qué leer imágenes» (ver servicio.ts, mensajeDeError). */
+const FALTA_LECTOR = /Ollama no está abierto|Falta descargar el lector/
 /**
  * Cuánto se espera, como máximo, que una revisión vuelva. Pasado esto la
  * factura sigue en «Facturas escaneadas» y se deja de preguntar (una Compras
@@ -61,13 +75,18 @@ const GRACIA_VENTANA_MS = 10_000
 
 export function CargaTelefonoCompras({
   abierto,
+  pdf = null,
   onCerrar,
   hayRenglones,
   onCargar,
   pantalla,
   puedeConfigurar,
 }: {
+  /** El QR de «Cargar con el teléfono» está abierto. */
   abierto: boolean
+  /** «Cargar factura (PDF)»: la factura que se mandó y hay que seguir (sin QR). */
+  pdf?: FacturaPdfASeguir | null
+  /** Cierra el QR o el seguimiento del PDF. */
   onCerrar: () => void
   /**
    * ¿El formulario tiene renglones AHORA? Se pregunta antes de reemplazarlos.
@@ -105,9 +124,25 @@ export function CargaTelefonoCompras({
   const vueltaAtendida = useRef<number | null>(null)
   /** Desde cuándo se espera la revisión (tope de espera y gracia para la ventana). */
   const revisandoDesde = useRef<number | null>(null)
+  /** De dónde vino la factura que se sigue (sólo cambia los textos). */
+  const [origen, setOrigen] = useState<'telefono' | 'pdf'>('telefono')
+  const delPdf = origen === 'pdf'
+
+  // Llegó un PDF nuevo: se sigue esa factura por su id (sin enlace ni QR).
+  const pdfId = pdf?.id ?? null
+  useEffect(() => {
+    if (!pdf) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    reiniciar()
+    setOrigen('pdf')
+    setSeguida({ id: pdf.id, estado: 'en_cola', hojas: pdf.hojas, hojasLeidas: 0, error: null, lento: false, enviadaACompras: null })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pdfId])
 
   const revisando = fase === 'revisando' && seguida !== null
   const seguidaId = seguida?.id ?? null
+  /** El diálogo (QR o PDF) está a la vista. */
+  const visible = abierto || pdf !== null
   const seguimiento = useQuery({
     queryKey: ['facturas', 'seguir', sesion, seguidaId, revisando],
     queryFn: () =>
@@ -117,8 +152,8 @@ export function CargaTelefonoCompras({
         ...(seguidaId ? { id: seguidaId } : {}),
         ...(revisando ? { esperaRevision: true, pantalla } : {}),
       }),
-    // Mientras el diálogo está abierto con un enlace, o mientras se espera la revisión.
-    enabled: !trabajando && ((abierto && sesion !== null) || revisando),
+    // Mientras el diálogo está abierto con un enlace (o con el PDF que se lee), o mientras se espera la revisión.
+    enabled: !trabajando && ((abierto && sesion !== null) || (pdf !== null && seguida !== null) || revisando),
     // La revisión es otra ventana: ésta puede quedar minimizada mientras se
     // espera. Minimizada, se pregunta espaciado (el servidor da la espera por
     // viva hasta 75 s sin preguntar).
@@ -168,7 +203,7 @@ export function CargaTelefonoCompras({
 
   function cargar(prefill: PrefillDeFactura, articulos: ArticleDTO[]): void {
     onCargar(prefill, articulos)
-    toast.success('Factura cargada desde el teléfono: revise y confirme la compra.')
+    toast.success(delPdf ? 'Factura en PDF cargada: revise y confirme la compra.' : 'Factura cargada desde el teléfono: revise y confirme la compra.')
     reiniciar()
     onCerrar()
   }
@@ -295,7 +330,8 @@ export function CargaTelefonoCompras({
         vueltaAtendida.current = f.enviadaACompras
         void cargarRevisada(f.id)
       } else if (f.estado === 'cargada' || f.estado === 'descartada') {
-        toast.info(f.estado === 'cargada' ? 'La factura del teléfono se cargó desde otra pantalla.' : 'La factura del teléfono se descartó.')
+        const cual = delPdf ? 'La factura en PDF' : 'La factura del teléfono'
+        toast.info(f.estado === 'cargada' ? `${cual} se cargó desde otra pantalla.` : `${cual} se descartó.`)
         reiniciar()
         onCerrar()
       } else if (revisandoDesde.current !== null && Date.now() - revisandoDesde.current > MAXIMA_ESPERA_MS) {
@@ -342,13 +378,88 @@ export function CargaTelefonoCompras({
     }
   }
 
+  // Lo que se va viendo de la factura: debajo del QR (teléfono) o en el diálogo del PDF.
+  const contenido = trabajando ? (
+    <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground">
+      <Loader2 className="h-4 w-4 animate-spin" /> Preparando la compra…
+    </div>
+  ) : revisando ? (
+    <div className="flex flex-col items-center gap-3 py-4 text-center text-sm">
+      <p className="font-medium">La factura necesita una revisión.</p>
+      {motivo && <p className="text-amber-700">{motivo}</p>}
+      <p className="text-xs text-muted-foreground">
+        Se abrió «Facturas escaneadas». Al terminar la revisión con «Cargar en Compras», la factura vuelve a este formulario.
+      </p>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button size="sm" onClick={() => seguida && abrirRevision(seguida.id)}>
+          Abrir la revisión
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => dejarDeEsperar()}>
+          Dejar de esperar
+        </Button>
+      </div>
+    </div>
+  ) : conError && seguida ? (
+    <div className="flex flex-col items-center gap-3 py-4 text-center text-sm">
+      <p className="text-destructive">{textoDeSeguimiento(seguida)}</p>
+      {/* PDF escaneado en una PC sin lector: se avisa acá, con el botón para descargarlo (nunca solo).
+          Con el teléfono el aviso ya está arriba del QR (lo da el enlace). */}
+      {delPdf && FALTA_LECTOR.test(seguida.error ?? '') && (
+        <AvisoSinLector pdf ollamaInstalado={/Falta descargar el lector/.test(seguida.error ?? '')} />
+      )}
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button size="sm" onClick={() => void volverALeer(seguida.id)}>
+          Volver a leer
+        </Button>
+        {delPdf ? (
+          <Button size="sm" variant="outline" onClick={cerrar}>
+            Cerrar
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              atendidas.current.add(seguida.id)
+              setSeguida(null)
+            }}
+          >
+            Enviar otra
+          </Button>
+        )}
+      </div>
+    </div>
+  ) : enCamino && seguida ? (
+    <div className="flex w-full flex-col items-center gap-3 py-8 text-sm">
+      <Loader2 className="h-6 w-6 animate-spin text-primary" />
+      <p className="text-base font-medium">{textoDeSeguimiento(seguida)}</p>
+      {seguida.estado !== 'recibiendo' && seguida.hojas > 0 && (
+        <div className="h-1.5 w-64 overflow-hidden rounded bg-muted">
+          <div
+            className="h-full bg-primary transition-all"
+            style={{ width: `${Math.round((Math.min(seguida.hojasLeidas, seguida.hojas) / seguida.hojas) * 100)}%` }}
+          />
+        </div>
+      )}
+      <p className="text-center text-xs text-muted-foreground">
+        {seguida.estado === 'recibiendo'
+          ? 'Cuando termine de fotografiar las hojas, toque «Enviar factura» en el teléfono.'
+          : 'Puede seguir trabajando: cuando la factura esté leída, completa este formulario.'}
+      </p>
+    </div>
+  ) : (
+    <p className="text-center text-xs text-muted-foreground">
+      {aviso ?? (delPdf ? 'Esperando la factura…' : 'Esperando la factura del teléfono…')}
+    </p>
+  )
+
   return (
     <>
-      {revisando && !abierto && (
+      {revisando && !visible && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 text-sm">
           <span className="flex items-center gap-2">
             {trabajando ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanLine className="h-4 w-4 text-primary" />}
-            Factura del teléfono en revisión: al terminar en «Facturas escaneadas», vuelve a este formulario.
+            {delPdf ? 'Factura en PDF en revisión' : 'Factura del teléfono en revisión'}: al terminar en «Facturas escaneadas», vuelve a este formulario.
           </span>
           <span className="flex items-center gap-2">
             <Button size="sm" variant="outline" className="h-7" onClick={() => seguida && abrirRevision(seguida.id)}>
@@ -366,7 +477,10 @@ export function CargaTelefonoCompras({
         onClose={cerrar}
         titulo="Cargar con el teléfono"
         descripcion="Escanee el código con la cámara del teléfono y fotografíe las hojas de la factura. Cuando la PC termine de leerla, la factura completa este formulario."
-        onEnlace={(e) => setSesion(e?.sesion ?? null)}
+        onEnlace={(e) => {
+          setSesion(e?.sesion ?? null)
+          if (e) setOrigen('telefono')
+        }}
         ocultarQr={enCamino || trabajando || conError || revisando}
         error={() =>
           puedeConfigurar ? (
@@ -381,74 +495,25 @@ export function CargaTelefonoCompras({
             </Button>
           ) : (
             <p className="text-center text-xs text-muted-foreground">
-              Si el problema sigue, consulte al administrador (Configuración → Facturas por teléfono).
+              Si el problema sigue, consulte al administrador (Configuración → Lectura de facturas).
             </p>
           )
         }
       >
-        {trabajando ? (
-          <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" /> Preparando la compra…
-          </div>
-        ) : revisando ? (
-          <div className="flex flex-col items-center gap-3 py-4 text-center text-sm">
-            <p className="font-medium">La factura necesita una revisión.</p>
-            {motivo && <p className="text-amber-700">{motivo}</p>}
-            <p className="text-xs text-muted-foreground">
-              Se abrió «Facturas escaneadas». Al terminar la revisión con «Cargar en Compras», la factura vuelve a este formulario.
-            </p>
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button size="sm" onClick={() => seguida && abrirRevision(seguida.id)}>
-                Abrir la revisión
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => dejarDeEsperar()}>
-                Dejar de esperar
-              </Button>
-            </div>
-          </div>
-        ) : conError && seguida ? (
-          <div className="flex flex-col items-center gap-3 py-4 text-center text-sm">
-            <p className="text-destructive">{textoDeSeguimiento(seguida)}</p>
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button size="sm" onClick={() => void volverALeer(seguida.id)}>
-                Volver a leer
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  atendidas.current.add(seguida.id)
-                  setSeguida(null)
-                }}
-              >
-                Enviar otra
-              </Button>
-            </div>
-          </div>
-        ) : enCamino && seguida ? (
-          <div className="flex w-full flex-col items-center gap-3 py-8 text-sm">
-            <Loader2 className="h-6 w-6 animate-spin text-primary" />
-            <p className="text-base font-medium">{textoDeSeguimiento(seguida)}</p>
-            {seguida.estado !== 'recibiendo' && seguida.hojas > 0 && (
-              <div className="h-1.5 w-64 overflow-hidden rounded bg-muted">
-                <div
-                  className="h-full bg-primary transition-all"
-                  style={{ width: `${Math.round((Math.min(seguida.hojasLeidas, seguida.hojas) / seguida.hojas) * 100)}%` }}
-                />
-              </div>
-            )}
-            <p className="text-center text-xs text-muted-foreground">
-              {seguida.estado === 'recibiendo'
-                ? 'Cuando termine de fotografiar las hojas, toque «Enviar factura» en el teléfono.'
-                : 'Puede seguir trabajando: cuando la factura esté leída, completa este formulario.'}
-            </p>
-          </div>
-        ) : (
-          <p className="text-center text-xs text-muted-foreground">
-            {aviso ?? 'Esperando la factura del teléfono…'}
-          </p>
-        )}
+        {contenido}
       </VincularTelefonoDialog>
+
+      <Dialog open={pdf !== null} onOpenChange={(o) => { if (!o) cerrar() }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Cargar factura (PDF)</DialogTitle>
+            <DialogDescription>
+              {pdf ? `«${pdf.nombre}». ` : ''}Cuando la PC termine de leerla, la factura completa este formulario.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col items-center gap-3">{contenido}</div>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={aReemplazar != null} onOpenChange={(o) => { if (!o) setAReemplazar(null) }}>
         <AlertDialogContent>

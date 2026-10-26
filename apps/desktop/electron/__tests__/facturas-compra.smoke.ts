@@ -14,7 +14,6 @@ import {
   armarPasajeACompras,
   avisosDelRenglon,
   avisoYaCargada,
-  cargaTelefonoVisible,
   claseDeComprobante,
   costoParaCompras,
   cuentaCierra,
@@ -329,19 +328,47 @@ console.log('CUIT del proveedor elegido a mano');
   check('sugiere por la razón social normalizada (primero) y por los otros nombres de la hoja', sugeridos[0]?.id === 'z' && sugeridos.some((p) => p.id === 'x') && !sugeridos.some((p) => p.id === 'y'), sugeridos);
 }
 
-console.log('Compras: «Cargar con el teléfono»');
+console.log('Compras: «Cargar con el teléfono» y «Cargar factura (PDF)», incluidos de fábrica');
 {
   check('textoDeSeguimiento: recibiendo', textoDeSeguimiento({ estado: 'recibiendo', hojas: 2, hojasLeidas: 0 }) === 'Recibiendo hoja 2…' && textoDeSeguimiento({ estado: 'recibiendo', hojas: 0, hojasLeidas: 0 }) === 'Esperando la primera hoja…');
   check('textoDeSeguimiento: leyendo', textoDeSeguimiento({ estado: 'leyendo', hojas: 3, hojasLeidas: 1 }) === 'Leyendo hoja 2 de 3…' && textoDeSeguimiento({ estado: 'en_cola', hojas: 3, hojasLeidas: 0 }) === 'Leyendo hoja 1 de 3…');
   check('textoDeSeguimiento: lento y error', /Puede demorar unos minutos/.test(textoDeSeguimiento({ estado: 'leyendo', hojas: 1, hojasLeidas: 0, lento: true })) && textoDeSeguimiento({ estado: 'error', hojas: 1, hojasLeidas: 0, error: 'Falló' }) === 'Falló');
-  check('con la opción apagada no hay botón ni sondeo', !cargaTelefonoVisible({ activo: false }) && !cargaTelefonoVisible(undefined) && intervaloEstadoCompras({ activo: false }) === false && intervaloEstadoCompras(undefined) === false);
-  check('activa: botón y contador cada 15 s', cargaTelefonoVisible({ activo: true }) && intervaloEstadoCompras({ activo: true }) === 15_000);
-  // Lo que dibuja Compras: el botón y el componente que sondea sólo existen con la opción activa.
+  // Sin facturas no se sondea nada (ni con una configuración vieja «activo: true», que ya no existe).
+  const vacio = { activo: true, listas: 0, cola: { enCola: 0, leyendo: null } }
+  check('sin facturas leyéndose ni listas, Compras no repite el pedido del estado', intervaloEstadoCompras(vacio) === false && intervaloEstadoCompras(undefined) === false && intervaloEstadoCompras(null) === false);
+  check('con facturas listas, en cola o leyéndose: el contador se repite cada 15 s', intervaloEstadoCompras({ ...vacio, listas: 2 }) === 15_000 && intervaloEstadoCompras({ ...vacio, cola: { enCola: 1, leyendo: null } }) === 15_000 && intervaloEstadoCompras({ ...vacio, cola: { enCola: 0, leyendo: { id: 'x' } } }) === 15_000);
+  // Lo que dibuja Compras: los tres botones siempre, sin interruptor.
   const compras = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'pages', 'Compras.tsx'), 'utf8');
-  check('Compras: el estado se sondea con intervaloEstadoCompras (apagada, nunca)', /refetchInterval: \(q\) => intervaloEstadoCompras\(q\.state\.data\)/.test(compras));
-  check('Compras: «Cargar con el teléfono» sólo con la opción activa', /\{facturasActivas && \(\s*<Button[\s\S]{0,400}?Cargar con el teléfono/.test(compras));
-  check('Compras: el seguimiento del teléfono sólo se monta con la opción activa', /\{facturasActivas && \(\s*<CargaTelefonoCompras/.test(compras) && (compras.match(/<CargaTelefonoCompras/g) ?? []).length === 1);
-  check('Compras: no pide nada más de facturas que el estado', (compras.match(/api\.facturas\.\w+/g) ?? []).every((c) => c === 'api.facturas.estado' || c === 'api.facturas.marcarCargada'), compras.match(/api\.facturas\.\w+/g));
+  check('Compras: el estado se sondea con intervaloEstadoCompras', /refetchInterval: \(q\) => intervaloEstadoCompras\(q\.state\.data\)/.test(compras));
+  check('Compras: ya no hay ninguna condición «facturasActivas»', !/facturasActivas|cargaTelefonoVisible/.test(compras));
+  check('Compras: «Cargar con el teléfono» se dibuja siempre, deshabilitado sólo en sólo lectura', /<Button\s+size="sm"\s+disabled=\{!canWrite\}[\s\S]{0,400}?Cargar con el teléfono\s*<\/Button>/.test(compras));
+  check('Compras: «Cargar factura (PDF)» al lado, con el selector de PDF y deshabilitado en sólo lectura', /<SelectorArchivo accept="application\/pdf,\.pdf"/.test(compras) && compras.includes("'Cargar factura (PDF)'") && /disabled=\{!canWrite \|\| leyendoPdf !== null\}/.test(compras));
+  check('Compras: «Facturas escaneadas» se dibuja siempre', /<Button variant="outline" size="sm" onClick=\{\(\) => openInWindow\('facturasEscaneadas'\)\}>/.test(compras));
+  check('Compras: el seguimiento (teléfono y PDF) se monta siempre, una sola vez', (compras.match(/<CargaTelefonoCompras/g) ?? []).length === 1 && /<CargaTelefonoCompras\s+abierto=\{cargaTelefono\}\s+pdf=\{cargaPdf\}/.test(compras));
+  check(
+    'Compras: de facturas sólo pide el estado, carga el PDF y marca la cargada',
+    (compras.match(/api\.facturas\.\w+/g) ?? []).every((c) => ['api.facturas.estado', 'api.facturas.marcarCargada', 'api.facturas.cargarPdf'].includes(c)),
+    compras.match(/api\.facturas\.\w+/g),
+  );
+  check('Compras: el estado se pide SIN detalle (no ejecuta el lector ni Ollama)', /queryFn: \(\) => api\.facturas\.estado\(\)/.test(compras));
+  const config = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'components', 'FacturasTelefonoConfig.tsx'), 'utf8');
+  check('Configuración: sin la casilla «Activar» y con «Mejorar lectura»', !/Activar las facturas|activo: ev\.target\.checked/.test(config) && /Mejorar lectura/.test(config));
+  const ventanas = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'pages', 'FacturasEscaneadas.tsx'), 'utf8');
+  check('Facturas escaneadas: sin «La función está desactivada» ni «Se activa en Configuración»', !/desactivada|Se activa en Configuraci/.test(ventanas));
+  // Sin lector en la PC: se avisa al usarlo, con un botón; nunca se descarga solo.
+  const carga = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'components', 'CargaTelefonoCompras.tsx'), 'utf8');
+  const dialogo = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'components', 'VincularTelefonoDialog.tsx'), 'utf8');
+  const servicioTxt = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'facturas', 'servicio.ts'), 'utf8');
+  const faltaLector = /const FALTA_LECTOR = \/(.+)\/\n/.exec(carga)?.[1] ?? '';
+  check(
+    'PDF escaneado sin lector: el aviso de Compras reconoce los dos mensajes del servicio (Ollama cerrado, lector sin descargar)',
+    faltaLector !== '' && faltaLector.split('|').every((t) => servicioTxt.includes(t)) && /delPdf && FALTA_LECTOR\.test/.test(carga),
+    faltaLector,
+  );
+  check(
+    'el aviso sin lector sale del enlace (lector: falta) y la descarga la dispara sólo el botón',
+    /enlace\.lector === 'falta' && <AvisoSinLector/.test(dialogo) && (dialogo.match(/api\.facturas\.descargarLector\(\)/g) ?? []).length === 1 && /onClick=\{\(\) => void descargar\(\)\}/.test(dialogo),
+  );
 }
 
 if (fallas > 0) {

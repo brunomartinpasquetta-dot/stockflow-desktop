@@ -26,6 +26,7 @@ import { toast } from 'sonner'
 import { api, ApiError } from '@/lib/api'
 import { mensajeError } from '@/lib/mensajeError'
 import { useAuth } from '@/contexts/AuthContext'
+import { useCanWrite } from '@/contexts/LicenseContext'
 import { useWindowManager, useWindowSelf } from '@/contexts/WindowManagerContext'
 import { hasPermissionFor } from '@/lib/permissions'
 import { useArticles, useCompany, useFamilies, useSuppliers } from '@/lib/hooks'
@@ -200,7 +201,6 @@ function Lista({ onAbrir }: { onAbrir: (id: string) => void }) {
   const articlesQuery = useArticles()
   const companyQuery = useCompany()
 
-  const estado = useQuery({ queryKey: ['facturas', 'estado'], queryFn: () => api.facturas.estado(), retry: false, refetchInterval: 8000 })
   const lista = useQuery({
     queryKey: ['facturas', 'lista'],
     queryFn: () => api.facturas.listar(),
@@ -227,7 +227,8 @@ function Lista({ onAbrir }: { onAbrir: (id: string) => void }) {
     onError: (err) => toast.error(mensajeError(err)),
   })
 
-  const activo = estado.data?.activo === true
+  // Vienen incluidas (no hay nada que activar): con la licencia en sólo lectura no se cargan facturas nuevas.
+  const canWrite = useCanWrite()
   const filas = lista.data ?? []
 
   /**
@@ -318,7 +319,7 @@ function Lista({ onAbrir }: { onAbrir: (id: string) => void }) {
         <div className="flex shrink-0 items-center gap-2">
           <SelectorArchivo accept="application/pdf,.pdf" multiple etiqueta="Factura en PDF" onElegir={(f) => void cargarPdfs(f)}>
             {(abrir) => (
-              <Button variant="outline" onClick={abrir} disabled={!activo || leyendoPdf !== null}>
+              <Button variant="outline" onClick={abrir} disabled={!canWrite || leyendoPdf !== null}>
                 {leyendoPdf ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}
                 {leyendoPdf
                   ? leyendoPdf.paginas > 0
@@ -328,21 +329,12 @@ function Lista({ onAbrir }: { onAbrir: (id: string) => void }) {
               </Button>
             )}
           </SelectorArchivo>
-          <Button onClick={() => setVincular(true)} disabled={!activo}>
+          <Button onClick={() => setVincular(true)} disabled={!canWrite}>
             <Smartphone className="mr-2 h-4 w-4" />
             Vincular teléfono
           </Button>
         </div>
       </div>
-
-      {estado.data && !activo && (
-        <div className="flex shrink-0 items-center justify-between gap-3 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-          <span>La función está desactivada. Se activa en Configuración → Facturas por teléfono.</span>
-          <Button size="sm" variant="outline" onClick={() => openInWindow('configuracion', { extras: { initialTab: 'facturas' } })}>
-            Abrir Configuración
-          </Button>
-        </div>
-      )}
 
       <div className="min-h-0 flex-1 overflow-auto rounded-lg border bg-card">
         <table className="w-full text-sm">
@@ -1284,8 +1276,8 @@ function Revision({
             </div>
             {desdeCompras && !soloLectura && (
               <div className="col-span-4 rounded-md border border-primary/40 bg-primary/5 px-2 py-1.5 text-xs">
-                Esta factura llegó desde «Cargar con el teléfono». Al tocar «Cargar en Compras», vuelve al formulario de Compras
-                que la espera; la compra se confirma allí.
+                Esta factura la espera el formulario de Compras («Cargar con el teléfono» o «Cargar factura (PDF)»). Al tocar
+                «Cargar en Compras», vuelve a ese formulario; la compra se confirma allí.
               </div>
             )}
             {base.lecturaVieja && !soloLectura && (

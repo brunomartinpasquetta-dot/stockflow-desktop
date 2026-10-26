@@ -16,9 +16,11 @@
  *  4. La PC (`FacturasTelefono.cargarPdf`): un comprobante por factura, las
  *     copias (DUPLICADO / TRIPLICADO) omitidas, la página escaneada pasa por
  *     el lector de texto y las de texto no pasan por ningún lector (ni con
- *     «Mejorar lectura»); topes y opción apagada; el canal IPC con permisos.
+ *     «Mejorar lectura»); topes; viene incluido (una configuración vieja con
+ *     «activo: false» no lo frena; sólo la licencia en sólo lectura); el canal
+ *     IPC con permisos.
  */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createRequire } from 'node:module';
@@ -387,6 +389,8 @@ async function parteServidor(pdfjs: PdfJs, canvasLib: ReturnType<typeof cargarCa
     await repos.company.upsert({ name: 'Almacén de Prueba', cuit: CUIT_COMERCIO, priceMode: 'gross' } as never);
     const proveedor = await repos.suppliers.create({ code: 'P-001', name: 'Distribuidora Litoral', cuit: CUIT_PROVEEDOR } as never);
     for (const l of LINEAS_1) await repos.articles.create({ barcode: l.codigo, description: l.descripcion, listPrice1: String(l.precio * 1.4), costPrice: String(l.precio), stock: '10' } as never);
+    // Una PC que venía de la 1.18 con la opción apagada: el campo ya no tiene efecto.
+    writeFileSync(join(dir, 'facturas-telefono.json'), JSON.stringify({ activo: false, modelo: 'glm-ocr:q8_0', mejorLectura: false }));
     const servicio = new FacturasTelefono({
       userDataDir: dir,
       repos,
@@ -396,16 +400,14 @@ async function parteServidor(pdfjs: PdfJs, canvasLib: ReturnType<typeof cargarCa
     });
 
     const una = await prepararComoLaPantalla(pdfjs, await pdfDe([{ nro: 1234, lineas: LINEAS_1, qrImagen: true, qrEnlace: true }]), canvasLib);
-    let apagado = '';
-    try {
-      await servicio.cargarPdf({ paginas: una, userId: admin!.id });
-    } catch (e) {
-      apagado = (e as Error).message;
-    }
-    check('con la opción apagada no se carga y se explica dónde activarla', /desactivada/.test(apagado) && /Configuración/.test(apagado), apagado);
+    // Con la licencia en sólo lectura no se carga (el único freno que queda).
+    const soloLectura = new FacturasTelefono({ userDataDir: dir, repos, cliente: new OllamaClient({ baseUrl: 'http://127.0.0.1:9' }), lectorSistema: lector, log: silencio, licenciaActiva: () => false });
+    const msjSL = await soloLectura.cargarPdf({ paginas: una, userId: admin!.id }).then(() => '', (e: Error) => e.message);
+    check('licencia en sólo lectura: no se carga, con aviso de sólo lectura (nada de «desactivada»)', /sólo lectura/.test(msjSL) && !/desactivad|Se activa/i.test(msjSL), msjSL);
+    await soloLectura.apagar();
 
-    await servicio.configurar({ activo: true });
     const r1 = await servicio.cargarPdf({ nombre: 'factura.pdf', paginas: una, userId: admin!.id });
+    check('de fábrica, sin activar nada (configuración vieja con «activo: false»), el PDF se carga', r1.facturas.length === 1 && servicio.getConfig().activo === false);
     await servicio.esperarCola();
     const f1 = await servicio.obtener(r1.facturas[0]!.id);
     check('una factura, lista', r1.facturas.length === 1 && f1.estado === 'lista', `${r1.facturas.length} ${f1.estado} ${f1.error ?? ''}`);

@@ -20,6 +20,10 @@
  *  5. foto del artículo con el celular: enlace, página, foto, la ficha la ve;
  *     enlace vencido, foto que no es JPEG, grande, sólo lectura; la escucha
  *     del teléfono se abre con el enlace y se cierra cuando ya no hace falta.
+ *  6. facturas de compra SIN ACTIVAR NADA (con una configuración vieja en
+ *     «activo: false»): desde un puesto y por el acceso remoto se vincula el
+ *     teléfono —la escucha la abre la PC servidor a pedido y se cierra sola al
+ *     vencer el enlace— y se sube una factura en PDF que queda lista sin OCR.
  */
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -34,7 +38,9 @@ import { closeLocalDb, createRepositories, initLocalDb } from '@stockflow/db';
 import { BackupService } from '../backup/BackupService';
 import { EscuchaTelefono } from '../facturas/escuchaTelefono';
 import { FotosArticuloCelular } from '../facturas/fotoArticulo';
-import { combinarRutas } from '../facturas/servidorFotos';
+import { FacturasTelefono } from '../facturas/servicio';
+import { atenderFotos, combinarRutas } from '../facturas/servidorFotos';
+import { OllamaClient } from '../assistant/ia/ollama';
 import { HardwareManager } from '../hardware/HardwareManager';
 import { ExcelImportService } from '../import/ExcelImportService';
 import { buildAllHandlers } from '../ipc/index';
@@ -119,9 +125,14 @@ async function main(): Promise<void> {
   const PUERTO_TUNEL = 47792;
   const PUERTO_TELEFONO = 47793;
 
-  // Foto con el celular: la escucha del teléfono y el servicio, como en main.ts.
+  // Foto con el celular y facturas: la escucha del teléfono y los servicios, como en main.ts.
   let fotos: FotosArticuloCelular | null = null;
-  const ruta = combinarRutas((req, res) => fotos!.atender(req, res));
+  let facturasSrv: FacturasTelefono | null = null;
+  let lanArriba = false;
+  const ruta = combinarRutas(
+    (req, res) => fotos!.atender(req, res),
+    (req, res) => atenderFotos(facturasSrv!)(req, res),
+  );
   const escucha = new EscuchaTelefono({ ruta, port: PUERTO_TELEFONO, host: '127.0.0.1' });
   fotos = new FotosArticuloCelular({
     guardar: async (id, datos) => {
@@ -130,6 +141,19 @@ async function main(): Promise<void> {
     licenciaActiva: () => licencia === 'active',
     escucha,
     ipLocal: () => '127.0.0.1',
+    log: silencio,
+  });
+  // Una PC que venía de la 1.18 con «Facturas por teléfono» apagado: el campo ya no tiene efecto.
+  writeFileSync(join(tmpDir, 'facturas-telefono.json'), JSON.stringify({ activo: false, modelo: 'glm-ocr:q8_0', mejorLectura: false }));
+  facturasSrv = new FacturasTelefono({
+    userDataDir: tmpDir,
+    repos,
+    cliente: new OllamaClient({ baseUrl: 'http://127.0.0.1:9' }),
+    lectorSistema: { disponible: async () => true, leerHoja: async () => ({ ancho: 1, alto: 1, textos: [] }) },
+    licenciaActiva: () => licencia === 'active',
+    escucha,
+    // Como main.ts en la PC servidor: el teléfono entra por el puerto del servidor de la red.
+    puertoDeRed: () => (lanArriba ? PUERTO_LAN : null),
     log: silencio,
   });
 
@@ -141,6 +165,7 @@ async function main(): Promise<void> {
     importService: new ExcelImportService(),
     emit: () => {},
     fotosArticulo: fotos,
+    facturas: facturasSrv,
   });
   const server = new LanServer({
     handlers, port: PUERTO_LAN, tunnelPort: PUERTO_TUNEL, token: PIN, jwtSecret: 'secreto-subidas', sessionStore, log: silencio,
@@ -155,6 +180,7 @@ async function main(): Promise<void> {
     },
   });
   await server.start();
+  lanArriba = true;
   const lan = `http://127.0.0.1:${PUERTO_LAN}`;
   const tun = `http://127.0.0.1:${PUERTO_TUNEL}`;
   const XFF = { 'x-forwarded-for': '181.44.10.20' };
@@ -376,8 +402,73 @@ async function main(): Promise<void> {
     const roEnlace = await rpc(tun, 'articles:fotoCelular', { articleId: artId }, jwtAdmin);
     licencia = 'active';
     check('con licencia en sólo lectura no se crean enlaces', roEnlace.body?.ok === false);
+
+    console.log('\n[6] facturas de compra sin activar nada: puesto y acceso remoto');
+    check('la configuración vieja dice «activo: false» y no tiene efecto', facturasSrv.getConfig().activo === false && facturasSrv.activo());
+    check('antes de vincular, la escucha del teléfono está cerrada', escucha.estado().puerto === null && !facturasSrv.escuchaPedidaAhora());
+    const vincVend = await rpc(tun, 'facturas:vincular', {}, jwtVend);
+    check('una cajera (sin permiso de Compras) no vincula', vincVend.body?.ok === false && vincVend.body.code === 'PERMISSION_DENIED');
+    const vincTun = await rpc(tun, 'facturas:vincular', {}, jwtAdmin);
+    const vt = paso(vincTun) ? datos<{ urlLocal: string | null; urlInternet: string | null; sesion: string; lector?: string }>(vincTun) : null;
+    check('por el acceso remoto: el enlace sale (lo arma la PC servidor)', !!vt && /^[0-9a-f]{16}$/.test(vt.sesion) && vt.lector === 'sistema', JSON.stringify(vincTun.body).slice(0, 200));
+    if (vt?.urlLocal) {
+      // PC servidor: el teléfono entra por el puerto del servidor de la red (ya abierto y permitido), no se abre otro.
+      check('…por el puerto del servidor de la red', new RegExp(`:${PUERTO_LAN}/lan/foto/[0-9a-f]{32}$`).test(vt.urlLocal), vt.urlLocal);
+      check('…y la escucha propia del teléfono NO se abre (ningún aviso del Firewall en la PC servidor)', escucha.estado().puerto === null && !facturasSrv.escuchaPedidaAhora());
+      const tokenF = vt.urlLocal.split('/').pop()!;
+      const porTunelF = await fetch(`${tun}/lan/foto/${tokenF}`);
+      check('la página del teléfono también entra por el acceso remoto (LanServer)', porTunelF.status === 200 && /Factura|factura/.test(await porTunelF.text()));
+      const directa = await fetch(`http://127.0.0.1:${PUERTO_LAN}/lan/foto/${tokenF}`);
+      check('y por el servidor de la red, en la red del local', directa.status === 200);
+      const propia = await fetch(`http://127.0.0.1:${PUERTO_TELEFONO}/lan/foto/${tokenF}`).then((r) => String(r.status), () => 'cerrado');
+      check('el puerto propio del teléfono sigue cerrado', propia === 'cerrado', propia);
+    } else {
+      check('esta máquina no tiene red: sin enlace por Wi-Fi (el aviso lo da la pantalla)', vt?.urlLocal === null || !vt);
+    }
+    const vincLan = await rpc(lan, 'facturas:vincular', {}, jwtAdminLan);
+    check('desde un puesto de la red también se vincula', paso(vincLan) || (vincLan.body?.ok === false && !/desactivad/i.test(vincLan.body.message)), JSON.stringify(vincLan.body).slice(0, 160));
+    // Factura en PDF (página con texto): la pantalla la prepara y la sube; el servidor la lee sin OCR.
+    const caja = (t: string, x0: number, y: number) => ({ t, x0, y0: y, x1: Math.min(1, x0 + t.length * 0.012), y1: y, h: 0.012 });
+    const filas: [string, number][][] = [
+      [['DISTRIBUIDORA LITORAL S.A.', 0.06], ['FACTURA B', 0.55]],
+      [['C.U.I.T.: 30711111111', 0.06], ['N°: 0003-00004321', 0.55]],
+      [['Fecha: 20/10/2026', 0.55]],
+      [['1', 0.06], ['PAN FRANCES X UNIDAD', 0.14], ['20,00', 0.6], ['1.200,00', 0.72], ['24.000,00', 0.86]],
+      [['5', 0.06], ['GASEOSA COLA 2,25 L', 0.14], ['6,00', 0.6], ['1.500,50', 0.72], ['9.003,00', 0.86]],
+      [['Total: $ 33.003,00', 0.72]],
+    ];
+    const textos = filas.flatMap((f, i) => f.map(([t, x]) => caja(t, x, 0.1 + i * 0.05)));
+    const paginaPdf = { ancho: 1000, alto: 1414, textos, qr: null, imagen: archivo('pagina-1.jpg', 'image/jpeg', jpeg(200, 283)) };
+    licencia = 'readOnly';
+    const pdfRO = await subir(tun, 'facturas:cargarPdf', { nombre: 'factura.pdf', paginas: [paginaPdf] }, jwtAdmin);
+    licencia = 'active';
+    check('con licencia en sólo lectura el PDF no se sube (403)', pdfRO.status === 403, String(pdfRO.status));
+    const pdfTun = await subir(tun, 'facturas:cargarPdf', { nombre: 'factura.pdf', paginas: [paginaPdf] }, jwtAdmin);
+    const rPdf = paso(pdfTun) ? datos<{ facturas: { id: string }[] }>(pdfTun) : null;
+    await facturasSrv.esperarCola();
+    const fPdf = rPdf?.facturas[0] ? repos.scannedInvoices.obtener(rPdf.facturas[0].id) : null;
+    check('PDF subido por el acceso remoto: queda una factura leída (sin activar nada, sin OCR)', !!fPdf && fPdf.status === 'lista' && Array.isArray(fPdf.lines) && fPdf.lines.length === 2, `${pdfTun.status} ${fPdf?.status} ${JSON.stringify(pdfTun.body).slice(0, 160)}`);
+    const pdfLan = await subir(lan, 'facturas:cargarPdf', { nombre: 'factura.pdf', paginas: [paginaPdf] }, jwtAdminLan);
+    check('y desde un puesto de la red también', paso(pdfLan), `${pdfLan.status} ${JSON.stringify(pdfLan.body).slice(0, 160)}`);
+    await facturasSrv.esperarCola();
+    const recepcionViva = (await facturasSrv.estado()).servidorFotos.puerto;
+    // Vencen los enlaces: la recepción queda inactiva y el token ya no sirve (el servidor de la red sigue para los puestos).
+    const realF = Date.now;
+    Date.now = () => realF() + 3 * 60 * 60_000;
+    facturasSrv.revisarEnlaces();
+    Date.now = realF;
+    await esperar(100);
+    const tokenViejo = vt?.urlLocal?.split('/').pop() ?? vt?.urlInternet?.split('/').pop() ?? 'a'.repeat(32);
+    const trasVencer = await fetch(`http://127.0.0.1:${PUERTO_LAN}/lan/foto/${tokenViejo}`);
+    await trasVencer.text();
+    check(
+      'vencidos los enlaces del teléfono: «Recepción de fotos» inactiva, el enlace contesta 404 y la escucha propia nunca se abrió',
+      (vt?.urlLocal ? recepcionViva === PUERTO_LAN : true) && (await facturasSrv.estado()).servidorFotos.puerto === null && trasVencer.status === 404 && escucha.estado().puerto === null && !facturasSrv.escuchaPedidaAhora(),
+      `${recepcionViva} ${trasVencer.status}`,
+    );
   } finally {
     fotos.apagar();
+    await facturasSrv.apagar();
     await escucha.detener();
     await server.stop();
     try {

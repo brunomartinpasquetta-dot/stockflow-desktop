@@ -17,8 +17,18 @@
  *  4. Queda `lista`. De acá NUNCA sale una compra: Compras («Cargar con el
  *     teléfono») o la pantalla de revisión sólo precargan el formulario.
  *
- * Viene APAGADO. Apagado no lee nada, no llama a Ollama y las rutas del
- * teléfono contestan 404 (`activo()` es lo que mira servidorFotos.ts).
+ * Viene INCLUIDO en Compras, sin nada que activar (decisión de Bruno del
+ * 26-oct-2026; antes había una casilla «Activar» y la escucha del teléfono se
+ * abría al arrancar). Sin uso no corre nada: la escucha del teléfono
+ * (0.0.0.0:7790, compartida con la foto del artículo) se pide SÓLO mientras
+ * hay un enlace de teléfono vivo y se suelta sola cuando vence o termina
+ * (`vincularTelefono` / `revisarEnlaces`); en la PC servidor de una red ni eso:
+ * el teléfono entra por el puerto del servidor de la red, que ya está abierto
+ * (`puertoDeRed`); la cola lee sólo si hay facturas;
+ * el lector del sistema y Ollama se consultan al usarlos, nunca al pedir el
+ * estado desde Compras. El campo `activo` de una configuración vieja queda
+ * sin efecto. Con el sistema en sólo lectura las rutas del teléfono contestan
+ * 404 (`activo()` es lo que mira servidorFotos.ts).
  *
  * Sin Electron: se prueba con tsx (electron/__tests__/facturas.smoke.ts).
  */
@@ -63,11 +73,16 @@ import {
   sanearPaginasPdf,
 } from './pdfPaginas';
 import { decodificarUrlQr, leerQrFiscal, type DatosQr } from './qrFiscal';
-import { MAX_FOTO_BYTES, type PuertaFotos } from './servidorFotos';
+import { MAX_FOTO_BYTES, PREFIJO_FOTOS, type PuertaFotos } from './servidorFotos';
 
 /* ─────────────────────────────── tipos ─────────────────────────────── */
 
 export interface ConfigFacturas {
+  /**
+   * SIN EFECTO desde la 1.19: las facturas vienen incluidas. Se conserva tal
+   * como esté en el archivo (true o false de versiones anteriores) para no
+   * reescribir la configuración de nadie.
+   */
   activo: boolean;
   modelo: string;
   /**
@@ -310,23 +325,61 @@ export interface FacturaDetalle extends FacturaResumen {
 }
 
 export interface EstadoFacturas {
+  /**
+   * Siempre true: las facturas vienen incluidas (no hay nada que activar). Se
+   * conserva para los puestos de la red con una versión anterior, que muestran
+   * los botones de Compras sólo si lo ven en true.
+   */
   activo: boolean;
   /** "Mejorar lectura": lee con el modelo de Ollama en vez del lector del sistema. */
   mejorLectura: boolean;
-  /** Lector de texto del sistema operativo (el principal: no necesita Ollama). */
+  /**
+   * Lector de texto del sistema operativo (el principal: no necesita Ollama).
+   * Sólo se averigua con `detalle` (Configuración) o al usarlo; sin eso es lo
+   * último que se supo (false si todavía no se preguntó).
+   */
   lectorSistema: { disponible: boolean };
   modelo: string;
-  /** Sólo se consulta con "Mejorar lectura" (o si esta PC no tiene lector del sistema). */
+  /** Sólo se consulta con `detalle` y "Mejorar lectura" (o si esta PC no tiene lector del sistema). */
   ollama: { disponible: boolean; version: string | null; url: string };
   lector: { descargado: boolean };
   descarga: { modelo: string; estado: string; fraccion: number | null; bytes: number; total: number } | null;
   cola: { enCola: number; leyendo: { id: string; hoja: number; hojas: number; lento: boolean } | null };
   /** Facturas listas para revisar (el contador del botón de Compras). */
   listas: number;
-  /** La escucha del teléfono en la red del local (la levanta main.ts). */
+  /** La escucha del teléfono en la red del local: abierta sólo mientras hay un enlace vivo. */
   servidorFotos: { puerto: number | null; error: string | null };
   ultimoError: string | null;
 }
+
+/**
+ * Con qué se van a leer las FOTOS en la PC que las recibe (se averigua al
+ * vincular un teléfono). `falta` = no hay lector del sistema ni lector de
+ * Ollama listo: se avisa en el momento, con un botón para descargarlo; nunca
+ * se descarga solo. Los PDF con texto no necesitan lector.
+ */
+export interface LectorParaFotos {
+  lector: 'sistema' | 'ollama' | 'falta';
+  /** Con `falta`: Ollama está instalado y abierto, sólo falta descargar el lector. */
+  ollamaInstalado: boolean;
+}
+
+/** Enlace para el QR de «Cargar con el teléfono» / «Vincular teléfono». */
+export interface EnlaceTelefono extends LectorParaFotos {
+  urlLocal: string | null;
+  urlInternet: string | null;
+  vence: number;
+  sesion: string;
+}
+
+/** Lo que el servicio necesita de la escucha del teléfono (escuchaTelefono.ts). */
+export interface EscuchaDeFacturas {
+  querer(quien: string, si: boolean): Promise<void>;
+  estado(): { puerto: number | null; error: string | null };
+}
+
+/** Nombre con que las facturas piden la escucha compartida (la foto del artículo usa otro). */
+const QUIEN_ESCUCHA = 'facturas';
 
 /** Lo que devuelve «Cargar factura (PDF)». */
 export interface ResultadoCargaPdf {
@@ -374,12 +427,30 @@ export interface OpcionesFacturasTelefono {
   /**
    * ¿La licencia de esta PC permite escribir? Con el sistema en sólo lectura
    * (licencia suspendida, revocada o prueba vencida) el teléfono no puede
-   * mandar nada: las rutas contestan lo mismo que con la opción apagada.
+   * mandar nada: las rutas contestan lo mismo que con un enlace vencido.
    * Sin esta función se supone que sí.
    */
   licenciaActiva?: () => boolean;
   /** Topes de un enlace de teléfono (tests). Por defecto, las constantes de abajo. */
   limites?: Partial<LimitesFacturas>;
+  /**
+   * La escucha del teléfono en la red del local (0.0.0.0:7790), compartida con
+   * la foto del artículo. Se pide al vincular un teléfono y se suelta cuando ya
+   * no queda ningún enlace vivo. Sin ella (tests, o una PC sin red) el puerto
+   * es lo que se anote a mano en `servidorFotos`.
+   */
+  escucha?: EscuchaDeFacturas | null;
+  /**
+   * Puerto en el que esta PC YA escucha en la red del local y atiende
+   * `/lan/foto/` (el servidor de la red, LanServer, en la PC servidor), o null.
+   * Si lo hay, el teléfono entra por ahí y NO se abre la escucha propia: no se
+   * abre ningún puerto nuevo, así que en Windows no aparece ningún aviso del
+   * Firewall en la PC servidor (ver escuchaTelefono.ts). Se pregunta en cada
+   * vinculación (el servidor de la red pudo no arrancar).
+   */
+  puertoDeRed?: () => number | null;
+  /** Cada cuánto se revisa si los enlaces vencieron (tests). Por defecto, 30 s. */
+  revisionEnlacesMs?: number;
 }
 
 export interface LimitesFacturas {
@@ -786,13 +857,26 @@ export class FacturasTelefono implements PuertaFotos {
   private ultimoError: string | null = null;
 
   /**
-   * La escucha del teléfono la levanta main.ts (acá no hay red): deja anotado
-   * el puerto para armar el enlace del QR y mostrarlo en el estado.
+   * Estado de la escucha del teléfono mientras las facturas la tienen pedida
+   * (puerto para armar el enlace del QR). Sin `escucha` (tests) se anota a mano.
    */
   servidorFotos: { puerto: number | null; error: string | null } = { puerto: null, error: null };
 
-  /** Aviso a main.ts cuando se activa o se apaga la opción (levanta o baja la escucha). */
-  alConfigurar: ((config: ConfigFacturas) => void) | null = null;
+  private readonly escucha: EscuchaDeFacturas | null;
+  private readonly puertoDeRed: () => number | null;
+  /** Las facturas tienen pedida la escucha (hay o hubo hace poco un enlace vivo). */
+  private escuchaPedida = false;
+  /**
+   * El teléfono entra por el servidor de la red (`puertoDeRed`) mientras haya
+   * enlaces vivos: es el puerto que muestra «Recepción de fotos». Sin enlaces,
+   * todo `/lan/foto/` contesta 404 aunque el servidor de la red siga abierto.
+   */
+  private recepcionPorRed: number | null = null;
+  /** Revisa cada tanto si los enlaces vencieron, para soltar la escucha. Vive sólo mientras hay enlaces. */
+  private relojEnlaces: NodeJS.Timeout | null = null;
+  private readonly revisionEnlacesMs: number;
+  /** Lo último que se supo del lector del sistema (null = todavía no se preguntó). */
+  private sistemaConocido: boolean | null = null;
 
   constructor(opts: OpcionesFacturasTelefono) {
     this.repos = opts.repos;
@@ -807,6 +891,9 @@ export class FacturasTelefono implements PuertaFotos {
     this.leerQr = opts.leerQr ?? leerQrFiscal;
     this.licenciaActiva = opts.licenciaActiva ?? (() => true);
     this.limites = { ...LIMITES_POR_DEFECTO, ...opts.limites };
+    this.escucha = opts.escucha ?? null;
+    this.puertoDeRed = opts.puertoDeRed ?? (() => null);
+    this.revisionEnlacesMs = opts.revisionEnlacesMs ?? 30_000;
     this.rutaConfig = join(opts.userDataDir, 'facturas-telefono.json');
     this.dirFotos = join(opts.userDataDir, 'facturas-escaneadas');
     this.config = this.leerConfig();
@@ -825,7 +912,7 @@ export class FacturasTelefono implements PuertaFotos {
         };
       }
     } catch {
-      /* archivo dañado: vuelve a los valores por defecto (apagado) */
+      /* archivo dañado: vuelve a los valores por defecto */
     }
     return { ...CONFIG_FACTURAS_POR_DEFECTO };
   }
@@ -840,16 +927,20 @@ export class FacturasTelefono implements PuertaFotos {
     return { ...this.config };
   }
 
-  /** La opción está activada y la app no se está cerrando: la cola puede leer. */
+  /**
+   * La app no se está cerrando: la cola puede leer. (Ya no depende de ninguna
+   * opción: el `activo` de una configuración vieja queda sin efecto.)
+   */
   private encendido(): boolean {
-    return this.config.activo && !this.apagado;
+    return !this.apagado;
   }
 
   /**
-   * Lo que mira `servidorFotos.ts`: apagado, todo contesta 404. También con la
-   * licencia fuera de 'active' (sistema en sólo lectura): el teléfono escribe
-   * en la base y en el disco, igual que cualquier otra escritura por la red.
-   * Lo ya recibido se sigue leyendo (eso lo decide `encendido`).
+   * Lo que mira `servidorFotos.ts`: con la app cerrándose, todo contesta 404.
+   * También con la licencia fuera de 'active' (sistema en sólo lectura): el
+   * teléfono escribe en la base y en el disco, igual que cualquier otra
+   * escritura por la red. Lo ya recibido se sigue leyendo (eso lo decide
+   * `encendido`).
    */
   activo(): boolean {
     if (!this.encendido()) return false;
@@ -860,40 +951,35 @@ export class FacturasTelefono implements PuertaFotos {
     }
   }
 
+  /**
+   * «Mejorar lectura» (y el modelo, sólo desde las pruebas). `activo` ya no
+   * se puede cambiar: llega de pantallas viejas y se ignora (queda lo que
+   * diga el archivo, sin efecto). Devuelve el estado con `detalle`: lo pide
+   * la pestaña de Configuración.
+   */
   async configurar(cambios: Partial<ConfigFacturas>): Promise<EstadoFacturas> {
     const antes = this.config;
     this.config = {
-      activo: typeof cambios.activo === 'boolean' ? cambios.activo : antes.activo,
+      activo: antes.activo,
       modelo: typeof cambios.modelo === 'string' && cambios.modelo.trim() ? cambios.modelo.trim() : antes.modelo,
       mejorLectura: typeof cambios.mejorLectura === 'boolean' ? cambios.mejorLectura : antes.mejorLectura,
     };
-    this.guardarConfig();
+    if (this.config.modelo !== antes.modelo || this.config.mejorLectura !== antes.mejorLectura) this.guardarConfig();
     this.sondeoOllama = null;
-    if (!this.config.activo) {
-      // Apagar corta los enlaces ya entregados y la lectura en curso (la
-      // factura vuelve a la cola y sigue cuando se active de nuevo).
-      this.sesiones.clear();
-      this.leyendo?.corte.abort();
-    }
-    if (this.config.activo !== antes.activo) {
-      try {
-        this.alConfigurar?.(this.getConfig());
-      } catch (e) {
-        this.log.warn(`no se pudo aplicar el cambio de configuración: ${(e as Error).message}`);
-      }
-    }
-    if (this.config.activo) this.arrancarCola();
-    return this.estado();
+    return this.estado({ detalle: true });
   }
 
   /** ¿Esta PC tiene lector de texto del sistema? (la respuesta queda guardada en el lector). */
   private async sistemaDisponible(): Promise<boolean> {
     if (!this.lectorSistema) return false;
+    let hay = false;
     try {
-      return (await this.lectorSistema.disponible()) === true;
+      hay = (await this.lectorSistema.disponible()) === true;
     } catch {
-      return false;
+      hay = false;
     }
+    this.sistemaConocido = hay;
+    return hay;
   }
 
   /** Versión de Ollama y si el lector está descargado. La consulta vale unos segundos. */
@@ -935,22 +1021,25 @@ export class FacturasTelefono implements PuertaFotos {
     }
   }
 
-  async estado(): Promise<EstadoFacturas> {
+  /**
+   * Sin `detalle` NO se sondea NADA (ni el lector del sistema, que en Windows
+   * es ejecutar PowerShell o PaddleOCR, ni Ollama): Compras lo pide en todos
+   * los comercios sólo para el contador de «Facturas escaneadas». Con
+   * `detalle` (la pestaña de Configuración) se averigua el lector del sistema
+   * y, sólo si hace falta («Mejorar lectura» o PC sin lector del sistema), Ollama.
+   */
+  async estado(opciones: { detalle?: boolean } = {}): Promise<EstadoFacturas> {
     const cliente = this.clienteDe();
     let version: string | null = null;
     let descargado = false;
-    // Apagado NO se sondea NADA (ni el lector del sistema, que en Windows es
-    // ejecutar PowerShell, ni Ollama): Compras pide el estado en todos los
-    // comercios sólo para saber si muestra el botón. Con la opción activa,
-    // tampoco se llama a Ollama si lee el lector del sistema y "Mejorar
-    // lectura" está apagado: no hace falta para nada.
-    const sistema = this.config.activo ? await this.sistemaDisponible() : false;
-    if (this.config.activo && (this.config.mejorLectura || !sistema)) {
+    const detalle = opciones.detalle === true;
+    const sistema = detalle ? await this.sistemaDisponible() : this.sistemaConocido === true;
+    if (detalle && (this.config.mejorLectura || !sistema)) {
       ({ version, descargado } = await this.sondearOllama());
     }
     const cuenta = this.repos.scannedInvoices.contarPorEstado();
     return {
-      activo: this.config.activo,
+      activo: true,
       mejorLectura: this.config.mejorLectura,
       lectorSistema: { disponible: sistema },
       modelo: this.config.modelo,
@@ -964,9 +1053,17 @@ export class FacturasTelefono implements PuertaFotos {
           : null,
       },
       listas: cuenta.lista ?? 0,
-      servidorFotos: { ...this.servidorFotos },
+      servidorFotos: this.estadoEscucha(),
       ultimoError: this.ultimoError,
     };
+  }
+
+  /** Estado de la escucha del teléfono mientras las facturas la tienen pedida. */
+  private estadoEscucha(): { puerto: number | null; error: string | null } {
+    if (this.escucha && this.escuchaPedida) return { ...this.escucha.estado() };
+    if (this.recepcionPorRed !== null) return { puerto: this.recepcionPorRed, error: null };
+    if (this.escucha) return { puerto: null, error: null };
+    return { ...this.servidorFotos };
   }
 
   private estaEl(modelo: string, presentes: string[]): boolean {
@@ -1027,7 +1124,6 @@ export class FacturasTelefono implements PuertaFotos {
    * 30 minutos (se renueva mientras manda, hasta la vida máxima del enlace).
    */
   crearSesion(userId: string | null): { token: string; vence: number; sesion: string } {
-    if (!this.encendido()) throw new FacturasError('Las facturas por teléfono están desactivadas.', 'apagado');
     if (!this.activo()) {
       throw new FacturasError('El sistema está en sólo lectura: no se pueden recibir facturas desde el teléfono.', 'apagado');
     }
@@ -1057,7 +1153,140 @@ export class FacturasTelefono implements PuertaFotos {
       abierta: null,
       ultima: null,
     });
+    this.programarRevision();
     return { token, vence, sesion };
+  }
+
+  /**
+   * «Cargar con el teléfono» / «Vincular teléfono»: enlace nuevo y, para que
+   * el teléfono entre por la Wi-Fi del local, la escucha del teléfono
+   * (0.0.0.0:7790). La escucha se pide RECIÉN ACÁ, a pedido de alguien que
+   * tocó el botón, y se suelta sola cuando ya no queda ningún enlace vivo
+   * (`revisarEnlaces`). Nunca al arrancar: en Windows, abrir un puerto en la
+   * red puede mostrar el aviso del Firewall, y tiene que aparecer cuando
+   * alguien está vinculando un teléfono, no al actualizar. En la PC servidor
+   * de una red ni siquiera eso: el teléfono entra por el puerto del servidor
+   * de la red, que ya está abierto (`puertoDeRed`), y no se abre nada nuevo.
+   *
+   * También averigua con qué se van a leer las fotos (`lectorParaFotos`): si
+   * esta PC no tiene lector, la pantalla lo avisa en el momento.
+   *
+   * `ip` = IP de esta PC en la red del local; `internet` = dirección del
+   * acceso remoto, si está conectado.
+   */
+  async vincularTelefono(input: { userId: string | null; ip: string | null; internet: string | null }): Promise<EnlaceTelefono> {
+    // La sesión va PRIMERO: mientras se abre la escucha, la revisión de
+    // enlaces ya la ve y no suelta la escucha que se está pidiendo.
+    const { token, vence, sesion } = this.crearSesion(input.userId);
+    // Las dos cosas a la vez: en Windows, la primera consulta al lector del
+    // sistema arranca un programa auxiliar (un par de segundos) y no tiene por
+    // qué demorar además la apertura de la escucha.
+    const [fotos, lector] = await Promise.all([
+      this.abrirEscucha(),
+      this.lectorParaFotos().catch((): LectorParaFotos => ({ lector: 'falta', ollamaInstalado: false })),
+    ]);
+    const internet = input.internet ? input.internet.replace(/\/+$/, '') : null;
+    const local = input.ip && fotos.puerto ? `http://${input.ip}:${fotos.puerto}` : null;
+    if (!local && !internet) {
+      const s = this.sesiones.get(token);
+      if (s) this.cerrarSesion(s);
+      this.revisarEnlaces();
+      throw new FacturasError(fotos.error ?? 'Esta PC no está conectada a una red. Conéctela a la misma red Wi-Fi que el teléfono.');
+    }
+    return {
+      urlLocal: local ? `${local}${PREFIJO_FOTOS}${token}` : null,
+      urlInternet: internet ? `${internet}${PREFIJO_FOTOS}${token}` : null,
+      vence,
+      sesion,
+      ...lector,
+    };
+  }
+
+  /**
+   * ¿Con qué se van a leer las fotos? El lector del sistema (Vision en la Mac;
+   * PaddleOCR y, de respaldo, el OCR de Windows) o, si no hay, el de Ollama
+   * descargado. Si no hay ninguno: `falta` (se avisa; nunca se descarga solo).
+   * Se pregunta al usarlo: el lector del sistema guarda la respuesta.
+   */
+  async lectorParaFotos(): Promise<LectorParaFotos> {
+    if (await this.sistemaDisponible()) return { lector: 'sistema', ollamaInstalado: false };
+    let version: string | null = null;
+    let descargado = false;
+    try {
+      ({ version, descargado } = await this.sondearOllama());
+    } catch {
+      /* sin Ollama */
+    }
+    if (version && descargado) return { lector: 'ollama', ollamaInstalado: true };
+    return { lector: 'falta', ollamaInstalado: Boolean(version) };
+  }
+
+  /**
+   * Por dónde entra el teléfono desde la Wi-Fi del local. En la PC servidor de
+   * una red, por el puerto del servidor de la red, que ya está abierto (y
+   * permitido en el Firewall: por ahí entran los puestos): no se abre nada.
+   * Si no, pide la escucha compartida del teléfono (la abre si hacía falta).
+   */
+  private async abrirEscucha(): Promise<{ puerto: number | null; error: string | null }> {
+    let red: number | null = null;
+    try {
+      red = this.puertoDeRed();
+    } catch {
+      red = null;
+    }
+    if (red) {
+      this.recepcionPorRed = red;
+      return { puerto: red, error: null };
+    }
+    if (!this.escucha) return { ...this.servidorFotos };
+    this.escuchaPedida = true;
+    try {
+      await this.escucha.querer(QUIEN_ESCUCHA, true);
+    } catch (e) {
+      this.log.warn(`no se pudo abrir la escucha del teléfono: ${(e as Error).message}`);
+    }
+    this.servidorFotos = { ...this.escucha.estado() };
+    return { ...this.servidorFotos };
+  }
+
+  /**
+   * Cierra los enlaces vencidos (lo que alcanzaron a mandar se lee igual) y,
+   * si ya no queda ninguno vivo, suelta la escucha del teléfono. La llama un
+   * reloj que existe sólo mientras hay enlaces (`programarRevision`).
+   */
+  revisarEnlaces(): void {
+    this.limpiarSesiones();
+    if (this.sesiones.size > 0) return;
+    if (this.relojEnlaces) {
+      clearInterval(this.relojEnlaces);
+      this.relojEnlaces = null;
+    }
+    this.soltarEscucha();
+  }
+
+  private soltarEscucha(): void {
+    this.recepcionPorRed = null;
+    if (!this.escuchaPedida) return;
+    this.escuchaPedida = false;
+    this.servidorFotos = { puerto: null, error: null };
+    void this.escucha?.querer(QUIEN_ESCUCHA, false).catch(() => undefined);
+  }
+
+  private programarRevision(): void {
+    if (this.relojEnlaces || this.apagado) return;
+    this.relojEnlaces = setInterval(() => {
+      try {
+        this.revisarEnlaces();
+      } catch (e) {
+        this.log.warn(`no se pudieron revisar los enlaces del teléfono: ${(e as Error).message}`);
+      }
+    }, this.revisionEnlacesMs);
+    this.relojEnlaces.unref?.();
+  }
+
+  /** ¿Las facturas tienen pedida la escucha del teléfono ahora? (lo miran las pruebas). */
+  escuchaPedidaAhora(): boolean {
+    return this.escuchaPedida;
   }
 
   /** Mientras el teléfono manda, el enlace no vence… hasta su vida máxima. */
@@ -1477,9 +1706,6 @@ export class FacturasTelefono implements PuertaFotos {
    * una compra.
    */
   async cargarPdf(input: { nombre?: unknown; paginas?: unknown; userId: string | null }): Promise<ResultadoCargaPdf> {
-    if (!this.encendido()) {
-      throw new FacturasError('La carga de facturas está desactivada. Se activa en Configuración → Facturas por teléfono.', 'apagado');
-    }
     if (!this.activo()) throw new FacturasError('El sistema está en sólo lectura: no se pueden cargar facturas.', 'apagado');
     let paginas: ReturnType<typeof sanearPaginasPdf>;
     try {
@@ -1616,11 +1842,11 @@ export class FacturasTelefono implements PuertaFotos {
 
   private mensajeDeError(e: unknown): string {
     if (e instanceof FalloLectorSistema) {
-      return 'No se pudo leer la hoja con el lector del sistema. Puede volver a leerla, activar «Mejorar lectura» en Configuración → Facturas por teléfono o cargar la compra a mano.';
+      return 'No se pudo leer la hoja con el lector del sistema. Puede volver a leerla, usar «Mejorar lectura» (Configuración → Lectura de facturas) o cargar la compra a mano.';
     }
     if (e instanceof OllamaError) {
       if (e.tipo === 'no-disponible') return 'El lector no respondió: Ollama no está abierto en esta PC.';
-      if (e.tipo === 'modelo-faltante') return 'Falta descargar el lector de facturas (Configuración, Facturas por teléfono).';
+      if (e.tipo === 'modelo-faltante') return 'Falta descargar el lector de facturas (Configuración → Lectura de facturas).';
       if (e.tipo === 'tiempo') return 'La lectura tardó demasiado y se canceló. Puede volver a leerla.';
       return `El lector falló: ${e.message.slice(0, 160)}`;
     }
@@ -1654,7 +1880,7 @@ export class FacturasTelefono implements PuertaFotos {
     /** ¿Sigue siendo nuestra? La pudieron descartar o mandar a releer mientras se leía. */
     const vigente = (): boolean => !corte.signal.aborted && repo.obtener(f.id)?.status === 'leyendo';
     /**
-     * Cancelada: si la app se cierra o se apagó la opción, vuelve a la cola
+     * Cancelada: si la app se cierra, vuelve a la cola
      * para seguir después; si la descartaron o la mandaron a releer, ya tiene
      * su estado nuevo y no se toca.
      */
@@ -2650,6 +2876,11 @@ export class FacturasTelefono implements PuertaFotos {
   async apagar(): Promise<void> {
     this.apagado = true;
     this.sesiones.clear();
+    if (this.relojEnlaces) {
+      clearInterval(this.relojEnlaces);
+      this.relojEnlaces = null;
+    }
+    this.soltarEscucha();
     this.corteDescarga?.abort();
     const id = this.leyendo?.id;
     this.leyendo?.corte.abort();

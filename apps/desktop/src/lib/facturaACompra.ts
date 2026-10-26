@@ -797,23 +797,21 @@ export function prefillDeFactura(
   }
 }
 
-/* ─────────────── Compras: «Cargar con el teléfono» ─────────────── */
+/* ─────────────── Compras: «Cargar con el teléfono» y «Cargar factura (PDF)» ─────────────── */
 
 /**
- * ¿Compras muestra «Cargar con el teléfono»? Sólo con la opción activa: con
- * la opción apagada Compras queda como siempre (sin botón).
+ * Cada cuánto vuelve a pedir Compras el estado de las facturas (el contador
+ * de «Facturas escaneadas»). Los botones se ven siempre (vienen incluidos,
+ * sin nada que activar), pero sin facturas no se sondea nada: se pide al
+ * abrir, al volver a la ventana y cuando alguna pantalla escribe. Sólo
+ * mientras hay facturas leyéndose o listas para revisar, cada 15 s.
  */
-export function cargaTelefonoVisible(estado: { activo?: boolean } | null | undefined): boolean {
-  return estado?.activo === true
-}
-
-/**
- * Cada cuánto vuelve a pedir Compras el estado de las facturas por teléfono
- * (el contador de «Facturas escaneadas»). Apagada la opción, nunca: se pide
- * una vez al abrir y no se sondea nada más.
- */
-export function intervaloEstadoCompras(estado: { activo?: boolean } | null | undefined): number | false {
-  return estado?.activo === true ? 15_000 : false
+export function intervaloEstadoCompras(
+  estado: { listas?: number; cola?: { enCola?: number; leyendo?: unknown } } | null | undefined,
+): number | false {
+  if (!estado) return false
+  const hay = (estado.listas ?? 0) > 0 || (estado.cola?.enCola ?? 0) > 0 || estado.cola?.leyendo != null
+  return hay ? 15_000 : false
 }
 
 /** Lo que se muestra en Compras mientras el teléfono manda y la PC lee la factura. */

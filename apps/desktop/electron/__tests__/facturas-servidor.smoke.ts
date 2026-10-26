@@ -9,7 +9,9 @@
  *  - la página trae los dos modos: input file (HTTP) y cámara guiada (HTTPS,
  *    getUserMedia sólo con isSecureContext); la cámara en sí no se puede
  *    probar acá: se prueba abriendo el enlace "Por internet" desde el teléfono;
- *  - token malo o función apagada → 404 "El enlace venció", indistinguibles;
+ *  - token malo o puerta cerrada (`activo()` false: sistema en sólo lectura o
+ *    la app cerrándose; ya no hay opción que activar) → 404 "El enlace
+ *    venció", indistinguibles;
  *  - lo que no es JPEG → 400; más de 12 MB → cortado sin llegar al servicio;
  *  - flujo hoja → hoja → quitar → cerrar → estado;
  *  - LanServer con `rutaExtra` atiende /lan/foto/ y sin ella sigue igual.
@@ -346,7 +348,7 @@ async function parteServidor(): Promise<void> {
   const e4 = (await json(await fetch(`${base}/estado`)))?.factura as Record<string, unknown> | null;
   check('estado lista', e4?.estado === 'lista' && e4.hojasLeidas === 2 && e4.error === null, JSON.stringify(e4));
 
-  // --- función apagada: igual que un token malo
+  // --- puerta cerrada (sólo lectura o app cerrándose): igual que un token malo
   puerta.encendida = false;
   const ap1 = await fetch(base);
   const ap1t = await ap1.text();
@@ -356,9 +358,9 @@ async function parteServidor(): Promise<void> {
   await ap3.text();
   const ap4 = await fetch(`${base}/cerrar`, { method: 'POST' });
   await ap4.text();
-  check('función apagada: página → 404 "El enlace venció"', ap1.status === 404 && ap1t.includes('El enlace venció'), String(ap1.status));
-  check('función apagada: hoja, estado y cerrar → 404', ap2.status === 404 && ap3.status === 404 && ap4.status === 404, `${ap2.status}/${ap3.status}/${ap4.status}`);
-  check('función apagada: nada llegó al servicio', puerta.fotos.length === 2 && puerta.cerradas === 1);
+  check('puerta cerrada: página → 404 "El enlace venció"', ap1.status === 404 && ap1t.includes('El enlace venció'), String(ap1.status));
+  check('puerta cerrada: hoja, estado y cerrar → 404', ap2.status === 404 && ap3.status === 404 && ap4.status === 404, `${ap2.status}/${ap3.status}/${ap4.status}`);
+  check('puerta cerrada: nada llegó al servicio', puerta.fotos.length === 2 && puerta.cerradas === 1);
   puerta.encendida = true;
 
   await servidor.stop();

@@ -2,10 +2,13 @@
  * Canales de FACTURAS DE COMPRA POR TELÉFONO (ver docs/PLAN_FACTURAS_TELEFONO.md).
  *
  * El trabajo lo hace `electron/facturas/servicio.ts`; acá sólo se controla
- * quién puede y se arma el enlace del teléfono. Todos piden sesión y permiso
- * de Compras; activar la opción y descargar el lector piden el de
- * Configuración y además no pasan desde un puesto de la red ni desde internet
- * (ver preload-bridge.ts): se hacen sentado en la PC que lee.
+ * quién puede. Vienen incluidas en Compras, sin nada que activar. Todos piden
+ * sesión y permiso de Compras; «Mejorar lectura» y descargar el lector piden
+ * el de Configuración y además no pasan desde un puesto de la red ni desde
+ * internet (ver preload-bridge.ts): se hacen sentado en la PC que lee.
+ * Vincular un teléfono abre la escucha del teléfono EN LA PC SERVIDOR, a
+ * pedido (también si lo pide un puesto, el navegador o el acceso remoto), y
+ * se cierra sola cuando el enlace vence o termina.
  *
  * De acá nunca sale una compra: `marcarCargada` sólo anota que la compra de
  * esa factura ya se registró (lo llama Compras al confirmarla) y recuerda los
@@ -15,7 +18,6 @@
  */
 import { BusinessRuleError, requirePermission } from '@stockflow/core';
 
-import { PREFIJO_FOTOS } from '../../facturas/servidorFotos';
 import { elegirIpLocal, FacturasError, type FacturasTelefono } from '../../facturas/servicio';
 import { type HandlerDeps, type HandlerMap, withSession } from '../handler-context';
 import type {
@@ -43,25 +45,27 @@ export function buildFacturasHandlers(deps: HandlerDeps): HandlerMap {
   };
 
   return {
-    'facturas:estado': withSession(deps, async (_payload: unknown, ctx): Promise<EstadoFacturasDTO> => {
+    /**
+     * Sin `detalle` no se ejecuta nada (lo pide Compras para el contador). Con
+     * `detalle` (Configuración) se averigua el lector del sistema y Ollama.
+     */
+    'facturas:estado': withSession(deps, async (payload: { detalle?: boolean } | undefined, ctx): Promise<EstadoFacturasDTO> => {
       requirePermission(ctx.currentUser, 'manage_purchases');
-      return servicio().estado();
+      return servicio().estado({ detalle: payload?.detalle === true });
     }),
 
     'facturas:configurar': withSession(
       deps,
       async (payload: { activo?: boolean; mejorLectura?: boolean }, ctx): Promise<EstadoFacturasDTO> => {
         requirePermission(ctx.currentUser, 'manage_hardware');
-        const activo = typeof payload?.activo === 'boolean' ? payload.activo : undefined;
         const mejorLectura = typeof payload?.mejorLectura === 'boolean' ? payload.mejorLectura : undefined;
-        if (activo === undefined && mejorLectura === undefined) {
-          throw new BusinessRuleError('facturas', 'Falta indicar si se activa o se desactiva.');
+        // `activo` ya no existe (las facturas vienen incluidas): si llega de una
+        // pantalla vieja, no cambia nada y se devuelve el estado.
+        if (mejorLectura === undefined && typeof payload?.activo !== 'boolean') {
+          throw new BusinessRuleError('facturas', 'Falta indicar si se usa «Mejorar lectura».');
         }
-        // Sólo `activo` y "Mejorar lectura": el modelo del lector no se elige desde la pantalla.
-        return servicio().configurar({
-          ...(activo !== undefined ? { activo } : {}),
-          ...(mejorLectura !== undefined ? { mejorLectura } : {}),
-        });
+        // Sólo "Mejorar lectura": el modelo del lector no se elige desde la pantalla.
+        return servicio().configurar(mejorLectura !== undefined ? { mejorLectura } : {});
       },
     ),
 
@@ -71,29 +75,16 @@ export function buildFacturasHandlers(deps: HandlerDeps): HandlerMap {
       return servicio().estado();
     }),
 
-    /** Enlace para el QR de "Vincular teléfono". */
+    /**
+     * Enlace para el QR de «Cargar con el teléfono» / «Vincular teléfono».
+     * Abre la escucha del teléfono a pedido (ver `vincularTelefono`).
+     */
     'facturas:vincular': withSession(deps, async (_payload: unknown, ctx): Promise<FacturasVincularDTO> => {
       requirePermission(ctx.currentUser, 'manage_purchases');
       return conMensaje(() => {
-        const s = servicio();
-        if (!s.getConfig().activo) throw new FacturasError('Las facturas por teléfono están desactivadas.', 'apagado');
-        const ip = elegirIpLocal();
-        const puerto = s.servidorFotos.puerto;
         const tunel = deps.lanExtras?.tunel?.estado();
-        const internet = tunel?.estado === 'conectado' && tunel.direccion ? tunel.direccion.replace(/\/+$/, '') : null;
-        if (!(ip && puerto) && !internet) {
-          throw new BusinessRuleError(
-            'facturas',
-            s.servidorFotos.error ?? 'Esta PC no está conectada a una red. Conéctela a la misma red Wi-Fi que el teléfono.',
-          );
-        }
-        const { token, vence, sesion } = s.crearSesion(ctx.currentUser.id);
-        return {
-          urlLocal: ip && puerto ? `http://${ip}:${puerto}${PREFIJO_FOTOS}${token}` : null,
-          urlInternet: internet ? `${internet}${PREFIJO_FOTOS}${token}` : null,
-          vence,
-          sesion,
-        };
+        const internet = tunel?.estado === 'conectado' && tunel.direccion ? tunel.direccion : null;
+        return servicio().vincularTelefono({ userId: ctx.currentUser.id, ip: elegirIpLocal(), internet });
       });
     }),
 

@@ -2,10 +2,39 @@
  * La escucha del TELÉFONO en la red del local (0.0.0.0:7790), compartida.
  *
  * La usan dos funciones que llegan por el mismo camino (`/lan/foto/<token>`):
- *  - «Facturas por teléfono», mientras la opción está activada;
+ *  - las facturas de compra por teléfono, mientras haya un enlace vivo;
  *  - la foto del artículo con el celular, mientras haya un enlace vigente.
- * Hace falta aunque haya servidor de red: en el comercio de una sola PC
- * LanServer escucha nada más que en 127.0.0.1.
+ * Ninguna la pide al arrancar: se abre a pedido de alguien que tocó el botón.
+ * Hace falta en el comercio de una sola PC, donde LanServer escucha nada más
+ * que en 127.0.0.1. En la PC servidor de una red ninguna de las dos la abre:
+ * el teléfono entra por el puerto del servidor de la red (ver abajo y main.ts).
+ *
+ * Windows, la primera vez (decisión del 26-oct-2026, con la documentación de
+ * Microsoft: https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/rules,
+ * «Applications rules» y «Rule precedence»):
+ *  - «If there's no active application or administrator-defined allow
+ *    rule(s), a dialog box prompts the user to either allow or block an
+ *    application's packets the first time the app … tries to communicate in
+ *    the network». Si el usuario de Windows es administrador y contesta que no
+ *    o cancela, o si NO es administrador (conteste lo que conteste), Windows
+ *    crea reglas de BLOQUEO para el programa, y «explicit block rules take
+ *    precedence over any conflicting allow rules».
+ *  - Por eso esto NO se abre al arrancar (si no, el aviso saldría en cada PC
+ *    al actualizar): aparece, si aparece, cuando alguien está vinculando un
+ *    teléfono, y el diálogo del QR le dice que acepte para redes privadas. No
+ *    se crea ninguna regla ni se piden permisos de administrador.
+ *  - En la PC SERVIDOR de una red esta escucha no se usa para las facturas:
+ *    el teléfono entra por el puerto del servidor de la red (LanServer atiende
+ *    `/lan/foto/`), que ya está abierto y permitido porque por ahí entran los
+ *    puestos (`puertoDeRed` en servicio.ts). Abrir el 7790 ahí podría mostrar
+ *    un aviso nuevo (si la red anda sólo con la regla por puerto «StockFlow
+ *    <puerto>» de lan.handlers.ts) y, si lo cancelaran, la regla de bloqueo
+ *    del programa le cortaría la red a los puestos.
+ *  - En la PC única la escucha se abre a pedido: si se cancela el aviso o el
+ *    usuario de Windows no es administrador, el teléfono no entra por Wi-Fi
+ *    (queda «Por internet») y hay que permitir StockFlow en el Firewall a mano
+ *    (Flowy, «facturas-telefono-no-anda», lo explica). No hay nada más en la
+ *    red que se pueda cortar.
  *
  * Una sola escucha en un solo puerto: se abre cuando ALGUNA de las dos la
  * quiere (`querer(quien, true)`) y se cierra cuando ninguna la quiere. Antes la
@@ -105,7 +134,7 @@ export class EscuchaTelefono {
         this.opts.log?.error(`no se pudo abrir la escucha del teléfono: ${err instanceof Error ? err.message : String(err)}`);
         this.cambiar({
           puerto: null,
-          error: `No se pudo abrir el puerto ${this.opts.port} para el teléfono. Cierre el programa que lo usa y reinicie StockFlow.`,
+          error: `No se pudo abrir el puerto ${this.opts.port} para el teléfono. Cierre el programa que lo usa y vuelva a intentarlo.`,
         });
       }
       return;

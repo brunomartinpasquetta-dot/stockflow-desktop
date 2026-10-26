@@ -3,11 +3,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useWindowSelf } from '@/contexts/WindowManagerContext'
 import { useWindowNav } from '@/lib/useWindowNav'
 import { toast } from 'sonner'
-import { Loader2, ScanLine, Search, ShoppingCart, Smartphone, Trash2, Wallet, X } from 'lucide-react'
+import { FileText, Loader2, ScanLine, Search, ShoppingCart, Smartphone, Trash2, Wallet, X } from 'lucide-react'
 
 import { api } from '@/lib/api'
-import { cargaTelefonoVisible, intervaloEstadoCompras, type PrefillDeFactura } from '@/lib/facturaACompra'
-import { CargaTelefonoCompras } from '@/components/CargaTelefonoCompras'
+import { intervaloEstadoCompras, type PrefillDeFactura } from '@/lib/facturaACompra'
+import { ErrorPdf, leerFacturaPdf } from '@/lib/facturaPdf'
+import { mensajeError } from '@/lib/mensajeError'
+import { CargaTelefonoCompras, type FacturaPdfASeguir } from '@/components/CargaTelefonoCompras'
+import { SelectorArchivo } from '@/components/SelectorArchivo'
 import {
   useArticles,
   useCompany,
@@ -157,10 +160,10 @@ export function Compras() {
     queryFn: () => api.purchases.getNextNumber(voucherType),
   })
 
-  // Facturas por teléfono: los botones aparecen sólo con la opción activa. Si
-  // la consulta falla (función no disponible en esta PC) no se muestra nada.
-  // El contador sale del mismo estado (un número, no la lista entera) y sólo
-  // se sondea con la opción activa: apagada, Compras queda como siempre.
+  // Facturas de compra (teléfono y PDF): vienen incluidas, los botones se ven
+  // siempre. El contador de «Facturas escaneadas» sale del estado (un número,
+  // no la lista entera); pedirlo no ejecuta nada en la PC y sólo se repite
+  // mientras hay facturas leyéndose o listas (intervaloEstadoCompras).
   const facturasEstado = useQuery({
     queryKey: ['facturas', 'estado'],
     queryFn: () => api.facturas.estado(),
@@ -168,9 +171,12 @@ export function Compras() {
     staleTime: 30_000,
     refetchInterval: (q) => intervaloEstadoCompras(q.state.data),
   })
-  const facturasActivas = cargaTelefonoVisible(facturasEstado.data)
   const facturasListas = facturasEstado.data?.listas ?? 0
   const [cargaTelefono, setCargaTelefono] = useState(false)
+  /** «Cargar factura (PDF)»: la factura que se mandó a la PC y se sigue hasta que llena el formulario. */
+  const [cargaPdf, setCargaPdf] = useState<FacturaPdfASeguir | null>(null)
+  /** Mientras se abre el PDF en esta pantalla (página que va preparando). */
+  const [leyendoPdf, setLeyendoPdf] = useState<{ pagina: number; paginas: number } | null>(null)
   /** Avisos de la factura escaneada que precargó esta compra ("Esta factura ya fue cargada el …"). */
   const [avisosFactura, setAvisosFactura] = useState<string[]>([])
   /**
@@ -413,6 +419,40 @@ export function Compras() {
     }
   }
 
+  /**
+   * «Cargar factura (PDF)»: el PDF se abre acá (texto, imagen y QR de cada
+   * página, como en «Facturas escaneadas») y la PC lo deja como factura; de
+   * ahí sigue el mismo camino que la del teléfono: completa este formulario o
+   * se abre su revisión. Si el PDF trae varios comprobantes, el primero viene
+   * acá y los demás quedan en «Facturas escaneadas».
+   */
+  async function cargarFacturaPdf(archivos: File[]): Promise<void> {
+    const file = archivos[0]
+    if (!file) return
+    setLeyendoPdf({ pagina: 0, paginas: 0 })
+    try {
+      const leido = await leerFacturaPdf(file, (p) => setLeyendoPdf(p))
+      const r = await api.facturas.cargarPdf(leido.nombre, leido.paginas)
+      for (const aviso of r.avisos) toast.info(aviso)
+      const primera = r.facturas[0]
+      if (!primera) {
+        toast.info(`«${file.name}» no trae ninguna factura para cargar.`)
+        return
+      }
+      if (r.facturas.length > 1) {
+        toast.info(
+          `El PDF trae ${r.facturas.length} comprobantes: el primero se carga en este formulario y los demás quedan en «Facturas escaneadas».`,
+        )
+      }
+      setCargaTelefono(false)
+      setCargaPdf({ id: primera.id, nombre: file.name, hojas: primera.hojas })
+    } catch (err) {
+      toast.error(err instanceof ErrorPdf ? err.message : `«${file.name}»: ${mensajeError(err, 'No se pudo cargar el PDF.')}`)
+    } finally {
+      setLeyendoPdf(null)
+    }
+  }
+
   /** «Cargar con el teléfono»: la factura llega con la ventana abierta (sin recargarla). */
   function cargarDelTelefono(prefill: PrefillDeFactura, articulos: ArticleDTO[]): void {
     if (!aplicarPrefill(prefill, articulos)) {
@@ -641,28 +681,42 @@ export function Compras() {
             <Badge variant={priceMode === 'gross' ? 'outline' : 'warning'}>
               Modo: Precios {priceMode === 'gross' ? 'con IVA incluido' : 'netos + IVA'}
             </Badge>
-            {facturasActivas && (
-              <Button
-                size="sm"
-                disabled={!canWrite}
-                title="Fotografíe la factura con el teléfono: al leerla, completa este formulario. La compra la confirma usted."
-                onClick={() => setCargaTelefono(true)}
-              >
-                <Smartphone className="mr-1 h-4 w-4" />
-                Cargar con el teléfono
-              </Button>
-            )}
-            {facturasActivas && (
-              <Button variant="outline" size="sm" onClick={() => openInWindow('facturasEscaneadas')}>
-                <ScanLine className="mr-1 h-4 w-4" />
-                Facturas escaneadas
-                {facturasListas > 0 && (
-                  <Badge variant="success" className="ml-1.5" title="Facturas listas para revisar">
-                    {facturasListas}
-                  </Badge>
-                )}
-              </Button>
-            )}
+            <Button
+              size="sm"
+              disabled={!canWrite}
+              title="Fotografíe la factura con el teléfono: al leerla, completa este formulario. La compra la confirma usted."
+              onClick={() => setCargaTelefono(true)}
+            >
+              <Smartphone className="mr-1 h-4 w-4" />
+              Cargar con el teléfono
+            </Button>
+            <SelectorArchivo accept="application/pdf,.pdf" etiqueta="Factura en PDF de Compras" onElegir={(f) => void cargarFacturaPdf(f)}>
+              {(abrir) => (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!canWrite || leyendoPdf !== null}
+                  title="Elija la factura en PDF que mandó el proveedor: al leerla, completa este formulario. La compra la confirma usted."
+                  onClick={abrir}
+                >
+                  {leyendoPdf ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <FileText className="mr-1 h-4 w-4" />}
+                  {leyendoPdf
+                    ? leyendoPdf.paginas > 0
+                      ? `Leyendo el PDF (${leyendoPdf.pagina} de ${leyendoPdf.paginas})…`
+                      : 'Abriendo el PDF…'
+                    : 'Cargar factura (PDF)'}
+                </Button>
+              )}
+            </SelectorArchivo>
+            <Button variant="outline" size="sm" onClick={() => openInWindow('facturasEscaneadas')}>
+              <ScanLine className="mr-1 h-4 w-4" />
+              Facturas escaneadas
+              {facturasListas > 0 && (
+                <Badge variant="success" className="ml-1.5" title="Facturas listas para revisar">
+                  {facturasListas}
+                </Badge>
+              )}
+            </Button>
             <Button variant="ghost" size="sm" onClick={() => openInWindow('historial-compras')}>
               Ver historial
             </Button>
@@ -670,16 +724,18 @@ export function Compras() {
         </div>
       </div>
 
-      {facturasActivas && (
-        <CargaTelefonoCompras
-          abierto={cargaTelefono}
-          onCerrar={() => setCargaTelefono(false)}
-          hayRenglones={() => cartLengthRef.current > 0}
-          onCargar={cargarDelTelefono}
-          pantalla={pantallaRef.current}
-          puedeConfigurar={hasPermissionFor(currentUser?.permissions, 'manage_hardware')}
-        />
-      )}
+      <CargaTelefonoCompras
+        abierto={cargaTelefono}
+        pdf={cargaPdf}
+        onCerrar={() => {
+          setCargaTelefono(false)
+          setCargaPdf(null)
+        }}
+        hayRenglones={() => cartLengthRef.current > 0}
+        onCargar={cargarDelTelefono}
+        pantalla={pantallaRef.current}
+        puedeConfigurar={hasPermissionFor(currentUser?.permissions, 'manage_hardware')}
+      />
 
       <AlertDialog open={prefillPendiente != null} onOpenChange={(o) => { if (!o) setPrefillPendiente(null) }}>
         <AlertDialogContent>

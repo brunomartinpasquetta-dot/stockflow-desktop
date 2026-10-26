@@ -5310,9 +5310,8 @@
       "cargar facturas sin tipear los renglones",
       "ocr de facturas de compra"
      ],
-     "answer": "Es la carga de facturas de compra con una foto. En Compras presiona 'Cargar con el teléfono', escanea el código QR con el celular, fotografía las hojas de la factura del proveedor y la envía. La PC la lee en segundos (con el lector de texto de Windows o Mac, sin descargar nada) y completa el formulario de Compras: proveedor, tipo y número de comprobante, fecha y renglones con cantidad y costo. Usted revisa y confirma la compra como siempre: nada entra al stock hasta que la registra. Si falta algo (proveedor no registrado, un producto sin artículo, una cuenta que no cierra), se abre la revisión en 'Facturas escaneadas' para resolverlo. Viene apagada: se activa en Configuración → 'Facturas por teléfono'.",
+     "answer": "Es la carga de facturas de compra con una foto. En Compras presione 'Cargar con el teléfono', escanee el código QR con el celular, fotografíe las hojas de la factura del proveedor y envíela. La PC la lee en segundos (con el lector de texto de Windows o Mac, sin descargar nada) y completa el formulario de Compras: proveedor, tipo y número de comprobante, fecha y renglones con cantidad y costo. Usted revisa y confirma la compra como siempre: nada entra al stock hasta que la registra. Si falta algo (proveedor no registrado, un producto sin artículo, una cuenta que no cierra), se abre la revisión en 'Facturas escaneadas' para resolverlo. Viene incluido en Compras: no hay nada que activar. Si el proveedor la mandó en PDF, use 'Cargar factura (PDF)', que está al lado.",
      "steps": [
-      "Active la función una sola vez: Configuración → pestaña 'Facturas por teléfono' → 'Activar las facturas por teléfono'.",
       "En Compras, presione 'Cargar con el teléfono' y escanee el QR con la cámara del celular.",
       "Saque una foto por hoja, en orden, y toque 'Enviar factura'.",
       "Espere a que la PC la lea: el formulario de Compras se completa solo, o se abre la revisión si hay algo que resolver.",
@@ -5326,7 +5325,7 @@
     },
     {
      "id": "facturas-telefono-activar",
-     "canonical": "¿Cómo activo las facturas por teléfono?",
+     "canonical": "¿Hay que activar las facturas por teléfono o en PDF?",
      "patterns": [
       "activar facturas por telefono",
       "como activo cargar con el telefono",
@@ -5335,21 +5334,55 @@
       "no aparece cargar con el telefono en compras",
       "donde se activa la carga de facturas con el celular",
       "pestaña facturas por telefono en configuracion",
+      "pestaña lectura de facturas en configuracion",
+      "hay que activar las facturas en pdf",
       "windows pregunta por el firewall al activar facturas por telefono",
+      "windows pregunta por el firewall al cargar con el telefono",
       "permitir stockflow en el firewall para las facturas",
       "para que es el puerto 7790",
       "recepcion de fotos puerto 7790"
      ],
-     "answer": "En Configuración → pestaña 'Facturas por teléfono' → tilde 'Activar las facturas por teléfono'. Viene apagada. En una red de varias PC se activa en la PC servidor (en los puestos sólo se ve el estado) y hace falta el permiso de Configuración de hardware (por defecto, el administrador). La primera vez, Windows puede pedir permiso en el Firewall: acepte el acceso en redes privadas, porque la PC recibe las fotos por el puerto 7790. Al activarla, en Compras aparecen los botones 'Cargar con el teléfono' y 'Facturas escaneadas'.",
+     "answer": "No hace falta activar nada: las facturas de compra vienen incluidas en Compras, con los botones 'Cargar con el teléfono', 'Cargar factura (PDF)' y 'Facturas escaneadas', para todo usuario con permiso de Compras. Si los botones se ven grises, el sistema está en sólo lectura (revise la licencia). La PC recibe las fotos del teléfono sólo mientras hay un teléfono vinculado: la recepción se abre al presionar 'Cargar con el teléfono' y se cierra sola cuando vence el enlace; por eso, en Configuración → 'Lectura de facturas', 'Recepción de fotos' dice 'Inactiva' el resto del tiempo, y es lo normal. En una PC sin red, las fotos llegan por el puerto 7790 y, la primera vez que vincule un teléfono, Windows puede preguntar si permite que StockFlow reciba conexiones: acepte para redes privadas. En una red de varias PC, las fotos y los PDF los recibe y los lee la PC servidor, por el mismo puerto que usan los puestos (no se abre ningún puerto nuevo); desde un puesto se usa igual.",
      "steps": [
-      "Abra Configuración y entre a la pestaña 'Facturas por teléfono'.",
-      "Tilde 'Activar las facturas por teléfono'. Si Windows pregunta por el Firewall, permita el acceso en redes privadas.",
-      "Controle que 'Lector' diga 'Incluido en el sistema', 'Recepción de fotos' diga 'Activa' (puerto 7790) y 'Estado' diga 'Listo'.",
-      "Vaya a Compras: ya está el botón 'Cargar con el teléfono'."
+      "Abra Compras: ahí están 'Cargar con el teléfono', 'Cargar factura (PDF)' y 'Facturas escaneadas'.",
+      "En una PC sin red, la primera vez que vincule un teléfono, si Windows pregunta por el Firewall, permita el acceso en redes privadas.",
+      "Si quiere ver cómo lee esta PC, o usar 'Mejorar lectura' (opcional), entre a Configuración → pestaña 'Lectura de facturas'."
      ],
+     "image": "compras-principal.png",
      "action": {
-      "label": "Abrir Configuración",
-      "screen": "configuracion"
+      "label": "Abrir Compras",
+      "screen": "compras"
+     }
+    },
+    {
+     "id": "facturas-compra-pdf",
+     "canonical": "¿Cómo cargo una factura de compra que el proveedor mandó en PDF?",
+     "patterns": [
+      "cargar factura en pdf",
+      "cargar factura pdf",
+      "factura del proveedor en pdf",
+      "el proveedor me manda la factura en pdf",
+      "me mandaron la factura por mail en pdf",
+      "cargar factura digital del proveedor",
+      "subir el pdf de la factura de compra",
+      "pasar la factura en pdf a compras",
+      "cargar la compra desde un pdf",
+      "pdf con varias facturas",
+      "la factura en pdf tiene contraseña",
+      "no puedo cargar la factura en pdf",
+      "la factura en pdf no se lee"
+     ],
+     "answer": "En Compras presione 'Cargar factura (PDF)' y elija el archivo que le mandó el proveedor. El sistema lee el texto del PDF al instante (sin fotos ni lectores) y completa el formulario de Compras con el proveedor, el comprobante, la fecha y los renglones; si falta algo, se abre la revisión en 'Facturas escaneadas'. Usted revisa y confirma la compra como siempre: nada entra al stock hasta que la registra. Si el PDF trae varios comprobantes, el primero se carga en el formulario y los demás quedan en 'Facturas escaneadas'; las copias (duplicado, triplicado) se omiten solas. Un PDF escaneado (una foto dentro del PDF) se lee con el lector de texto de la PC. Un PDF con contraseña no se puede abrir: pídale al proveedor uno sin contraseña. Viene incluido: no hay nada que activar.",
+     "steps": [
+      "En Compras, presione 'Cargar factura (PDF)' (arriba a la derecha, junto a 'Cargar con el teléfono').",
+      "Elija el PDF de la factura y espere unos segundos mientras se lee.",
+      "Si la factura salió completa, el formulario de Compras se llena solo; si no, se abre la revisión: complete lo que falte y presione 'Cargar en Compras'.",
+      "Controle los renglones y confirme la compra (F2) como con cualquier otra."
+     ],
+     "image": "compras-principal.png",
+     "action": {
+      "label": "Abrir Compras",
+      "screen": "compras"
      }
     },
     {
@@ -5519,7 +5552,7 @@
     },
     {
      "id": "facturas-telefono-mejorar-lectura",
-     "canonical": "¿Qué es 'Mejorar lectura' en Facturas por teléfono?",
+     "canonical": "¿Qué es 'Mejorar lectura' en la lectura de facturas?",
      "patterns": [
       "mejorar lectura en facturas por telefono",
       "que es mejorar lectura",
@@ -5537,9 +5570,9 @@
       "lectura mejorada pendiente",
       "la factura se lee de fondo"
      ],
-     "answer": "Es un lector opcional con inteligencia artificial, más preciso para facturas difíciles (letra muy chica, mal impresas, con tablas complicadas). El lector normal, el del sistema (Windows o Mac), lee cada hoja en segundos sin descargar nada y alcanza para la mayoría de las facturas. 'Mejorar lectura' necesita Ollama instalado (se instala desde Configuración → 'Flowy con IA', sin necesidad de activar a Flowy) y una descarga única de 1,6 GB; cada hoja puede demorar varios minutos según la computadora, pero se lee de fondo: puede seguir trabajando y el sistema avisa cuando la factura está lista. Se activa en Configuración → 'Facturas por teléfono' → 'Mejorar lectura'. Nada sale a internet: la lectura se hace en la PC.",
+     "answer": "Es un lector opcional con inteligencia artificial, más preciso para facturas difíciles (letra muy chica, mal impresas, con tablas complicadas). El lector normal, el del sistema (Windows o Mac), lee cada hoja en segundos sin descargar nada y alcanza para la mayoría de las facturas. 'Mejorar lectura' necesita Ollama instalado (se instala desde Configuración → 'Flowy con IA', sin necesidad de activar a Flowy) y una descarga única de 1,6 GB; cada hoja puede demorar varios minutos según la computadora, pero se lee de fondo: puede seguir trabajando y el sistema avisa cuando la factura está lista. Viene apagada y se elige en Configuración → 'Lectura de facturas' → 'Mejorar lectura'. Nada sale a internet ni se descarga solo: la lectura se hace en la PC. Las facturas en PDF con texto no la necesitan: se leen exactas sin ningún lector.",
      "steps": [
-      "Configuración → pestaña 'Facturas por teléfono' (con la función ya activada).",
+      "Configuración → pestaña 'Lectura de facturas'.",
       "Tilde 'Mejorar lectura'. Si 'Ollama' dice 'Ausente', instálelo desde la pestaña 'Flowy con IA' y vuelva.",
       "Presione 'Descargar lector (1,6 GB)' y espere a que 'Lectura mejorada' diga 'Descargado'. Con conexión lenta puede tardar bastante; mientras tanto se sigue leyendo con el lector del sistema.",
       "Para volver al lector rápido, destilde 'Mejorar lectura'."
@@ -5569,10 +5602,10 @@
       "el telefono no esta en la misma red que la pc",
       "en el puesto no puedo activar facturas por telefono"
      ],
-     "answer": "Revise en este orden: (1) Por Wi-Fi, el celular tiene que estar conectado a la misma red Wi-Fi que la PC (no con datos móviles ni en una red de invitados). (2) En Configuración → 'Facturas por teléfono', 'Recepción de fotos' debe decir 'Activa' (puerto 7790); si dice 'Inactiva', lea el error que muestra. (3) El Firewall de Windows: si al activar la función no se permitió el acceso en redes privadas, la PC no recibe las fotos; permita StockFlow en el Firewall para redes privadas. (4) El QR vence: si en la PC dice 'El enlace venció', presione 'Generar otro' y escanee el nuevo. (5) 'Por internet' sólo aparece si el Acceso remoto está activado y conectado; si no, use Wi-Fi. (6) Si el teléfono dice 'Se perdió la conexión con la PC', vuelva a conectar el celular a la red y toque 'Enviar' de nuevo: las hojas que ya llegaron no se mandan dos veces. En una red de varias PC, la función se activa en la PC servidor; desde un puesto se usa igual.",
+     "answer": "Revise en este orden: (1) Por Wi-Fi, el celular tiene que estar conectado a la misma red Wi-Fi que la PC (no con datos móviles ni en una red de invitados). (2) Con el QR a la vista, en Configuración → 'Lectura de facturas', 'Recepción de fotos' debe decir 'Activa' (en una PC sin red, puerto 7790; en la PC servidor de una red, el puerto de la red): se abre sola al vincular el teléfono y se cierra cuando vence el enlace; si muestra un error, léalo. (3) El Firewall de Windows, en una PC sin red: si la primera vez que se vinculó un teléfono no se permitió el acceso en redes privadas (o el usuario de Windows no es administrador), la PC no recibe las fotos; permita StockFlow en el Firewall para redes privadas. En la PC servidor de una red, el teléfono entra por el mismo puerto que los puestos: si los puestos se conectan, el Firewall no es el problema. (4) El QR vence: si en la PC dice 'El enlace venció', presione 'Generar otro' y escanee el nuevo. (5) 'Por internet' sólo aparece si el Acceso remoto está activado y conectado; si no, use Wi-Fi. (6) Si el teléfono dice 'Se perdió la conexión con la PC', vuelva a conectar el celular a la red y toque 'Enviar' de nuevo: las hojas que ya llegaron no se mandan dos veces. En una red de varias PC, la PC servidor recibe las fotos; desde un puesto se usa igual, sin activar nada.",
      "steps": [
       "Conecte el celular a la red Wi-Fi del local (la misma que la PC) y vuelva a escanear el QR.",
-      "En Configuración → 'Facturas por teléfono', controle 'Recepción de fotos: Activa' y 'Estado: Listo'.",
+      "Con el QR a la vista, en Configuración → 'Lectura de facturas', controle 'Recepción de fotos: Activa' y 'Estado: Listo'.",
       "Si Windows nunca preguntó por el Firewall o se le dijo que no: en el Firewall de Windows, 'Permitir una aplicación a través del firewall', marque StockFlow en 'Privada'.",
       "Si el enlace venció, presione 'Generar otro' en el diálogo de Compras y escanee el QR nuevo.",
       "Si sigue sin funcionar, pruebe 'Por internet' (requiere el Acceso remoto activado) o consulte a soporte."

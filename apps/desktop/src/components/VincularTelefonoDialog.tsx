@@ -13,13 +13,22 @@
  * recibe el enlace (`onEnlace`, para seguir la factura de esa sesión), pone
  * debajo del QR lo que va pasando (`children`) y oculta el QR cuando el
  * teléfono ya empezó a mandar (`ocultarQr`).
+ *
+ * Si la PC que recibe las fotos no tiene lector (`lector: 'falta'` en el
+ * enlace de las facturas), se avisa acá, en el momento de usarlo, con un
+ * botón para descargarlo: nunca se descarga solo.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
 
 import { api } from '@/lib/api'
 import { mensajeError } from '@/lib/mensajeError'
+import { hasPermissionFor } from '@/lib/permissions'
+import { useWindowNav } from '@/lib/useWindowNav'
 import { cn } from '@/lib/utils'
+import { useAuth } from '@/contexts/AuthContext'
+import { useLanMode } from '@/contexts/LanContext'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { FacturasVincularDTO } from '@/types/api'
@@ -29,6 +38,66 @@ type Via = 'local' | 'internet'
 function restante(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000))
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+/**
+ * La PC que recibe las fotos no tiene lector de texto (ni el del sistema ni el
+ * de Ollama descargado). El botón descarga el lector sólo si lo pide alguien
+ * con permiso, sentado en esa PC; si falta Ollama, lleva a Configuración.
+ * También lo usa «Cargar factura (PDF)» cuando el PDF es una imagen escaneada
+ * (`pdf`): los PDF con texto no necesitan lector.
+ */
+export function AvisoSinLector({ ollamaInstalado, pdf = false }: { ollamaInstalado: boolean; pdf?: boolean }) {
+  const { currentUser } = useAuth()
+  const esPuesto = useLanMode() === 'client'
+  const enNavegador = (window as { __stockflowWeb?: boolean }).__stockflowWeb === true
+  const openInWindow = useWindowNav()
+  const [descargando, setDescargando] = useState(false)
+  // Desde un puesto o el navegador, las fotos las lee la PC servidor.
+  const desdeAfuera = esPuesto || enNavegador
+  const puede = hasPermissionFor(currentUser?.permissions, 'manage_hardware') && !desdeAfuera
+  const quien = desdeAfuera ? 'La PC servidor' : 'Esta computadora'
+  async function descargar(): Promise<void> {
+    setDescargando(true)
+    try {
+      await api.facturas.descargarLector()
+      toast.success('Comenzó la descarga del lector. Puede seguirla en Configuración → Lectura de facturas.')
+    } catch (e) {
+      toast.error(mensajeError(e, 'No se pudo descargar el lector.'))
+    } finally {
+      setDescargando(false)
+    }
+  }
+  return (
+    <div className="flex w-full flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs" data-aviso-sin-lector>
+      <p className="font-medium">
+        {pdf
+          ? `Este PDF es una imagen escaneada y ${quien.toLowerCase()} no tiene lector de texto.`
+          : `${quien} no tiene lector de texto para las fotos.`}
+      </p>
+      <p className="text-muted-foreground">
+        Para leer {pdf ? 'imágenes' : 'las fotos'} hace falta descargar el lector (1,6 GB, una sola vez). Las facturas en PDF
+        con texto se leen sin lector.
+        {puede && !ollamaInstalado && ' Primero se instala Ollama desde Configuración → «Flowy con IA».'}
+        {!puede &&
+          ` Pida al administrador que lo descargue en ${desdeAfuera ? 'la PC servidor' : 'esta PC'} (Configuración → Lectura de facturas).`}
+      </p>
+      {puede && (
+        <div>
+          {ollamaInstalado ? (
+            <Button size="sm" onClick={() => void descargar()} disabled={descargando}>
+              {descargando && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
+              Descargar lector (1,6 GB)
+            </Button>
+          ) : (
+            <Button size="sm" variant="outline" onClick={() => openInWindow('configuracion', { extras: { initialTab: 'flowy' } })}>
+              Abrir Configuración
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  )
 }
 
 export function VincularTelefonoDialog({
@@ -163,6 +232,8 @@ export function VincularTelefonoDialog({
           </div>
         )}
 
+        {enlace && !cargando && enlace.lector === 'falta' && <AvisoSinLector ollamaInstalado={enlace.ollamaInstalado === true} />}
+
         {enlace && !cargando && ocultarQr && <div className="flex flex-col items-center gap-3">{children}</div>}
 
         {enlace && !cargando && !ocultarQr && (
@@ -216,7 +287,7 @@ export function VincularTelefonoDialog({
                 <p className="text-center text-xs text-muted-foreground">
                   {porInternet
                     ? 'El teléfono entra por internet: puede usar datos móviles o cualquier Wi-Fi.'
-                    : 'El teléfono debe estar conectado a la misma red Wi-Fi que esta PC.'}
+                    : 'El teléfono debe estar conectado a la misma red Wi-Fi que esta PC. Si la PC pregunta si permite que StockFlow reciba conexiones, acepte para redes privadas.'}
                 </p>
                 <p className="select-all break-all text-center font-mono text-[11px] text-muted-foreground">{url}</p>
                 <p className="text-center text-xs text-muted-foreground">{nota}</p>

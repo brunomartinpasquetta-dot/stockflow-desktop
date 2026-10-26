@@ -1995,14 +1995,15 @@ export interface EstadoIADTO {
 export type FacturaEscaneadaEstadoDTO = 'recibiendo' | 'en_cola' | 'leyendo' | 'lista' | 'error' | 'cargada' | 'descartada';
 
 export interface EstadoFacturasDTO {
+  /** Siempre true desde la 1.19 (vienen incluidas en Compras); se conserva por los puestos con versiones anteriores. */
   activo: boolean;
   /** "Mejorar lectura": lee con el modelo de Ollama (más preciso, minutos por hoja) en vez del lector del sistema. */
   mejorLectura: boolean;
-  /** Lector de texto del sistema operativo: el principal, no necesita Ollama. */
+  /** Lector de texto del sistema operativo: el principal, no necesita Ollama. Se averigua con `detalle`. */
   lectorSistema: { disponible: boolean };
   /** Modelo del lector (Ollama). */
   modelo: string;
-  /** Sólo se consulta con "Mejorar lectura" o si esta PC no tiene lector del sistema. */
+  /** Sólo se consulta con `detalle` y "Mejorar lectura" (o si esta PC no tiene lector del sistema). */
   ollama: { disponible: boolean; version: string | null; url: string };
   lector: { descargado: boolean };
   descarga: { modelo: string; estado: string; fraccion: number | null; bytes: number; total: number } | null;
@@ -2103,6 +2104,14 @@ export interface FacturasVincularDTO {
   vence: number;
   /** Para seguir desde la PC lo que manda este enlace (`facturas.seguir`). No sirve para mandar fotos. */
   sesion: string;
+  /**
+   * Con qué se van a leer las fotos en la PC que las recibe. `falta` = no hay
+   * lector: la pantalla lo avisa con un botón para descargarlo (nunca se
+   * descarga solo). Ausente en un servidor con una versión anterior.
+   */
+  lector?: 'sistema' | 'ollama' | 'falta';
+  /** Con `lector: 'falta'`: Ollama ya está instalado, sólo falta descargar el lector. */
+  ollamaInstalado?: boolean;
 }
 
 /** Una factura que manda el teléfono, como la sigue Compras mientras espera. */
@@ -2555,7 +2564,9 @@ export interface ApiSurface {
   };
   /** Facturas de compra por teléfono. Nunca crean una compra: precargan el formulario. */
   facturas: {
-    estado(): Res<EstadoFacturasDTO>;
+    /** `detalle`: averigua el lector del sistema y Ollama (Configuración). Sin él no se ejecuta nada. */
+    estado(payload?: { detalle?: boolean }): Res<EstadoFacturasDTO>;
+    /** Sólo «Mejorar lectura»; `activo` llega de pantallas viejas y no cambia nada. */
     configurar(payload: { activo?: boolean; mejorLectura?: boolean }): Res<EstadoFacturasDTO>;
     descargarLector(): Res<EstadoFacturasDTO>;
     vincular(): Res<FacturasVincularDTO>;

@@ -205,8 +205,10 @@ export const api = {
   },
   /** Facturas de compra por teléfono (nunca crean una compra: precargan el formulario). */
   facturas: {
-    estado: (): Promise<EstadoFacturasDTO> => unwrap(sf().facturas.estado()),
-    configurar: (cambios: { activo?: boolean; mejorLectura?: boolean }): Promise<EstadoFacturasDTO> =>
+    /** `detalle` sólo en Configuración: averigua el lector del sistema y Ollama. */
+    estado: (opciones?: { detalle?: boolean }): Promise<EstadoFacturasDTO> =>
+      unwrap(sf().facturas.estado(opciones?.detalle ? { detalle: true } : undefined)),
+    configurar: (cambios: { mejorLectura?: boolean }): Promise<EstadoFacturasDTO> =>
       unwrap(sf().facturas.configurar(cambios)),
     descargarLector: (): Promise<EstadoFacturasDTO> => unwrap(sf().facturas.descargarLector()),
     vincular: (): Promise<FacturasVincularDTO> => unwrap(sf().facturas.vincular()),

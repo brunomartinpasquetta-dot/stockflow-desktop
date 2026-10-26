@@ -15,9 +15,10 @@
  * el teléfono al escanear el QR. Por eso:
  *  - el token se valida ANTES de leer un solo byte del cuerpo: quien no lo
  *    tiene no puede hacerle guardar 12 MB en memoria al servidor;
- *  - token inválido, vencido o función apagada contestan lo MISMO (404
- *    "El enlace venció"): desde afuera no se distingue un caso del otro, ni
- *    se sabe si este comercio usa la función;
+ *  - token inválido, vencido o puerta cerrada (sistema en sólo lectura o la
+ *    app cerrándose) contestan lo MISMO (404 "El enlace venció"): desde
+ *    afuera no se distingue un caso del otro, ni se sabe si este comercio usa
+ *    la función;
  *  - no se manda ninguna cabecera CORS: la página se sirve desde el mismo
  *    origen, así que ningún otro sitio abierto en el teléfono puede leer las
  *    respuestas;
@@ -38,7 +39,7 @@ import { paginaTelefono, paginaVencido } from './paginaTelefono';
 
 /** Lo que estas rutas necesitan del servicio de facturas por teléfono. */
 export interface PuertaFotos {
-  /** La opción está activada. Apagada, todo contesta 404. */
+  /** Se pueden recibir fotos (licencia activa, app abierta). Si no, todo contesta 404. */
   activo(): boolean;
   validarToken(token: string): boolean;
   /**
@@ -106,7 +107,7 @@ function enviarError(res: ServerResponse, status: number, code: string, message:
   enviarJson(res, status, { ok: false, code, message }, extra);
 }
 
-/** 404 único para token malo, vencido o función apagada. */
+/** 404 único para token malo, vencido o puerta cerrada. */
 function enviarVencido(res: ServerResponse, comoPagina: boolean): void {
   if (comoPagina) enviarHtml(res, 404, paginaVencido());
   else enviarError(res, 404, 'NOT_FOUND', 'El enlace venció');
@@ -357,8 +358,9 @@ export interface ServidorFotosOpciones {
 }
 
 /**
- * Escucha propia que SÓLO atiende `/lan/foto/…`. Se levanta únicamente con la
- * opción activa; todo lo demás (incluido `/`) contesta 404 sin decir qué es.
+ * Escucha propia que SÓLO atiende `/lan/foto/…`. Se levanta sólo mientras
+ * alguna función la pide (un enlace de teléfono vivo: ver escuchaTelefono.ts);
+ * todo lo demás (incluido `/`) contesta 404 sin decir qué es.
  */
 export class ServidorFotos {
   private readonly opts: ServidorFotosOpciones;

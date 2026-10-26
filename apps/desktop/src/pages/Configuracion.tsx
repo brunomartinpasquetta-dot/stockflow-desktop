@@ -1757,7 +1757,7 @@ export function Configuracion() {
           <TabsTrigger value="catalogo">Catálogo web</TabsTrigger>
           <TabsTrigger value="remoto">Acceso remoto</TabsTrigger>
           <TabsTrigger value="flowy">Flowy con IA</TabsTrigger>
-          <TabsTrigger value="facturas">Facturas por teléfono</TabsTrigger>
+          <TabsTrigger value="facturas">Lectura de facturas</TabsTrigger>
           <TabsTrigger value="updates">Actualizaciones</TabsTrigger>
           <TabsTrigger value="general">General</TabsTrigger>
           {isAdmin && <TabsTrigger value="mantenimiento">Mantenimiento</TabsTrigger>}

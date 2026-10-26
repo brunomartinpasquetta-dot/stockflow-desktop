@@ -7,16 +7,19 @@
  * NDJSON con el texto de un fixture (lo que devolvería el lector real). Se
  * prueba el camino entero como lo haría el teléfono, por HTTP:
  *   token → fotos → cerrar → cola → 'lista' con los renglones correctos.
- * Además: apagado por defecto, error claro si Ollama no responde o falta el
- * lector, volver a leer, descartar (borra las fotos), vínculos por código,
- * retomar al reabrir, y los canales IPC con sesión y permisos.
+ * Además: incluidas de fábrica (sin nada que activar; un `activo` viejo en
+ * true o false no cambia nada), la escucha del teléfono a pedido (no se abre
+ * al arrancar, se abre al vincular y se cierra sola cuando el enlace vence o
+ * termina), error claro si Ollama no responde o falta el lector, volver a
+ * leer, descartar (borra las fotos), vínculos por código, retomar al reabrir,
+ * y los canales IPC con sesión y permisos.
  *
  * El parser y las rutas HTTP tienen su prueba propia y más fina en
  * facturas-parser.smoke.ts y facturas-servidor.smoke.ts.
  */
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { connect as conectarTcp, createServer as crearServidorTcp, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,7 +39,8 @@ import {
   type LectorDeHojas,
   type RenglonFactura,
 } from '../facturas/servicio';
-import { ServidorFotos } from '../facturas/servidorFotos';
+import { EscuchaTelefono } from '../facturas/escuchaTelefono';
+import { atenderFotos, ServidorFotos } from '../facturas/servidorFotos';
 import {
   armarPasajeACompras,
   claveDeVinculo,
@@ -408,8 +412,7 @@ async function parteSistema(repos: ReturnType<typeof createRepositories>, adminI
   };
 
   try {
-    await servicio.configurar({ activo: true });
-    let est = await servicio.estado();
+    let est = await servicio.estado({ detalle: true });
     check('estado: lector del sistema disponible, «Mejorar lectura» apagada', est.lectorSistema.disponible === true && est.mejorLectura === false);
     check('estado: con el lector del sistema NO se consulta a Ollama', consultasOllama === 0 && est.ollama.disponible === false, `${consultasOllama} consultas`);
     const { token } = servicio.crearSesion(adminId);
@@ -634,8 +637,7 @@ async function parteFalloSistema(repos: ReturnType<typeof createRepositories>, a
   });
   try {
     const est0 = await servicio.estado();
-    check('apagada: estado() no ejecuta el lector del sistema ni consulta a Ollama', sondeos === 0 && consultasOllama === 0 && est0.lectorSistema.disponible === false, `${sondeos} sondeos, ${consultasOllama} consultas`);
-    await servicio.configurar({ activo: true });
+    check('sin detalle (lo que pide Compras): estado() no ejecuta el lector del sistema ni consulta a Ollama', sondeos === 0 && consultasOllama === 0 && est0.lectorSistema.disponible === false && est0.activo === true, `${sondeos} sondeos, ${consultasOllama} consultas`);
     const leer = async (marca: string): Promise<string> => {
       const { token } = servicio.crearSesion(adminId);
       // Sin texto, al recibirla se pide repetir la foto; el teléfono puede forzarla.
@@ -696,7 +698,6 @@ async function parteVinculador(dirBase: string): Promise<void> {
   const reloj = Date.now;
   try {
     await repos.company.upsert({ cuit: '20-24681357-5' });
-    await servicio.configurar({ activo: true });
     // El proveedor está cargado con OTRO nombre (el de "Razón Social:" de la hoja) y sin CUIT.
     const fernandez = await repos.suppliers.create({ code: 'P-TAB', name: 'Fernandez Maria' } as never);
     const imperial = await repos.articles.create({ barcode: '7790001000011', description: 'Cerveza Imperial 1 L', costPrice: '1500.0000', listPrice1: '2500.0000', stock: '0.000' } as never);
@@ -849,13 +850,227 @@ async function parteVinculador(dirBase: string): Promise<void> {
     detV = await servicio.guardar({ id: v1, lines: detV.lineas.map((r, i) => (i === iFideos ? { ...r, articleId: nuevo.id, sugerido: false } : r)) });
     check('el renglón queda vinculado al artículo nuevo («Elegido»)', detV.lineas[iFideos]?.articulo?.id === nuevo.id && detV.lineas[iFideos]?.vinculadoPor === 'guardado');
 
-    console.log('\n[apagada]');
+    console.log('\n[un «activo: false» de una pantalla vieja no cambia nada]');
     await servicio.configurar({ activo: false });
-    check('apagada: el enlace deja de valer y no hay nada que seguir de él', servicio.seguir({ sesion }).sesionViva === false && servicio.seguir({ sesion }).facturas.length === 0);
+    check('el enlace sigue vivo y se sigue lo que mandó', servicio.seguir({ sesion }).sesionViva === true && servicio.seguir({ sesion }).facturas.length > 0 && servicio.activo());
   } finally {
     Date.now = reloj;
     await servicio.apagar();
     closeLocalDb(db);
+  }
+}
+
+/** Un puerto TCP libre de esta máquina (la escucha de prueba no usa el 7790 de verdad). */
+async function puertoLibre(): Promise<number> {
+  const s = crearServidorTcp();
+  await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+  const p = (s.address() as AddressInfo).port;
+  await new Promise<void>((r) => s.close(() => r()));
+  return p;
+}
+
+/** ¿Hay alguien escuchando en ese puerto? (lo mismo que mirar con lsof). */
+function escuchando(puerto: number): Promise<boolean> {
+  return new Promise((res) => {
+    const c = conectarTcp({ port: puerto, host: '127.0.0.1' });
+    c.once('connect', () => {
+      c.destroy();
+      res(true);
+    });
+    c.once('error', () => res(false));
+  });
+}
+
+/** Espera hasta que el puerto quede como se pide (la escucha se cierra de forma asíncrona). */
+async function hastaQue(puerto: number, abierto: boolean, ms = 3000): Promise<boolean> {
+  for (let t = 0; t < ms; t += 25) {
+    if ((await escuchando(puerto)) === abierto) return true;
+    await esperar(25);
+  }
+  return (await escuchando(puerto)) === abierto;
+}
+
+/**
+ * La escucha del teléfono (0.0.0.0:7790 en la PC; acá un puerto libre en
+ * 127.0.0.1) con la escucha REAL compartida (escuchaTelefono.ts): no se abre
+ * al arrancar —ni sin configuración ni con una configuración vieja en true o
+ * false—, se abre al vincular un teléfono y se cierra sola cuando el enlace
+ * vence o termina (lo que mandó ya se leyó). Sin facturas, arrancar no
+ * ejecuta el lector ni llama a Ollama.
+ */
+async function parteEscuchaAPedido(repos: ReturnType<typeof createRepositories>, adminId: string, dirBase: string): Promise<void> {
+  console.log('\n[escucha del teléfono a pedido: nada al arrancar, se abre al vincular, se cierra sola]');
+  const puerto = await puertoLibre();
+  let sondeos = 0;
+  let llamadasOllama = 0;
+  const contador = createServer((_req, res) => {
+    llamadasOllama++;
+    res.setHeader('content-type', 'application/json');
+    res.end('{"version":"0.0.0","models":[]}');
+  });
+  await new Promise<void>((r) => contador.listen(0, '127.0.0.1', r));
+  const urlContador = `http://127.0.0.1:${(contador.address() as AddressInfo).port}`;
+  const lectorContado = (): LectorDeHojas => {
+    const base = lectorSistemaFalso();
+    return {
+      disponible: async () => {
+        sondeos++;
+        return base.disponible();
+      },
+      leerHoja: (j) => base.leerHoja(j),
+    };
+  };
+  const armar = (
+    dir: string,
+    opciones: { vida?: number; lector?: LectorDeHojas | null; ollama?: string; puertoDeRed?: () => number | null } = {},
+  ) => {
+    let servicio: FacturasTelefono | null = null;
+    const escucha = new EscuchaTelefono({ ruta: (req, res) => atenderFotos(servicio!)(req, res), port: puerto, host: '127.0.0.1', log: silencio });
+    servicio = new FacturasTelefono({
+      userDataDir: dir,
+      repos,
+      cliente: new OllamaClient({ baseUrl: opciones.ollama ?? urlContador }),
+      lectorSistema: opciones.lector === undefined ? lectorContado() : opciones.lector,
+      log: silencio,
+      leerQr: () => null,
+      escucha,
+      ...(opciones.puertoDeRed ? { puertoDeRed: opciones.puertoDeRed } : {}),
+      revisionEnlacesMs: 30,
+      limites: { vidaMaximaSesionMs: opciones.vida ?? 400, pendientes: 1000 },
+    });
+    return { servicio, escucha };
+  };
+  try {
+    for (const viejo of [undefined, false, true] as const) {
+      const nombre = viejo === undefined ? 'sin configuración' : `configuración vieja con activo: ${viejo}`;
+      const dir = join(dirBase, `escucha-${String(viejo)}`);
+      mkdirSync(dir, { recursive: true });
+      if (viejo !== undefined) writeFileSync(join(dir, 'facturas-telefono.json'), JSON.stringify({ activo: viejo, modelo: MODELO, mejorLectura: false }));
+      const { servicio, escucha } = armar(dir);
+      try {
+        sondeos = 0;
+        llamadasOllama = 0;
+        // Lo mismo que hace main.ts al arrancar (ordenar lo pendiente y, después, la cola).
+        servicio.reanudar({ arrancar: false });
+        servicio.retomarCola();
+        await servicio.esperarCola();
+        await servicio.estado();
+        check(`${nombre}: al arrancar NO hay nada escuchando`, !(await escuchando(puerto)) && !servicio.escuchaPedidaAhora() && escucha.estado().puerto === null);
+        check(`${nombre}: sin facturas, arrancar y pedir el estado no ejecuta el lector ni llama a Ollama`, sondeos === 0 && llamadasOllama === 0, `${sondeos} sondeos, ${llamadasOllama} pedidos`);
+        check(`${nombre}: el campo activo queda como estaba y sin efecto`, servicio.getConfig().activo === (viejo === true) && servicio.activo() && (await servicio.estado()).activo === true);
+        const e = await servicio.vincularTelefono({ userId: adminId, ip: '127.0.0.1', internet: null });
+        const token = e.urlLocal?.split('/').pop() ?? '';
+        const pagina = await http(`http://127.0.0.1:${puerto}`, 'GET', `/lan/foto/${token}`);
+        check(`${nombre}: al vincular un teléfono se abre la escucha y la página del teléfono responde`, (await escuchando(puerto)) && pagina.status === 200 && e.urlLocal === `http://127.0.0.1:${puerto}/lan/foto/${token}`, `${pagina.status} ${e.urlLocal}`);
+        check(`${nombre}: el enlace dice que las fotos se leen con el lector del sistema`, e.lector === 'sistema' && sondeos === 1);
+        check(`${nombre}: la recepción de fotos figura abierta en el estado`, (await servicio.estado()).servidorFotos.puerto === puerto);
+        // Vence (vida máxima de 400 ms en esta prueba) y la revisión la suelta sola.
+        check(`${nombre}: al vencer el enlace la escucha se cierra sola`, (await hastaQue(puerto, false)) && !servicio.escuchaPedidaAhora() && (await servicio.estado()).servidorFotos.puerto === null);
+      } finally {
+        await servicio.apagar();
+        await escucha.detener();
+      }
+    }
+
+    console.log('\n[el enlace vencido sigue vivo mientras se lee lo que mandó; al terminar, se cierra]');
+    {
+      const dir = join(dirBase, 'escucha-lectura');
+      mkdirSync(dir, { recursive: true });
+      // Sin lector del sistema y sin Ollama: lo que manda se guarda y la lectura falla rápido.
+      const { servicio, escucha } = armar(dir, { lector: null, ollama: 'http://127.0.0.1:9', vida: 300 });
+      try {
+        const e = await servicio.vincularTelefono({ userId: adminId, ip: '127.0.0.1', internet: null });
+        check('sin lector del sistema ni Ollama: el enlace avisa que falta el lector (no descarga nada)', e.lector === 'falta' && e.ollamaInstalado === false);
+        const token = e.urlLocal!.split('/').pop()!;
+        await servicio.recibirFoto(token, fotoFalsa('vital-12'));
+        const { id } = await servicio.cerrarFactura(token);
+        await servicio.esperarCola();
+        check('la lectura falla con un texto claro (sin lector)', repos.scannedInvoices.obtener(id)?.status === 'error');
+        // Se simula una lectura en curso (como una hoja con «Mejorar lectura» que demora minutos).
+        repos.scannedInvoices.actualizar(id, { status: 'leyendo' });
+        await esperar(450);
+        servicio.revisarEnlaces();
+        check('vencido el enlace, mientras se lee lo que mandó la escucha sigue abierta (el teléfono ve el final)', (await escuchando(puerto)) && servicio.escuchaPedidaAhora());
+        repos.scannedInvoices.actualizar(id, { status: 'lista' });
+        check('terminada la lectura, la escucha se cierra sola', (await hastaQue(puerto, false)) && !servicio.escuchaPedidaAhora());
+        repos.scannedInvoices.actualizar(id, { status: 'descartada' });
+      } finally {
+        await servicio.apagar();
+        await escucha.detener();
+      }
+    }
+
+    console.log('\n[escucha: sin red, sólo internet, dos enlaces, compartida con la foto del artículo, cierre]');
+    {
+      const dir = join(dirBase, 'escucha-casos');
+      mkdirSync(dir, { recursive: true });
+      const { servicio, escucha } = armar(dir, { vida: 60 * 60_000 });
+      try {
+        const sinRed = await servicio
+          .vincularTelefono({ userId: adminId, ip: null, internet: null })
+          .then(() => '', (err: Error) => err.message);
+        check('sin red ni acceso remoto: aviso claro y la escucha se suelta', /no está conectada a una red/.test(sinRed) && (await hastaQue(puerto, false)) && !servicio.escuchaPedidaAhora(), sinRed);
+        const soloInternet = await servicio.vincularTelefono({ userId: adminId, ip: null, internet: 'https://local.mistockflow.com/' });
+        check('sólo por internet: enlace por el acceso remoto y ninguno por Wi-Fi', soloInternet.urlLocal === null && /^https:\/\/local\.mistockflow\.com\/lan\/foto\/[0-9a-f]{32}$/.test(soloInternet.urlInternet ?? ''), String(soloInternet.urlInternet));
+        const a = await servicio.vincularTelefono({ userId: adminId, ip: '127.0.0.1', internet: null });
+        const b = await servicio.vincularTelefono({ userId: adminId, ip: '127.0.0.1', internet: null });
+        check('dos enlaces vivos: una sola escucha', (await escuchando(puerto)) && a.urlLocal !== b.urlLocal);
+        await escucha.querer('articulos', true);
+        await servicio.apagar();
+        check('al cerrar el servicio las facturas sueltan la escucha…', !servicio.escuchaPedidaAhora());
+        check('…pero si la foto del artículo la tiene pedida, sigue abierta para ella', await hastaQue(puerto, true));
+        await escucha.querer('articulos', false);
+        check('y se cierra cuando ya nadie la pide', await hastaQue(puerto, false));
+      } finally {
+        await servicio.apagar();
+        await escucha.detener();
+      }
+    }
+
+    console.log('\n[PC servidor de una red: el teléfono entra por el puerto del servidor de la red, sin abrir nada]');
+    {
+      const dir = join(dirBase, 'escucha-red');
+      mkdirSync(dir, { recursive: true });
+      // El «servidor de la red» (LanServer en la PC servidor): ya escucha y atiende /lan/foto/ (rutaExtra).
+      let srv: FacturasTelefono | null = null;
+      const lan = createServer((req, res) => {
+        void atenderFotos(srv!)(req, res).then((atendida) => {
+          if (!atendida && !res.headersSent) {
+            res.statusCode = 404;
+            res.end();
+          }
+        });
+      });
+      await new Promise<void>((r) => lan.listen(0, '127.0.0.1', r));
+      const puertoLan = (lan.address() as AddressInfo).port;
+      let lanArriba = true;
+      const { servicio, escucha } = armar(dir, { vida: 300, puertoDeRed: () => (lanArriba ? puertoLan : null) });
+      srv = servicio;
+      try {
+        check('PC servidor: al arrancar el puerto del teléfono sigue cerrado', !(await escuchando(puerto)) && (await servicio.estado()).servidorFotos.puerto === null);
+        const e = await servicio.vincularTelefono({ userId: adminId, ip: '127.0.0.1', internet: null });
+        const token = e.urlLocal?.split('/').pop() ?? '';
+        check('PC servidor: el enlace usa el puerto del servidor de la red', e.urlLocal === `http://127.0.0.1:${puertoLan}/lan/foto/${token}`, String(e.urlLocal));
+        check('PC servidor: NO se abre el puerto del teléfono (ningún aviso del Firewall)', !(await escuchando(puerto)) && !servicio.escuchaPedidaAhora() && escucha.estado().puerto === null);
+        const pagina = await http(`http://127.0.0.1:${puertoLan}`, 'GET', `/lan/foto/${token}`);
+        check('PC servidor: la página del teléfono responde por el servidor de la red', pagina.status === 200, String(pagina.status));
+        check('PC servidor: «Recepción de fotos» muestra ese puerto mientras el enlace vive', (await servicio.estado()).servidorFotos.puerto === puertoLan);
+        await esperar(450);
+        servicio.revisarEnlaces();
+        check('PC servidor: vencido el enlace, la recepción queda inactiva y el token ya no sirve', (await servicio.estado()).servidorFotos.puerto === null && (await http(`http://127.0.0.1:${puertoLan}`, 'GET', `/lan/foto/${token}`)).status === 404);
+        // Si el servidor de la red no arrancó (puerto ocupado), se usa la escucha propia a pedido.
+        lanArriba = false;
+        const e2 = await servicio.vincularTelefono({ userId: adminId, ip: '127.0.0.1', internet: null });
+        check('sin servidor de la red arriba: se abre la escucha propia a pedido', (await escuchando(puerto)) && e2.urlLocal?.startsWith(`http://127.0.0.1:${puerto}/`) === true, String(e2.urlLocal));
+        check('y se cierra sola al vencer', await hastaQue(puerto, false));
+      } finally {
+        await servicio.apagar();
+        await escucha.detener();
+        await new Promise<void>((r) => lan.close(() => r()));
+      }
+    }
+  } finally {
+    await new Promise<void>((r) => contador.close(() => r()));
   }
 }
 
@@ -891,28 +1106,18 @@ async function main(): Promise<void> {
   const dirFotos = join(dir, 'facturas-escaneadas');
 
   try {
-    console.log('\n[apagado por defecto]');
-    check('la configuración nace apagada', servicio.getConfig().activo === false && servicio.getConfig().modelo === MODELO);
-    check('activo() es false', servicio.activo() === false);
-    let lanzo = false;
-    try {
-      servicio.crearSesion(admin.id);
-    } catch {
-      lanzo = true;
-    }
-    check('apagado no entrega enlaces', lanzo);
-    check('la ruta del teléfono contesta 404', (await http(base, 'GET', `/lan/foto/${'a'.repeat(32)}`)).status === 404);
+    console.log('\n[de fábrica: incluidas, sin nada que activar]');
+    check('sin archivo de configuración: modelo por defecto y «Mejorar lectura» apagada', servicio.getConfig().modelo === MODELO && servicio.getConfig().mejorLectura === false);
+    check('activo() es true sin tocar Configuración', servicio.activo() === true);
+    check('la ruta del teléfono contesta 404 a un token que no existe', (await http(base, 'GET', `/lan/foto/${'a'.repeat(32)}`)).status === 404);
     servicio.reanudar();
     await servicio.esperarCola();
-    check('apagado no llama a Ollama', falso.estado.pedidos.length === 4, `${falso.estado.pedidos.length} pedidos (los 4 del lector suelto)`);
-
-    console.log('\n[activar]');
-    const avisos: boolean[] = [];
-    servicio.alConfigurar = (c) => avisos.push(c.activo);
-    let est = await servicio.configurar({ activo: true });
-    check('queda activo y avisa para levantar la escucha', est.activo && avisos.join() === 'true');
-    check('la configuración se guarda en facturas-telefono.json', JSON.parse(readFileSync(join(dir, 'facturas-telefono.json'), 'utf8')).activo === true);
-    check('estado: Ollama disponible y lector descargado', est.ollama.disponible && est.lector.descargado && est.ollama.url === falso.url);
+    check('sin facturas, arrancar la cola no llama a Ollama', falso.estado.pedidos.length === 4, `${falso.estado.pedidos.length} pedidos (los 4 del lector suelto)`);
+    let est = await servicio.estado();
+    check('el estado de Compras dice incluidas (activo: true para los puestos viejos) y no sondea nada', est.activo === true && est.ollama.disponible === false && est.lectorSistema.disponible === false);
+    check('pedir el estado no escribe la configuración', !existsSync(join(dir, 'facturas-telefono.json')));
+    est = await servicio.estado({ detalle: true });
+    check('estado con detalle (sin lector del sistema): Ollama disponible y lector descargado', est.ollama.disponible && est.lector.descargado && est.ollama.url === falso.url);
     check('estado: cola vacía', est.cola.enCola === 0 && est.cola.leyendo === null);
 
     console.log('\n[sesión del teléfono]');
@@ -1103,7 +1308,7 @@ async function main(): Promise<void> {
     const telefono = (await http(base, 'GET', `/lan/foto/${token}/estado`)).json?.factura as { error: string };
     check('el teléfono ve el mismo mensaje, sin rutas ni direcciones', telefono.error === f4.error && !/[\\/]|127\.0/.test(telefono.error));
     check('las fotos NO se pierden', existsSync(join(dirFotos, id4, 'hoja-1.jpg')));
-    est = await servicio.estado();
+    est = await servicio.estado({ detalle: true });
     check('estado: Ollama no disponible y último error', !est.ollama.disponible && !est.lector.descargado && est.ultimoError === f4.error);
 
     console.log('\n[volver a leer]');
@@ -1130,11 +1335,11 @@ async function main(): Promise<void> {
     await servicio.esperarCola();
     const f4c = repos.scannedInvoices.obtener(id4)!;
     check("queda en 'error' pidiendo descargar el lector", f4c.status === 'error' && /Falta descargar el lector/.test(f4c.error ?? ''), f4c.error ?? '');
-    check('estado: lector sin descargar', (await servicio.estado()).lector.descargado === false);
+    check('estado: lector sin descargar', (await servicio.estado({ detalle: true })).lector.descargado === false);
     const desc = servicio.descargarLector();
     check('descargarLector arranca y muestra el avance', desc?.modelo === MODELO);
-    for (let i = 0; i < 100 && !(await servicio.estado()).lector.descargado; i++) await esperar(20);
-    est = await servicio.estado();
+    for (let i = 0; i < 100 && !(await servicio.estado({ detalle: true })).lector.descargado; i++) await esperar(20);
+    est = await servicio.estado({ detalle: true });
     check('lo descarga (una sola vez)', est.lector.descargado && est.descarga === null && falso.estado.descargas === 1);
     await servicio.releer(id4);
     await servicio.esperarCola();
@@ -1294,7 +1499,6 @@ async function main(): Promise<void> {
       licenciaActiva: () => licencia,
       limites: { vidaMaximaSesionMs: 60 * 60_000, facturasPorSesion: 2, bytesPorSesion: 200, pendientes: 2 },
     });
-    await topes.configurar({ activo: true });
     const mensajeDe = async (fn: () => Promise<unknown>): Promise<string> => fn().then(() => '', (e: Error) => e.message);
     const reloj = Date.now;
     try {
@@ -1382,7 +1586,7 @@ async function main(): Promise<void> {
       rmSync(dir2, { recursive: true, force: true });
     }
 
-    console.log('\n[apagado, el estado no llama a Ollama]');
+    console.log('\n[el estado de Compras no llama a Ollama; el de Configuración sí, una vez]');
     let llamadas = 0;
     const contador = createServer((_req, res) => {
       llamadas++;
@@ -1393,12 +1597,13 @@ async function main(): Promise<void> {
     const dir3 = mkdtempSync(join(tmpdir(), 'facturas-apagado-'));
     const apagadoSrv = new FacturasTelefono({ userDataDir: dir3, repos, cliente: new OllamaClient({ baseUrl: `http://127.0.0.1:${(contador.address() as AddressInfo).port}` }), log: silencio });
     const estApagado = await apagadoSrv.estado();
-    check('con la opción apagada, estado() no hace ningún pedido a Ollama', llamadas === 0 && estApagado.activo === false && estApagado.ollama.disponible === false && estApagado.lector.descargado === false, `${llamadas} pedidos`);
-    await apagadoSrv.configurar({ activo: true });
+    await apagadoSrv.estado();
+    check('estado() sin detalle no hace ningún pedido a Ollama', llamadas === 0 && estApagado.activo === true && estApagado.ollama.disponible === false && estApagado.lector.descargado === false, `${llamadas} pedidos`);
+    await apagadoSrv.estado({ detalle: true });
     const trasActivar = llamadas;
-    await apagadoSrv.estado();
-    await apagadoSrv.estado();
-    check('activa sí consulta, y varias consultas seguidas no repiten el pedido', trasActivar > 0 && llamadas === trasActivar, `${trasActivar} → ${llamadas}`);
+    await apagadoSrv.estado({ detalle: true });
+    await apagadoSrv.estado({ detalle: true });
+    check('con detalle sí consulta, y varias consultas seguidas no repiten el pedido', trasActivar > 0 && llamadas === trasActivar, `${trasActivar} → ${llamadas}`);
     check('el estado trae cuántas facturas hay listas (contador de Compras)', (await servicio.estado()).listas === (await servicio.listar()).filter((f) => f.estado === 'lista').length);
     await apagadoSrv.apagar();
     await new Promise<void>((r) => contador.close(() => r()));
@@ -1439,7 +1644,7 @@ async function main(): Promise<void> {
     rol = 'seller';
     const vendedor = await Promise.all(CANALES.map((c) => llamar(`facturas:${c}`, { id: id2, hoja: 1, activo: false })));
     check('un vendedor (sin permiso de Compras) no entra a ninguno', vendedor.every((r) => !r.ok && r.code === 'PERMISSION_DENIED'), vendedor.map((r) => (r.ok ? 'ok' : r.code)).join(','));
-    check('y la opción sigue activa', servicio.getConfig().activo);
+    check('y nada cambió en el servicio', servicio.activo() && servicio.getConfig().mejorLectura === false);
     rol = 'manager';
     const enc = await llamar<FacturaEscaneadaResumenDTO[]>('facturas:listar');
     check('un encargado lista', enc.ok && enc.data.some((f) => f.id === id2));
@@ -1455,6 +1660,7 @@ async function main(): Promise<void> {
       check('vincular: urlLocal con la IP de esta PC y el puerto 7790', vinc.ok && new RegExp(`^http://${ip.replace(/\./g, '\\.')}:7790/lan/foto/[0-9a-f]{32}$`).test(vinc.data.urlLocal ?? ''), vinc.ok ? String(vinc.data.urlLocal) : JSON.stringify(vinc));
       check('vincular: sin túnel, urlInternet es null', vinc.ok && vinc.data.urlInternet === null);
       check('vincular: el token del enlace sirve', vinc.ok && servicio.validarToken(vinc.data.urlLocal!.split('/').pop()!));
+      check('vincular: dice con qué se leen las fotos (acá no hay lector del sistema: Ollama, que está listo)', vinc.ok && vinc.data.lector === 'ollama', vinc.ok ? String(vinc.data.lector) : '');
     } else {
       check('vincular: sin red ni túnel avisa (esta máquina no tiene red)', !vinc.ok && vinc.code === 'BUSINESS_RULE');
     }
@@ -1489,17 +1695,17 @@ async function main(): Promise<void> {
     const des = await llamar('facturas:descartar', { id: id3 });
     check('descartar por IPC borra las fotos', des.ok && !existsSync(join(dirFotos, id3)));
     const cfgMejor = await llamar<EstadoFacturasDTO>('facturas:configurar', { mejorLectura: true });
-    check('configurar acepta «Mejorar lectura» sola, sin tocar si está activo', cfgMejor.ok && cfgMejor.data.mejorLectura === true && cfgMejor.data.activo === servicio.getConfig().activo && servicio.getConfig().mejorLectura === true);
+    check('configurar acepta «Mejorar lectura» sola', cfgMejor.ok && cfgMejor.data.mejorLectura === true && cfgMejor.data.activo === true && servicio.getConfig().mejorLectura === true);
     await llamar('facturas:configurar', { mejorLectura: false });
     check('y se apaga igual', servicio.getConfig().mejorLectura === false);
     const cfgMal = await llamar('facturas:configurar', {});
-    check('configurar sin `activo` → error', !cfgMal.ok);
+    check('configurar sin nada que cambiar → error', !cfgMal.ok);
 
-    const apagar = await llamar<EstadoFacturasDTO>('facturas:configurar', { activo: false });
-    check('configurar(false): apaga y avisa para bajar la escucha', apagar.ok && apagar.data.activo === false && avisos.join() === 'true,false');
-    check('apagado: los enlaces entregados dejan de valer', !servicio.validarToken(token) && (await http(base, 'GET', `/lan/foto/${token}`)).status === 404);
-    const vincApagado = await llamar('facturas:vincular');
-    check('apagado: vincular avisa que está desactivado', !vincApagado.ok && /desactivadas/.test(vincApagado.message), JSON.stringify(vincApagado));
+    const cfgViejo = await llamar<EstadoFacturasDTO>('facturas:configurar', { activo: false });
+    check('configurar({ activo: false }) de una pantalla vieja: no falla y no cambia nada', cfgViejo.ok && cfgViejo.data.activo === true && servicio.activo());
+    check('los enlaces entregados siguen valiendo', servicio.validarToken(token) && (await http(base, 'GET', `/lan/foto/${token}`)).status === 200);
+    const vincViejo = await llamar<FacturasVincularDTO>('facturas:vincular');
+    check('vincular sigue andando y no dice «desactivadas»', vincViejo.ok || !/desactivad/i.test(vincViejo.message), JSON.stringify(vincViejo));
     const sinServicio = buildFacturasHandlers({ ...deps, facturas: undefined } as HandlerDeps);
     const r = (await sinServicio['facturas:listar']!(undefined)) as IpcResponse<unknown>;
     check('sin servicio (una terminal) → error claro, no rompe', !r.ok && r.code === 'BUSINESS_RULE');
@@ -1515,12 +1721,12 @@ async function main(): Promise<void> {
     const todos = buildAllHandlers({ ...deps, hardware: { getConfig: () => ({}) } } as unknown as HandlerDeps);
     check('los canales están en el registro general', CANALES.every((c) => typeof todos[`facturas:${c}`] === 'function'));
 
+    await parteEscuchaAPedido(repos, admin.id, dir);
     await parteSistema(repos, admin.id, dir, falso);
     await parteFalloSistema(repos, admin.id, dir, falso);
     await parteVinculador(dir);
 
     console.log('\n[cierre]');
-    await servicio.configurar({ activo: true });
     falso.estado.pausa = 15;
     const s2 = servicio.crearSesion(admin.id);
     await servicio.recibirFoto(s2.token, fotoFalsa('vital-12'));

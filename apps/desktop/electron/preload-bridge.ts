@@ -177,8 +177,8 @@ export const LAN_SERVER_DENIED_CHANNELS = new Set([
   'assistant:iaDescargar',
   'assistant:iaInstalarOllama',
   'assistant:iaProbar',
-  // Facturas por teléfono: activar la opción (abre una escucha en la red) y
-  // descargar el lector se hacen sentado en la PC servidor.
+  // Lectura de facturas: «Mejorar lectura» y descargar el lector (Ollama, 1,6 GB)
+  // se hacen sentado en la PC servidor, que es la que lee.
   'facturas:configurar',
   'facturas:descargarLector',
   // Abre el Finder/Explorador EN LA PANTALLA DEL SERVIDOR: desde una terminal
@@ -574,7 +574,7 @@ export function createApiBridge(
       vista: () => c<{ ok: true }>('guia:vista'),
     },
     facturas: {
-      estado: () => c<EstadoFacturasDTO>('facturas:estado'),
+      estado: (p) => c<EstadoFacturasDTO>('facturas:estado', p),
       configurar: (p) => c<EstadoFacturasDTO>('facturas:configurar', p),
       descargarLector: () => c<EstadoFacturasDTO>('facturas:descargarLector'),
       vincular: () => c<FacturasVincularDTO>('facturas:vincular'),

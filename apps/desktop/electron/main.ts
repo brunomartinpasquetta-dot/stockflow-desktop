@@ -14,7 +14,7 @@ import { getDatabasePath, initialize, shutdown, type DbHandle } from './bootstra
 import { getMachineId } from './bootstrap/machine';
 import { applySessionSecret } from './bootstrap/session';
 import { EscuchaTelefono } from './facturas/escuchaTelefono';
-import { FotosArticuloCelular } from './facturas/fotoArticulo';
+import { FotosArticuloCelular, type EscuchaParaFotos } from './facturas/fotoArticulo';
 import { LectorSistema } from './facturas/lectorSistema';
 import { elegirIpLocal, FacturasTelefono } from './facturas/servicio';
 import { atenderFotos, combinarRutas, PUERTO_FOTOS, type RutaFotos } from './facturas/servidorFotos';
@@ -73,6 +73,12 @@ let fotosArticulo: FotosArticuloCelular | null = null;
  * necesita (ver facturas/escuchaTelefono.ts).
  */
 let escuchaTelefono: EscuchaTelefono | null = null;
+/**
+ * Puerto en el que el servidor de la red (LanServer, modo servidor) ya escucha
+ * en 0.0.0.0, o null. Las facturas por teléfono entran por ahí en la PC
+ * servidor en vez de abrir el 7790 (ver facturas/escuchaTelefono.ts).
+ */
+let puertoLanEnRed: number | null = null;
 let facturasTimer: NodeJS.Timeout | null = null;
 let updaterController: UpdaterController | null = null;
 let desktopWindows: DesktopWindowsManager | null = null;
@@ -102,6 +108,7 @@ export async function prepararseParaActualizar(): Promise<void> {
     try { await escuchaTelefono.detener(); } catch { /* */ }
     escuchaTelefono = null;
   }
+  puertoLanEnRed = null;
   if (lanServer) {
     try { await lanServer.stop(); } catch { /* */ }   // ESPERAR: libera el puerto y suelta la UI servida
     lanServer = null;
@@ -335,6 +342,18 @@ function bootstrap(): { lanArgs: string[] } {
     });
     // Foto del artículo con el celular: guarda con el mismo código que la ficha.
     const repos = dbHandle.repos;
+    // En la PC servidor de una red, el celular entra por el puerto del
+    // servidor de la red (ya abierto y permitido en el Firewall: por ahí entran
+    // los puestos), igual que las facturas: no se abre el 7790 ni puede
+    // aparecer un aviso de Windows que, cancelado, le cortaría la red a los
+    // puestos (ver facturas/escuchaTelefono.ts). En la PC única, la escucha
+    // compartida a pedido, como siempre. Soltarla se delega siempre: si se
+    // abrió antes de que arrancara el servidor de la red, se cierra igual.
+    const escuchaCompartida = escuchaTelefono;
+    const escuchaArticulos: EscuchaParaFotos = {
+      querer: (quien, si) => (si && puertoLanEnRed ? Promise.resolve() : escuchaCompartida.querer(quien, si)),
+      estado: () => (puertoLanEnRed ? { puerto: puertoLanEnRed, error: null } : escuchaCompartida.estado()),
+    };
     fotosArticulo = new FotosArticuloCelular({
       guardar: async (articleId, jpeg) => {
         await guardarImagenArticulo(userDataDir, repos, articleId, jpeg);
@@ -345,15 +364,17 @@ function bootstrap(): { lanArgs: string[] } {
         lanServer?.marcarCambio();
       },
       licenciaActiva: () => (licenseManager?.getState().status ?? 'unlicensed') === 'active',
-      escucha: escuchaTelefono,
+      escucha: escuchaArticulos,
       ipLocal: () => elegirIpLocal(),
     });
   }
 
-  // Facturas de compra por teléfono. Vienen APAGADAS. Viven donde está la
-  // base: una terminal de la red le pide todo al servidor. El lector usa el
-  // mismo Ollama que Flowy (la dirección se toma en cada uso: puede cambiar
-  // en Configuración con la app abierta).
+  // Facturas de compra (teléfono y PDF). Vienen INCLUIDAS en Compras, sin
+  // nada que activar, y sin uso no corre nada: la escucha del teléfono se pide
+  // al vincular un teléfono y se suelta sola (ver servicio.ts). Viven donde
+  // está la base: una terminal de la red le pide todo al servidor. El lector
+  // «Mejorar lectura» usa el mismo Ollama que Flowy (la dirección se toma en
+  // cada uso: puede cambiar en Configuración con la app abierta).
   if (lanCfg.mode !== 'client') {
     const servicio = new FacturasTelefono({
       userDataDir,
@@ -376,6 +397,17 @@ function bootstrap(): { lanArgs: string[] } {
       // Con el sistema en sólo lectura el teléfono tampoco escribe (misma
       // regla que LanServer aplica a los puestos de la red).
       licenciaActiva: () => (licenseManager?.getState().status ?? 'unlicensed') === 'active',
+      // La escucha del teléfono (0.0.0.0:7790) NO se abre al arrancar: la pide
+      // el servicio al vincular un teléfono y la suelta cuando el enlace vence
+      // o termina. Hace falta aunque haya servidor de red: en el comercio de
+      // una sola PC LanServer escucha nada más que en 127.0.0.1.
+      escucha: escuchaTelefono,
+      // En la PC servidor de una red el teléfono entra por el puerto del
+      // servidor de la red (ya abierto y permitido en el Firewall, porque por
+      // ahí entran los puestos): no se abre ningún puerto nuevo ni aparece
+      // ningún aviso de Windows. LanServer atiende `/lan/foto/` (rutaExtra).
+      puertoDeRed: () => puertoLanEnRed,
+      ...(VIDA_ENLACE_DE_PRUEBA_MS ? { limites: { vidaMaximaSesionMs: VIDA_ENLACE_DE_PRUEBA_MS }, revisionEnlacesMs: 2_000 } : {}),
       log: {
         info: (m) => console.info(`[facturas] ${m}`),
         warn: (m) => console.warn(`[facturas] ${m}`),
@@ -383,23 +415,6 @@ function bootstrap(): { lanArgs: string[] } {
       },
     });
     facturas = servicio;
-    /**
-     * Las facturas piden la escucha del teléfono (0.0.0.0:7790) SÓLO con la
-     * opción activa. Hace falta aunque haya servidor de red: en el comercio de
-     * una sola PC LanServer escucha nada más que en 127.0.0.1. El estado que
-     * muestran las facturas es el de la escucha mientras ellas la piden.
-     */
-    const escucha = escuchaTelefono!;
-    escucha.alCambiar = (e) => {
-      servicio.servidorFotos = escucha.quiere('facturas') ? e : { puerto: null, error: null };
-    };
-    const aplicarEscucha = (activo: boolean): void => {
-      void escucha.querer('facturas', activo).then(() => {
-        servicio.servidorFotos = escucha.quiere('facturas') ? escucha.estado() : { puerto: null, error: null };
-      });
-    };
-    servicio.alConfigurar = (c) => aplicarEscucha(c.activo);
-    aplicarEscucha(servicio.getConfig().activo);
     // Lo que quedó a medio leer o a medio recibir al cerrar vuelve a la cola.
     // La limpieza va YA, antes de que exista un enlace o una lectura de esta
     // sesión; la cola arranca un momento después: al prender la PC, Ollama
@@ -601,7 +616,10 @@ function bootstrap(): { lanArgs: string[] } {
     });
     lanServer
       .start()
-      .then(() => console.info(`[LAN] modo=server puerto=${port} IP=${ip} PIN=${lanCfg.token}`))
+      .then(() => {
+        puertoLanEnRed = port;
+        console.info(`[LAN] modo=server puerto=${port} IP=${ip} PIN=${lanCfg.token}`);
+      })
       .catch((err) => console.error('[LAN] no se pudo iniciar el servidor:', err));
     prepararAccesoRemoto();
   } else if (lanCfg.mode === 'client') {
@@ -701,6 +719,17 @@ const PUERTO_TUNEL = puertoDePrueba('STOCKFLOW_PUERTO_TUNEL') ?? 7788;
  * un comercio: sin la variable, todo queda igual).
  */
 const PUERTO_FOTOS_EFECTIVO = puertoDePrueba('STOCKFLOW_PUERTO_FOTOS') ?? PUERTO_FOTOS;
+
+/**
+ * Vida máxima del enlace del teléfono de las facturas, SÓLO para probar una
+ * copia aislada (ver en la ventana real que la escucha se cierra sola sin
+ * esperar 30 minutos). Nunca se usa en un comercio: sin la variable, todo
+ * queda igual (30 minutos, renovables mientras manda, hasta 2 horas).
+ */
+const VIDA_ENLACE_DE_PRUEBA_MS = ((): number | null => {
+  const n = Number(process.env.STOCKFLOW_VIDA_ENLACE_MS);
+  return Number.isInteger(n) && n >= 5_000 && n <= 2 * 60 * 60_000 ? n : null;
+})();
 
 /** Puerto alternativo para pruebas aisladas (ver arriba), o null. */
 function puertoDePrueba(variable: string): number | null {
@@ -847,6 +876,7 @@ if (!app.requestSingleInstanceLock()) {
       void escuchaTelefono.detener();
       escuchaTelefono = null;
     }
+    puertoLanEnRed = null;
     if (lanServer) {
       void lanServer.stop(); // libera el puerto LAN (evita EADDRINUSE al reabrir)
       lanServer = null;
