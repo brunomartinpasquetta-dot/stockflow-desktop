@@ -14,8 +14,9 @@ Pedidos web.
 
 ## 1. La idea
 
-El stock, el código, el nombre y el precio de los artículos **son del sistema de gestión**
-(StockFlow, en la PC del local). El catálogo es un **espejo**: recibe lo que necesita para
+El stock, el código, el precio y si el artículo está activo **son del sistema de gestión**
+(StockFlow, en la PC del local). El nombre también viaja, pero sólo manda al **crear** un
+producto: en uno ya vinculado, el catálogo conserva el suyo (ver 3.3). El catálogo es un **espejo**: recibe lo que necesita para
 vender y devuelve los pedidos. No hay base compartida: la del local tiene que funcionar sin
 internet y la del catálogo tiene que estar en línea las 24 horas.
 
@@ -100,21 +101,36 @@ desde cero cuando el comerciante pide "republicar".
 ```json
 { "articulos": [
     { "codigo":"2000000004617", "nombre":"GOMA MAPED GOLD SOFT",
-      "precio":240, "stock":15, "activo":true, "unidad":"UN" }
+      "precio":240, "stock":15, "activo":true, "unidad":"UN",
+      "visible":true, "categoria":"LIBRERÍA" }
   ],
   "crear_faltantes": true }
 ```
 
 Por cada artículo, buscar el producto por `codigo_sistema == codigo`:
 
-- **Si existe:** actualizar `nombre`, `precio`, `stock`, `activo` y dejar el control de stock
-  **activado**. **No tocar** fotos, categoría, descripción, marca, destacados ni ningún
-  campo de presentación: eso es del catálogo y lo curó el comerciante.
-- **Si no existe y `crear_faltantes` es true:** crearlo **inactivo** (invisible en la
-  tienda), en una categoría "Sin clasificar", con `codigo_sistema`, nombre, precio y stock.
-  Así el comerciante carga el artículo **una sola vez**, en el sistema, y lo termina de
-  vestir en el panel del catálogo.
+- **Si existe:** actualizar `precio`, `stock`, `activo` y dejar el control de stock
+  **activado**. **No tocar** el nombre, las fotos, la categoría, la descripción, la marca, los
+  destacados ni ningún campo de presentación: eso es del catálogo y lo curó el comerciante.
+  (Hasta octubre de 2026 este punto decía que también se actualizaba el nombre; la pantalla
+  de StockFlow prometía lo contrario y los catálogos reales —Citzia y El Paranacito—
+  conservan el suyo. Manda esto.)
+- **Si no existe y `crear_faltantes` es true:** crearlo con `codigo_sistema`, nombre, precio y
+  stock. Si el artículo trae `visible` y `categoria` (StockFlow los manda siempre al crear),
+  crearlo **visible** y en esa categoría, creándola si no existe. Un catálogo que no conozca
+  esos dos campos lo crea **inactivo** (invisible en la tienda), en "Sin clasificar". Así el
+  comerciante carga el artículo **una sola vez**, en el sistema.
 - **Si no existe y `crear_faltantes` es false:** ignorarlo y devolverlo en `desconocidos`.
+
+`crear_faltantes` sale de la casilla «Crear en el catálogo los artículos activos que todavía
+no existen allá», en Mi Empresa → Catálogo web. **Desde la 1.19.0 viene apagada** en las
+instalaciones que nunca publicaron. Los dados de baja se mandan siempre con
+`crear_faltantes: false`.
+
+**Al vincular (3.2), desde la 1.19.0:** si la publicación está activa, StockFlow manda en el
+momento el precio y el stock de lo recién vinculado por este mismo endpoint, con
+`crear_faltantes: false`. Antes había que esperar a que el artículo cambiara o apretar
+«Republicar todo».
 
 ```json
 { "actualizados": 480, "creados": 3, "desconocidos": ["2000000009999"], "errores": [] }

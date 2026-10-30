@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import type { ArticleDTO, CompanyDTO, PriceMode } from '@/types/api'
+import type { ArticleDTO, CatalogoVincularLoteResultadoDTO, CompanyDTO, PriceMode } from '@/types/api'
 
 interface FormState {
   name: string
@@ -407,11 +407,14 @@ export function EspejoCatalogo(): React.ReactElement {
         <span className="font-medium">Publicar los artículos en el catálogo</span>
       </label>
       <p className="text-xs text-muted-foreground">
-        El sistema mantiene actualizados en el catálogo el código, el nombre, el precio y el stock.
-        Las fotos, las categorías y las descripciones se siguen manejando desde el catálogo.
+        El sistema mantiene actualizados en el catálogo el precio, el stock y si cada artículo vinculado está activo.
+        El nombre, las fotos, las categorías y las descripciones de los productos vinculados se siguen manejando desde
+        el catálogo.
       </p>
 
-      {e?.activo && (
+      {/* Se ve ANTES de activar (1.19.0): antes aparecía recién al tildar «Publicar», y la
+          primera vuelta del espejo (a los segundos) ya salía con lo que dijera. */}
+      {e && (
         <label className="flex cursor-pointer items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -423,7 +426,7 @@ export function EspejoCatalogo(): React.ReactElement {
           <span>
             Crear en el catálogo los artículos activos que todavía no existen allá
             <span className="block text-xs text-muted-foreground">
-              Quedan ocultos hasta que se completen en el panel del catálogo. Los artículos dados de baja nunca se crean.
+              Se crean visibles, en la categoría de su familia. Los artículos dados de baja nunca se crean.
             </span>
           </span>
         </label>
@@ -646,6 +649,16 @@ function VincularArticulosDialog(): React.ReactElement {
     enabled: open,
   })
 
+  /** Con la publicación activa, lo vinculado recibe en el momento el precio y el stock. */
+  const avisarPublicacion = (r: CatalogoVincularLoteResultadoDTO): void => {
+    if (r.sinPublicar) {
+      toast.warning(
+        `Quedó vinculado, pero no se pudo mandar el precio y el stock ahora (${r.sinPublicar}). Use «Republicar todo».`,
+        { duration: 15_000 },
+      )
+    }
+  }
+
   const vincularAuto = useMutation({
     mutationFn: () =>
       api.catalogo.vincularLote(
@@ -658,8 +671,16 @@ function VincularArticulosDialog(): React.ReactElement {
       }
       toast.success(`Se vincularon ${r.vinculados} artículos por nombre`)
       if (r.errores.length > 0) {
-        toast.warning(`${r.errores.length} no se pudieron vincular (código ya usado por otro producto)`, { duration: 10_000 })
+        // El motivo real de cada uno (antes decía siempre «código ya usado», aunque el
+        // catálogo lo rechazara por otra cosa: por ejemplo, un producto en dólares).
+        const detalle = r.errores
+          .slice(0, 3)
+          .map((x) => `${x.sku}: ${x.motivo}`)
+          .join(' · ')
+        const resto = r.errores.length > 3 ? ` · y ${r.errores.length - 3} más` : ''
+        toast.warning(`${r.errores.length} no se pudieron vincular. ${detalle}${resto}`, { duration: 15_000 })
       }
+      avisarPublicacion(r)
       void qc.invalidateQueries({ queryKey: ['catalogo', 'sugerirVinculacion'] })
       void qc.invalidateQueries({ queryKey: ['catalogo', 'syncEstado'] })
     },
@@ -674,6 +695,7 @@ function VincularArticulosDialog(): React.ReactElement {
         return
       }
       toast.success('Artículo vinculado')
+      avisarPublicacion(r)
       setBusquedaManual((prev) => {
         const next = { ...prev }
         delete next[v.sku]

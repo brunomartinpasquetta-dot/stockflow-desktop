@@ -319,6 +319,9 @@ const main = async () => {
   check('en modo gross publica la lista tal cual', publicadoBruto?.precio === 9500, JSON.stringify(publicadoBruto?.precio));
 
   console.log('\n[B5] crear_faltantes: configurable y sólo para activos');
+  // Desde la 1.19.0 nace apagado: acá se prende a mano para probar las dos tandas.
+  check('1.19.0: «crear faltantes» nace apagado', repos.catalogo.getState().crearFaltantes === false);
+  repos.catalogo.saveState({ crearFaltantes: true });
   const artBaja = await repos.articles.create({ barcode: '7790000000099', description: 'Discontinuado', listPrice1: '10.0000', stock: '0.000' });
   await esperar(5);
   await repos.articles.update(artBaja.id, { active: false });
@@ -496,6 +499,87 @@ const main = async () => {
       .flatMap((e) => e.body.articulos)
       .find((a: any) => a.codigo === '7791000000099');
     check('espejo: un artículo nuevo viaja visible y con la categoría de su familia', alta?.visible === true && alta?.categoria === 'Cuadernos', JSON.stringify(alta));
+  }
+
+  console.log('\n[1.19.0] al vincular, lo vinculado recibe en el momento el precio y el stock');
+  {
+    // Catálogo simulado del contrato: /vincular rechaza lo que diga `rechazar`; /articulos guarda.
+    const llamadas: { url: string; body: any }[] = [];
+    let rechazar: { sku: string; motivo: string }[] = [];
+    let articulosResponde = 200;
+    const fetchVinc = (async (url: any, init: any) => {
+      const u = String(url);
+      const body = init?.body ? JSON.parse(init.body) : null;
+      llamadas.push({ url: u, body });
+      if (u.endsWith('/api/stockflow/vincular')) {
+        const malos = new Set(rechazar.map((x) => x.sku));
+        const n = (body?.vinculos ?? []).filter((v: any) => !malos.has(v.sku)).length;
+        return { ok: true, status: 200, json: async () => ({ vinculados: n, errores: rechazar }) } as any;
+      }
+      if (u.endsWith('/api/stockflow/articulos')) {
+        return { ok: articulosResponde === 200, status: articulosResponde, json: async () => ({ actualizados: body?.articulos?.length ?? 0, creados: 0, errores: [] }) } as any;
+      }
+      return { ok: true, status: 200, json: async () => ({}) } as any;
+    }) as typeof fetch;
+    const sv = new CatalogoSync({ repos, fetchImpl: fetchVinc });
+    const corto = await repos.articles.create({ barcode: '5', description: 'FACTURAS DOCENA', listPrice1: '4500.0000', stock: '12.000' } as never);
+    const peso = await repos.articles.create({ barcode: '12', description: 'QUESO CREMOSO x KG', listPrice1: '11890.9900', stock: '2.500', soldByWeight: true, unit: 'KG' } as never);
+    void corto; void peso;
+    // La publicación ya estaba prendida y el espejo al día: vincular no cambia el artículo,
+    // así que antes de la 1.19 estos dos no recibían nada hasta «Republicar todo».
+    repos.catalogo.saveState({ enabled: true, crearFaltantes: true });
+    await sv.correr();
+    llamadas.length = 0;
+    rechazar = [{ sku: 'BINOCULAR', motivo: 'producto en dólares: no se vincula' }];
+    const r1 = await sv.vincularLote([
+      { sku: 'FACT-DOC', codigoSistema: '5' },
+      { sku: 'QUESO', codigoSistema: '12' },
+      { sku: 'BINOCULAR', codigoSistema: '7790000000001' },
+    ]);
+    const pubs = llamadas.filter((l) => l.url.endsWith('/api/stockflow/articulos'));
+    const mandados = pubs.flatMap((l) => l.body.articulos);
+    check('vincular: responde ok con lo vinculado y el motivo real del rechazado', r1.ok && r1.vinculados === 2 && r1.errores[0]?.motivo === 'producto en dólares: no se vincula', JSON.stringify(r1));
+    check('vincular: manda en el momento precio y stock de los dos vinculados', pubs.length === 1 && mandados.length === 2 && mandados.some((a: any) => a.codigo === '5' && a.precio === 4500 && a.stock === 12) && mandados.some((a: any) => a.codigo === '12' && a.precio === 11890.99 && a.stock === 2.5), JSON.stringify(mandados));
+    check('vincular: nunca crea (crear_faltantes=false aunque la casilla esté prendida)', pubs.every((l) => l.body.crear_faltantes === false));
+    check('vincular: el rechazado (en dólares) no recibe precio', !mandados.some((a: any) => a.codigo === '7790000000001'));
+    check('vincular: informa cuántos se publicaron', r1.publicados === 2 && !r1.sinPublicar, JSON.stringify(r1));
+
+    llamadas.length = 0; rechazar = [];
+    articulosResponde = 500;
+    const r2 = await sv.vincularLote([{ sku: 'FACT-DOC', codigoSistema: '5' }]);
+    check('si el catálogo falla al publicar, el vínculo queda y se avisa el porqué', r2.ok && r2.vinculados === 1 && typeof r2.sinPublicar === 'string' && /500/.test(r2.sinPublicar), JSON.stringify(r2));
+    articulosResponde = 200;
+
+    llamadas.length = 0;
+    repos.catalogo.saveState({ enabled: false });
+    const r3 = await sv.vincularLote([{ sku: 'FACT-DOC', codigoSistema: '5' }]);
+    check('con la publicación apagada, vincular no publica nada', r3.ok && llamadas.every((l) => !l.url.endsWith('/articulos')) && r3.publicados === undefined);
+
+    llamadas.length = 0;
+    repos.catalogo.saveState({ enabled: true });
+    const r4 = await sv.vincularLote([{ sku: 'FACT-DOC', codigoSistema: '5' }], { publicar: false });
+    check('la carga total (publicar: false) no publica dos veces', r4.ok && llamadas.every((l) => !l.url.endsWith('/articulos')));
+  }
+
+  console.log('\n[1.19.0] migración 0049: apaga «crear faltantes» sólo donde nunca se publicó');
+  {
+    const { readFileSync } = await import('node:fs');
+    const sqlMig = readFileSync(join(process.cwd(), '..', '..', 'packages', 'db', 'migrations', 'local', '0049_catalogo_crear_faltantes_apagado.sql'), 'utf8');
+    const probar = (fila: { enabled: number; pushed: number; ok: number | null }) => {
+      const d2 = mkdtempSync(join(tmpdir(), 'mig49-'));
+      const h = initLocalDb(join(d2, 'y.db'));
+      const raw = h.db.$client;
+      raw.prepare('DELETE FROM catalogo_sync').run();
+      raw.prepare('INSERT INTO catalogo_sync (id, enabled, cursor, pushed_total, last_ok_at, crear_faltantes, created_at, updated_at) VALUES (?, ?, 0, ?, ?, 1, 0, 0)').run('main', fila.enabled, fila.pushed, fila.ok);
+      raw.exec(sqlMig);
+      const v = (raw.prepare('SELECT crear_faltantes AS c FROM catalogo_sync').get() as { c: number }).c;
+      closeLocalDb(h.db);
+      rmSync(d2, { recursive: true, force: true });
+      return v;
+    };
+    check('instalación que nunca publicó (como El Paranacito): queda apagado', probar({ enabled: 0, pushed: 0, ok: null }) === 0);
+    check('instalación que ya publica (como Citzia): conserva lo suyo', probar({ enabled: 1, pushed: 3678, ok: Date.now() }) === 1);
+    check('publicó alguna vez y después apagó: conserva lo suyo', probar({ enabled: 0, pushed: 120, ok: Date.now() }) === 1);
   }
 
   closeLocalDb(db);

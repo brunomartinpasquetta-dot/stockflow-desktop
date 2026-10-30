@@ -797,8 +797,8 @@ function CatalogoWebSection() {
         <div className="flex flex-col gap-0.5">
           <h2 className="text-sm font-semibold">Catálogo web</h2>
           <p className="text-xs text-muted-foreground">
-            Mantiene actualizados en el catálogo el código, el nombre, el precio y el stock de los
-            artículos. La dirección y la clave del catálogo se cargan en Mi Empresa.
+            Mantiene actualizados en el catálogo el precio, el stock y si cada artículo vinculado está
+            activo. La dirección y la clave del catálogo se cargan en Mi Empresa.
           </p>
         </div>
         <EspejoCatalogo />

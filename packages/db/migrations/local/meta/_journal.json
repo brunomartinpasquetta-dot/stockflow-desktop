@@ -337,6 +337,13 @@
       "when": 1786725691791,
       "tag": "0048_notas_adhesivas",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "6",
+      "when": 1786725692791,
+      "tag": "0049_catalogo_crear_faltantes_apagado",
+      "breakpoints": true
     }
   ]
 }

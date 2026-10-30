@@ -557,10 +557,29 @@ export class CatalogoSync {
     return out;
   }
 
-  /** Confirma una tanda de vinculaciones (endpoint 3.2 del contrato). */
+  /**
+   * Confirma una tanda de vinculaciones (endpoint 3.2 del contrato).
+   *
+   * 1.19.0: con la publicación activa, a lo recién vinculado se le manda EN EL
+   * MOMENTO el precio y el stock (sin crear nada). Antes no: el espejo publica
+   * sólo los artículos que cambiaron después de su cursor, y vincular no cambia
+   * el artículo, así que si la publicación ya estaba prendida el producto
+   * quedaba sin precio ni stock del sistema hasta que el artículo cambiara o se
+   * apretara «Republicar todo» (hallazgo de El Paranacito, 21-oct-2026). Con la
+   * publicación apagada no se manda nada: al prenderla se publica todo.
+   * `publicar: false` lo usa la carga total, que publica después por su cuenta.
+   */
   async vincularLote(
     vinculos: { sku: string; codigoSistema: string }[],
-  ): Promise<{ ok: boolean; vinculados: number; errores: { sku: string; motivo: string }[]; motivo?: string }> {
+    opciones: { publicar?: boolean } = {},
+  ): Promise<{
+    ok: boolean;
+    vinculados: number;
+    errores: { sku: string; motivo: string }[];
+    motivo?: string;
+    publicados?: number;
+    sinPublicar?: string;
+  }> {
     const { repos } = this.opts;
     const empresa = await repos.company.getOrCreate();
     const url = (empresa.catalogoUrl ?? '').trim().replace(/\/$/, '');
@@ -590,7 +609,24 @@ export class CatalogoSync {
         }
         return { ok: false, vinculados: 0, errores: [], motivo: `el catálogo respondió ${res.status}` };
       }
-      return { ok: true, vinculados: data?.vinculados ?? 0, errores: data?.errores ?? [] };
+      const errores = data?.errores ?? [];
+      const resultado = { ok: true, vinculados: data?.vinculados ?? 0, errores };
+      if (opciones.publicar === false || !repos.catalogo.getState().enabled) return resultado;
+
+      // Lo que quedó vinculado: lo pedido menos lo que el catálogo rechazó.
+      const rechazados = new Set(errores.map((e) => e.sku));
+      const codigos = [...new Set(vinculos.filter((v) => !rechazados.has(v.sku)).map((v) => v.codigoSistema))];
+      if (codigos.length === 0) return resultado;
+      const pub = await this.publicarCodigos(
+        repos.catalogo.paraPublicarPorCodigo(codigos, this.opts.precioLista ?? 1),
+        false,
+        new Map(),
+      );
+      return {
+        ...resultado,
+        publicados: pub.actualizados,
+        ...(pub.errores.length > 0 ? { sinPublicar: pub.errores[0]!.motivo } : {}),
+      };
     } catch (err) {
       return { ok: false, vinculados: 0, errores: [], motivo: err instanceof Error ? err.message : String(err) };
     }
@@ -733,7 +769,8 @@ export async function aplicarCargaTotal(
   // 1) Vincular lo que ya existía.
   for (let i = 0; i < input.vincular.length; i += LOTE_CARGA) {
     const lote = input.vincular.slice(i, i + LOTE_CARGA);
-    const v = await sync.vincularLote(lote.map((x) => ({ sku: x.sku, codigoSistema: x.codigo })));
+    // La carga total publica lo vinculado en el paso 2, todo junto.
+    const v = await sync.vincularLote(lote.map((x) => ({ sku: x.sku, codigoSistema: x.codigo })), { publicar: false });
     r.vinculados += v.vinculados;
     const codPorSku = new Map(lote.map((x) => [x.sku, x.codigo] as const));
     for (const e of v.errores) r.errores.push({ codigo: codPorSku.get(e.sku) ?? e.sku, motivo: e.motivo });

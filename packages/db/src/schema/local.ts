@@ -1132,8 +1132,11 @@ export const catalogoSync = sqliteTable('catalogo_sync', {
   lastError: text('last_error'),
   pushedTotal: integer('pushed_total').notNull().default(0),
   /**
-   * Si el catálogo debe CREAR (ocultos) los artículos ACTIVOS que todavía no
-   * tiene. Los inactivos nunca se crean: sólo se actualizan si ya existen.
+   * Si el catálogo debe CREAR los artículos ACTIVOS que todavía no tiene
+   * (visibles, en la categoría de su familia). Los inactivos nunca se crean:
+   * sólo se actualizan si ya existen. Desde la 1.19.0 nace apagado (ver
+   * `getState` y la migración 0049); el default de la columna queda en 1 sólo
+   * por compatibilidad con la 0034.
    */
   crearFaltantes: integer('crear_faltantes', { mode: 'boolean' }).notNull().default(true),
   createdAt: createdAtCol(),

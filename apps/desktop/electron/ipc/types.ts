@@ -1786,6 +1786,10 @@ export interface CatalogoVincularLoteResultadoDTO {
   vinculados: number;
   errores: { sku: string; motivo: string }[];
   motivo?: string;
+  /** Vinculados a los que se les mandó en el momento el precio y el stock (con la publicación activa). */
+  publicados?: number;
+  /** Si se vinculó pero no se pudo mandar el precio y el stock en el momento, el porqué. */
+  sinPublicar?: string;
 }
 
 /** Carga total al catálogo: qué pasaría con cada artículo activo. Sólo lectura. */
