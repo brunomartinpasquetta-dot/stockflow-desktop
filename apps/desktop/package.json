@@ -1,7 +1,7 @@
 {
   "name": "@stockflow/desktop",
   "private": true,
-  "version": "1.18.0",
+  "version": "1.18.4",
   "type": "module",
   "main": "dist-electron/main.mjs",
   "scripts": {
@@ -97,7 +97,8 @@
     "test:notas": "tsx electron/__tests__/notas-adhesivas.smoke.ts",
     "test:descuentos": "tsx electron/__tests__/descuentos-permiso.smoke.ts",
     "test:codigo-barras": "tsx electron/__tests__/codigo-barras.smoke.ts",
-    "test:tunel-huerfano": "tsx electron/__tests__/tunel-huerfano.smoke.ts"
+    "test:tunel-huerfano": "tsx electron/__tests__/tunel-huerfano.smoke.ts",
+    "test:recargo-medio-pago": "tsx electron/__tests__/recargo-medio-pago.smoke.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

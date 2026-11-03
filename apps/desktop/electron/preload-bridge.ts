@@ -125,7 +125,7 @@ export const LAN_ROUTED_GROUPS = new Set([
   'auth',
   'mpQr',
   'accounting',
-  // Gastos del comercio (0046): viven en la base del servidor, como las compras.
+  // Gastos del comercio (0047): viven en la base del servidor, como las compras.
   'expenses',
   'cashGeneral',
   'analytics',

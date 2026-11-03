@@ -370,7 +370,7 @@ export class AccountsReceivableService {
     }
     const pmById = await repos.paymentMethods.byId();
 
-    // «Deudas a precio actual» (0044): las actualizaciones que cambiaron el total
+    // «Deudas a precio actual» (0045): las actualizaciones que cambiaron el total
     // de cada cuenta. El total ORIGINAL (total − actualizaciones) es el débito
     // del comprobante: en una cuenta de StockFlow coincide con el de la venta;
     // en una traída de otro sistema (una sola cuenta con varias ventas) es el
@@ -471,7 +471,7 @@ export class AccountsReceivableService {
       }
     }
 
-    // «Deudas a precio actual» (0044): cada actualización es una entrada propia.
+    // «Deudas a precio actual» (0045): cada actualización es una entrada propia.
     const accountById = new Map(accounts.map((a) => [a.id, a]));
     // Devoluciones EN EFECTIVO que bajaron la deuda («Deudas a precio actual»:
     // la parte no pagada de lo devuelto). Su renglón de ajuste (factor_from =

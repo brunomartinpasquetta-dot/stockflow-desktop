@@ -44,7 +44,7 @@ const PERMISSION_AREA_KEYS = [
   'reportes',
   'contabilidad',
   'medios_pago',
-  // Gastos del comercio (0046): el encargado la tiene habilitada de fábrica.
+  // Gastos del comercio (0047): el encargado la tiene habilitada de fábrica.
   'gastos',
   // Descuentos en Ventas (1.19.0): de fábrica la tienen los roles que venden,
   // así una instalación que se actualiza sigue descontando igual que antes.

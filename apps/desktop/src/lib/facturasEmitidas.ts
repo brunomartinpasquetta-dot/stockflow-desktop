@@ -14,7 +14,7 @@
  *    toma la letra, el punto de venta, el número fiscal y el CAE (la verdad
  *    ante ARCA). Las notas de crédito/débito no nacen de una venta: son filas
  *    propias (NC/ND), con importe negativo las de crédito.
- *  - Las facturas del SALDO de una cuenta corriente (0047) tampoco nacen de
+ *  - Las facturas del SALDO de una cuenta corriente (0048) tampoco nacen de
  *    una venta: son filas propias, con el cliente y su concepto.
  */
 // Ruta relativa (no el alias @/): lo importan también las pruebas de Electron.

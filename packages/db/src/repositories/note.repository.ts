@@ -1,5 +1,5 @@
 /**
- * Repositorio de NOTAS ADHESIVAS (tabla `notes`, migración 0048).
+ * Repositorio de NOTAS ADHESIVAS (tabla `notes`, migración 0049).
  *
  * Los papelitos del panel principal, compartidos por el comercio. El reparto
  * de permisos (quién borra qué) lo decide el servicio; acá sólo se persiste.

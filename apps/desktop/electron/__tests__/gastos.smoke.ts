@@ -1,5 +1,5 @@
 /**
- * GASTOS del comercio (0046) — luz, alquiler, sueldos, flete.
+ * GASTOS del comercio (0047) — luz, alquiler, sueldos, flete.
  *   pnpm --filter @stockflow/desktop test:gastos
  *
  * Por los MISMOS canales IPC que usa la pantalla (zod incluido), releyendo el

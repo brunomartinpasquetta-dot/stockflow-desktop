@@ -84,7 +84,7 @@ export class CatalogoRepository {
         pushedTotal: 0,
         // 1.19.0: nace APAGADO. Prendido, la primera vuelta del espejo creaba en la
         // web TODOS los artículos activos (en El Paranacito, 3.678 con stock 0).
-        // Las instalaciones que ya publicaban conservan lo suyo (migración 0049).
+        // Las instalaciones que ya publicaban conservan lo suyo (migración 0050).
         crearFaltantes: false,
         createdAt: now,
         updatedAt: now,

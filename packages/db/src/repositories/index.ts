@@ -117,7 +117,7 @@ export interface Repositories {
   saleLines: SaleLineRepository;
   salePayments: SalePaymentRepository;
   promotions: PromotionRepository;
-  /** Notas adhesivas del panel principal (0048). */
+  /** Notas adhesivas del panel principal (0049). */
   notes: NoteRepository;
   returns: ReturnRepository;
   audit: AuditRepository;
@@ -132,7 +132,7 @@ export interface Repositories {
   quotes: QuoteRepository;
   purchases: PurchaseRepository;
   purchaseLines: PurchaseLineRepository;
-  /** Gastos del comercio y sus categorías (0046). */
+  /** Gastos del comercio y sus categorías (0047). */
   expenses: ExpenseRepository;
   cashRegisters: CashRegisterRepository;
   cashMovements: CashMovementRepository;

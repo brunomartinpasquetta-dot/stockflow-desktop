@@ -1,5 +1,5 @@
 /**
- * Servicio de NOTAS ADHESIVAS del panel principal (migración 0048).
+ * Servicio de NOTAS ADHESIVAS del panel principal (migración 0049).
  *
  * Reglas (pedido de Bruno, 13-ago-2026, definidas para la 1.19.0):
  *  - cualquier usuario con sesión crea notas y las ve todas (son del comercio,

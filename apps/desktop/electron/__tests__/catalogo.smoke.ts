@@ -561,10 +561,10 @@ const main = async () => {
     check('la carga total (publicar: false) no publica dos veces', r4.ok && llamadas.every((l) => !l.url.endsWith('/articulos')));
   }
 
-  console.log('\n[1.19.0] migración 0049: apaga «crear faltantes» sólo donde nunca se publicó');
+  console.log('\n[1.19.0] migración 0050: apaga «crear faltantes» sólo donde nunca se publicó');
   {
     const { readFileSync } = await import('node:fs');
-    const sqlMig = readFileSync(join(process.cwd(), '..', '..', 'packages', 'db', 'migrations', 'local', '0049_catalogo_crear_faltantes_apagado.sql'), 'utf8');
+    const sqlMig = readFileSync(join(process.cwd(), '..', '..', 'packages', 'db', 'migrations', 'local', '0050_catalogo_crear_faltantes_apagado.sql'), 'utf8');
     const probar = (fila: { enabled: number; pushed: number; ok: number | null }) => {
       const d2 = mkdtempSync(join(tmpdir(), 'mig49-'));
       const h = initLocalDb(join(d2, 'y.db'));

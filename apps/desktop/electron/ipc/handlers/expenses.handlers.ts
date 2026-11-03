@@ -1,5 +1,5 @@
 /**
- * Gastos del comercio (0046): cargar, listar, anular; categorías; mes a mes.
+ * Gastos del comercio (0047): cargar, listar, anular; categorías; mes a mes.
  * Permisos: los aplica `ExpensesService` (view_expenses / manage_expenses).
  */
 import { ExpensesService } from '@stockflow/core';

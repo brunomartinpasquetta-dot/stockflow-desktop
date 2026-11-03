@@ -226,7 +226,7 @@ export class SalesService {
 
     // Límite de crédito (creditLimit '0.0000' = sin límite).
     if (isAccountSale && Number(customer.creditLimit) > 0) {
-      // «Deudas a precio actual» (0044): el límite se controla contra la deuda
+      // «Deudas a precio actual» (0045): el límite se controla contra la deuda
       // al precio de hoy (el control de adentro de la transacción lee la misma
       // columna). Con la opción apagada no hace nada; un error acá nunca impide vender.
       try {

@@ -62,7 +62,7 @@ export const companies = sqliteTable(
      * bloquea la venta cuando stock < cantidad (BUG-OP-01).
      */
     allowNegativeStock: integer('allow_negative_stock', { mode: 'boolean' }).notNull().default(true),
-    /** Deudas de cuenta corriente a precio actual (migración 0044). Apagada por defecto. */
+    /** Deudas de cuenta corriente a precio actual (migración 0045). Apagada por defecto. */
     arFollowPrices: integer('ar_follow_prices', { mode: 'boolean' }).notNull().default(false),
     /**
      * Logo del comercio para la factura, como data URL. Se guarda la IMAGEN y
@@ -240,7 +240,7 @@ export const customers = sqliteTable(
     email: text('email'),
     facebook: text('facebook'),
     /**
-     * Dado de baja (migración 0045): el cliente con ventas, cuentas corrientes
+     * Dado de baja (migración 0046): el cliente con ventas, cuentas corrientes
      * o presupuestos no se borra, se desactiva. Deja de aparecer para elegir
      * en Ventas y el historial sigue mostrando a quién se le vendió.
      */
@@ -293,6 +293,14 @@ export const paymentMethods = sqliteTable(
       .notNull()
       .default(false),
     commissionPct: text('commission_pct').notNull().default('0.00'),
+    /**
+     * RECARGO que paga el CLIENTE por usar este medio (1.18.4; Bruno, 3-nov-2026:
+     * «cobrar un 10 % al que pague con tarjeta de crédito»). Es lo contrario de
+     * la comisión, que la absorbe el comercio: el recargo se SUMA a la venta como
+     * un renglón más («Recargo Tarjeta de crédito 10 %»), así entra al ticket, a
+     * la factura, a la caja y a las estadísticas sin tocar nada más. Nace en 0.
+     */
+    surchargePct: text('surcharge_pct').notNull().default('0.00'),
     active: integer('active', { mode: 'boolean' }).notNull().default(true),
     sortOrder: integer('sort_order').notNull().default(0),
     createdAt: createdAtCol(),
@@ -382,7 +390,7 @@ export const cashMovements = sqliteTable(
      * eso un pago cargado con el origen equivocado no tenía arreglo.
      */
     supplierPaymentId: text('supplier_payment_id'),
-    /** Gasto del comercio que originó este egreso (migración 0046). */
+    /** Gasto del comercio que originó este egreso (migración 0047). */
     relatedExpenseId: text('related_expense_id'),
     createdAt: createdAtCol(),
   },
@@ -521,7 +529,7 @@ export const saleLines = sqliteTable(
      * COALESCE(cost_at_sale, costo actual del artículo).
      */
     costAtSale: text('cost_at_sale'),
-    /** Precio de lista 1 del artículo al vender (migración 0044): referencia para «deudas a precio actual». */
+    /** Precio de lista 1 del artículo al vender (migración 0045): referencia para «deudas a precio actual». */
     refPrice: text('ref_price'),
     createdAt: createdAtCol(),
   },
@@ -833,7 +841,7 @@ export const purchaseLines = sqliteTable(
 );
 
 /* ------------------------------------------------------------------ */
-/* expenseCategories — categorías de gastos del comercio (0046)        */
+/* expenseCategories — categorías de gastos del comercio (0047)        */
 /* ------------------------------------------------------------------ */
 export const expenseCategories = sqliteTable('expense_categories', {
   id: pk(),
@@ -847,7 +855,7 @@ export const expenseCategories = sqliteTable('expense_categories', {
 });
 
 /* ------------------------------------------------------------------ */
-/* expenses — gastos del comercio (0046)                               */
+/* expenses — gastos del comercio (0047)                               */
 /* ------------------------------------------------------------------ */
 /**
  * Un gasto es un egreso que NO es mercadería: luz, alquiler, sueldos,
@@ -924,7 +932,7 @@ export const accountsReceivable = sqliteTable(
     status: text('status', { enum: ['open', 'paid', 'partial'] })
       .notNull()
       .default('open'),
-    /** Factor con que quedó valuada la deuda (migración 0044); 1 al nacer. */
+    /** Factor con que quedó valuada la deuda (migración 0045); 1 al nacer. */
     priceFactor: text('price_factor').notNull().default('1'),
     createdAt: createdAtCol(),
     updatedAt: updatedAtCol(),
@@ -942,7 +950,7 @@ export const accountsReceivable = sqliteTable(
 /* payments — cobranzas aplicadas a cuentas corrientes                */
 /* ------------------------------------------------------------------ */
 /* ------------------------------------------------------------------ */
-/* arPriceAdjustments — «deudas a precio actual» (migración 0044)        */
+/* arPriceAdjustments — «deudas a precio actual» (migración 0045)        */
 /* ------------------------------------------------------------------ */
 export const arPriceAdjustments = sqliteTable(
   'ar_price_adjustments',
@@ -965,7 +973,7 @@ export const arPriceAdjustments = sqliteTable(
 export type ArPriceAdjustment = typeof arPriceAdjustments.$inferSelect;
 
 /* ------------------------------------------------------------------ */
-/* notes — notas adhesivas del panel principal (migración 0048)        */
+/* notes — notas adhesivas del panel principal (migración 0049)        */
 /* ------------------------------------------------------------------ */
 /**
  * Los papelitos pegados al monitor («llamar al proveedor», «Fulano viene el
@@ -1135,7 +1143,7 @@ export const catalogoSync = sqliteTable('catalogo_sync', {
    * Si el catálogo debe CREAR los artículos ACTIVOS que todavía no tiene
    * (visibles, en la categoría de su familia). Los inactivos nunca se crean:
    * sólo se actualizan si ya existen. Desde la 1.19.0 nace apagado (ver
-   * `getState` y la migración 0049); el default de la columna queda en 1 sólo
+   * `getState` y la migración 0050); el default de la columna queda en 1 sólo
    * por compatibilidad con la 0034.
    */
   crearFaltantes: integer('crear_faltantes', { mode: 'boolean' }).notNull().default(true),
