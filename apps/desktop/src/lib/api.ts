@@ -599,7 +599,7 @@ export const api = {
     getVatBookPurchases: (input: { from: number; to: number }) =>
       unwrap(sf().accounting.getVatBookPurchases(input)),
   },
-  /** Gastos del comercio (0047): luz, alquiler, sueldos; con o sin factura. */
+  /** Gastos del comercio (0048): luz, alquiler, sueldos; con o sin factura. */
   expenses: {
     list: (input: ListExpensesInputDTO = {}) => unwrap(sf().expenses.list(input)),
     get: (id: string) => unwrap(sf().expenses.get({ id })),

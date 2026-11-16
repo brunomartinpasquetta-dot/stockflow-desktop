@@ -394,7 +394,7 @@ export class PaymentRepository extends BaseRepository<Payment, NewPayment> {
       // La deuda vuelve al comprobante.
       const ac = tx.select().from(accountsReceivable).where(eq(accountsReceivable.id, h.accountId)).get();
       if (!ac) throw new NotFoundError('Cuenta corriente', h.accountId);
-      // «Deudas a precio actual» (0045): el cobro canceló deuda valuada al
+      // «Deudas a precio actual» (0046): el cobro canceló deuda valuada al
       // factor de ESE momento; si hoy la cuenta está valuada a otro, vuelve
       // lo que esa deuda vale hoy (cobro × factor de hoy ÷ factor del cobro).
       // Así anular un cobro parcial o uno total deja la misma deuda. La

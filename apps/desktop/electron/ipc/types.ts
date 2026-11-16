@@ -576,7 +576,7 @@ export interface PromotionItemDTO {
   stock: string;
 }
 
-/** Nota adhesiva del panel principal (migración 0049). */
+/** Nota adhesiva del panel principal (migración 0050). */
 export interface NoteDTO {
   id: string;
   text: string;
@@ -1128,7 +1128,7 @@ export interface FinancialSummaryDTO {
   assets: { articlesValue: string; cashValue: string; total: string };
   sales: { total: string; count: number; vatAmount: string };
   purchases: { total: string; count: number; vatAmount: string };
-  /** Gastos del comercio del período (0047); su IVA con factura resta en la posición. */
+  /** Gastos del comercio del período (0048); su IVA con factura resta en la posición. */
   expenses: { total: string; count: number; vatAmount: string };
   cmv: { total: string; calculatedFromCurrent: boolean };
   grossResult: string;
@@ -1169,14 +1169,14 @@ export interface VatBookPurchaseRowDTO {
   vat27: string;
   total: string;
   status: 'completed' | 'voided' | 'pending';
-  /** Compra de mercadería o gasto con factura (0047). Ausente = compra. */
+  /** Compra de mercadería o gasto con factura (0048). Ausente = compra. */
   origin?: 'purchase' | 'expense';
   /** Concepto del gasto (sólo `origin: 'expense'`). */
   description?: string;
 }
 
 /* ----------------------------------------------------------------------- */
-/* Gastos del comercio (0047)                                               */
+/* Gastos del comercio (0048)                                               */
 /* ----------------------------------------------------------------------- */
 export type ExpenseVoucherType = 'A' | 'B' | 'C';
 export type ExpenseFundingSource = 'daily' | 'general' | 'none';

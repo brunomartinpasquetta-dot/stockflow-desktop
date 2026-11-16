@@ -9,7 +9,7 @@
  *                        ÷ Σ total de los renglones
  *
  *   «precio al vender» = lista 1 del artículo en ese momento (sale_lines.ref_price,
- *   desde la migración 0045). Para ventas anteriores se usa el costo congelado
+ *   desde la migración 0046). Para ventas anteriores se usa el costo congelado
  *   (cost_at_sale) contra el costo de hoy: «el costo cambia y consecuentemente el
  *   precio de venta». Sin ninguna de las dos referencias, el renglón no cambia.
  *

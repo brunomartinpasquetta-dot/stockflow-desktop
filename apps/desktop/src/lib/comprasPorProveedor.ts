@@ -19,7 +19,7 @@ export interface CompraProveedorFila {
   /**
    * Compra de mercadería o gasto con factura (luz, alquiler): el gasto
    * entra acá porque es un comprobante del proveedor como cualquier otro
-   * (0047), pero no tiene artículos ni se anula desde esta pantalla.
+   * (0048), pero no tiene artículos ni se anula desde esta pantalla.
    */
   origen: 'compra' | 'gasto'
   /** Concepto del gasto (sólo `origen === 'gasto'`). */
@@ -94,7 +94,7 @@ export function armarFilas(compras: PurchaseDTO[], proveedores: SupplierDTO[]): 
 }
 
 /**
- * Gastos CON factura como filas del listado (0047). Los sin factura no entran:
+ * Gastos CON factura como filas del listado (0048). Los sin factura no entran:
  * no son un comprobante del proveedor. Sólo los que tienen proveedor cargado
  * (un gasto con factura siempre lo tiene; el filtro es defensivo).
  */

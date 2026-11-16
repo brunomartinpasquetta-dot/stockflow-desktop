@@ -115,7 +115,7 @@ export class PurchasesService {
     const supplier = await repos.suppliers.findById(input.supplierId);
     if (!supplier) throw new NotFoundError('Proveedor', input.supplierId);
 
-    // Gastos (0047): si esa misma factura ya se cargó como GASTO, cargarla
+    // Gastos (0048): si esa misma factura ya se cargó como GASTO, cargarla
     // además como compra computaría dos veces el IVA. Sólo mira gastos: entre
     // compras no se agrega ninguna regla (sin gastos cargados no cambia nada).
     const numeroFactura = input.supplierInvoiceNumber?.trim();

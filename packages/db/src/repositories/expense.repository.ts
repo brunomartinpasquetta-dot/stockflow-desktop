@@ -1,5 +1,5 @@
 /**
- * Gastos del comercio (migración 0047): luz, alquiler, sueldos, impuestos.
+ * Gastos del comercio (migración 0048): luz, alquiler, sueldos, impuestos.
  *
  * El alta es atómica: cabecera + (según `fundingSource`) un egreso en la caja
  * diaria abierta o en Caja General, en la misma transacción. La anulación

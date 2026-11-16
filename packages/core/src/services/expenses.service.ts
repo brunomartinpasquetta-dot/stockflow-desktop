@@ -1,5 +1,5 @@
 /**
- * Gastos del comercio (0047): luz, alquiler, sueldos, impuestos, flete.
+ * Gastos del comercio (0048): luz, alquiler, sueldos, impuestos, flete.
  *
  * Reglas (definidas por Bruno, 10-oct-2026):
  *  - El gasto CON factura lleva emisor (proveedor), tipo y número de

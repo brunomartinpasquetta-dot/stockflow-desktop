@@ -173,7 +173,7 @@ export const PERMISSION_AREAS: readonly PermissionArea[] = [
     actions: ['manage_payment_methods', 'manage_cards', 'manage_mp_qr'],
   },
   {
-    // Gastos del comercio (0047): cargar luz, alquiler, sueldos, ver el mes a mes.
+    // Gastos del comercio (0048): cargar luz, alquiler, sueldos, ver el mes a mes.
     key: 'gastos',
     label: 'Gastos',
     actions: ['view_expenses', 'manage_expenses'],

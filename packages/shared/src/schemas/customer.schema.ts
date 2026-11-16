@@ -46,7 +46,7 @@ const customerBase = z.object({
   email: z.string().email().nullish(),
   facebook: z.string().nullish(),
   /**
-   * Dado de baja (migración 0046). TIENE que estar acá: zod descarta los
+   * Dado de baja (migración 0047). TIENE que estar acá: zod descarta los
    * campos que el esquema no declara, así que sin esto el «dar de baja» y el
    * «Reactivar» se quedarían sin campos que actualizar (mismo tropiezo que
    * tuvieron los proveedores el 8-oct-2026).

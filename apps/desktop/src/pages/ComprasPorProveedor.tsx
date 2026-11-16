@@ -90,7 +90,7 @@ export function ComprasPorProveedor() {
     queryKey: ['purchasesHistory', applied.from, applied.to],
     queryFn: () => api.purchases.listByDateRange(applied.from ?? 0, applied.to ?? HASTA_SIEMPRE),
   })
-  // Gastos CON factura (0047): la factura de luz o del contador es un
+  // Gastos CON factura (0048): la factura de luz o del contador es un
   // comprobante del proveedor como cualquier otro y tiene que verse acá.
   // Los dos hooks siempre, en el mismo orden (un `||` entre hooks llama al
   // segundo sólo a veces y React se rompe si el permiso cambia en caliente).

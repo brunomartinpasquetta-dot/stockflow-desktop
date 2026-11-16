@@ -126,6 +126,19 @@ export interface AccountReceivableDetail {
   payments: AccountDetailPayment[];
 }
 
+/**
+ * Cómo se nombra el comprobante en el estado de cuenta. La venta sintética
+ * que arma la migración de StockFácil («Saldo … StockFácil» en las notas) no
+ * es una venta: es la deuda que el cliente traía; nombrarla «Venta X #4» en el
+ * resumen que recibe el cliente lo confunde.
+ */
+function referenciaDe(sale: Sale): string {
+  const esSaldoInicial = /^Saldo.*StockFácil/.test(sale.notes ?? '');
+  return esSaldoInicial
+    ? `Saldo de cuenta corriente traído de StockFácil (${sale.type} #${sale.number})`
+    : `Venta ${sale.type} #${sale.number}`;
+}
+
 export class AccountsReceivableService {
   constructor(private readonly ctx: ServiceContext) {}
 
@@ -370,7 +383,7 @@ export class AccountsReceivableService {
     }
     const pmById = await repos.paymentMethods.byId();
 
-    // «Deudas a precio actual» (0045): las actualizaciones que cambiaron el total
+    // «Deudas a precio actual» (0046): las actualizaciones que cambiaron el total
     // de cada cuenta. El total ORIGINAL (total − actualizaciones) es el débito
     // del comprobante: en una cuenta de StockFlow coincide con el de la venta;
     // en una traída de otro sistema (una sola cuenta con varias ventas) es el
@@ -415,7 +428,7 @@ export class AccountsReceivableService {
         articles,
         date: ac.createdAt,
         kind: 'sale',
-        reference: sale ? `Venta ${sale.type} #${sale.number}` : `Cuenta ${ac.id}`,
+        reference: sale ? referenciaDe(sale) : `Cuenta ${ac.id}`,
         // Total ORIGINAL de la cuenta (sin las actualizaciones a precio actual,
         // que van como entradas propias).
         debit: totalOriginalDe(ac),
@@ -471,7 +484,7 @@ export class AccountsReceivableService {
       }
     }
 
-    // «Deudas a precio actual» (0045): cada actualización es una entrada propia.
+    // «Deudas a precio actual» (0046): cada actualización es una entrada propia.
     const accountById = new Map(accounts.map((a) => [a.id, a]));
     // Devoluciones EN EFECTIVO que bajaron la deuda («Deudas a precio actual»:
     // la parte no pagada de lo devuelto). Su renglón de ajuste (factor_from =

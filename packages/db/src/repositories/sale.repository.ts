@@ -376,7 +376,7 @@ export class SaleRepository extends BaseRepository<Sale, typeof sales.$inferInse
               .get();
             costAtSale = art?.costPrice ?? null;
           }
-          // Precio de lista 1 al vender (migración 0045): la referencia con que
+          // Precio de lista 1 al vender (migración 0046): la referencia con que
           // «deudas a precio actual» mide cuánto cambió el precio después.
           let refPrice: string | null = null;
           if (l.articleId) {

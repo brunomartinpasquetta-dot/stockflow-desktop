@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * Notas adhesivas del panel principal (migración 0049). Declarar acá cada
+ * Notas adhesivas del panel principal (migración 0050). Declarar acá cada
  * campo importa: lo que zod no conoce lo descarta y el UPDATE queda vacío.
  */
 export const NOTE_COLORS = ['amarillo', 'rosa', 'celeste', 'verde'] as const;

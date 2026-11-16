@@ -313,43 +313,50 @@
     {
       "idx": 45,
       "version": "6",
-      "when": 1786725687791,
-      "tag": "0045_deudas_a_precio_actual",
+      "when": 1786725687541,
+      "tag": "0045_saldo_inicial_stockfacil",
       "breakpoints": true
     },
     {
       "idx": 46,
       "version": "6",
-      "when": 1786725688791,
-      "tag": "0046_clientes_dados_de_baja",
+      "when": 1786725687791,
+      "tag": "0046_deudas_a_precio_actual",
       "breakpoints": true
     },
     {
       "idx": 47,
       "version": "6",
-      "when": 1786725689791,
-      "tag": "0047_gastos",
+      "when": 1786725688791,
+      "tag": "0047_clientes_dados_de_baja",
       "breakpoints": true
     },
     {
       "idx": 48,
       "version": "6",
-      "when": 1786725690791,
-      "tag": "0048_facturas_de_saldo",
+      "when": 1786725689791,
+      "tag": "0048_gastos",
       "breakpoints": true
     },
     {
       "idx": 49,
       "version": "6",
-      "when": 1786725691791,
-      "tag": "0049_notas_adhesivas",
+      "when": 1786725690791,
+      "tag": "0049_facturas_de_saldo",
       "breakpoints": true
     },
     {
       "idx": 50,
       "version": "6",
+      "when": 1786725691791,
+      "tag": "0050_notas_adhesivas",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "6",
       "when": 1786725692791,
-      "tag": "0050_catalogo_crear_faltantes_apagado",
+      "tag": "0051_catalogo_crear_faltantes_apagado",
       "breakpoints": true
     }
   ]

@@ -61,7 +61,7 @@ export function AccountingSummaryReport({ data }: { data: AccountingSummaryRepor
             <td className="py-1 pl-4">IVA crédito</td>
             <td className="py-1 text-right tabular-nums">{formatCurrency(summary.purchases.vatAmount)}</td>
           </tr>
-          {/* Gastos del comercio (0047): el IVA de los que tienen factura también resta en la posición. */}
+          {/* Gastos del comercio (0048): el IVA de los que tienen factura también resta en la posición. */}
           {(summary.expenses?.count ?? 0) > 0 && (
             <>
               <tr className="border-b">

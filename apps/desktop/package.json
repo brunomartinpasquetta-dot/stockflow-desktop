@@ -1,7 +1,7 @@
 {
   "name": "@stockflow/desktop",
   "private": true,
-  "version": "1.18.5",
+  "version": "1.18.6",
   "type": "module",
   "main": "dist-electron/main.mjs",
   "scripts": {
@@ -61,6 +61,7 @@
     "test:contabilidad-listados": "tsx electron/__tests__/contabilidad-listados.smoke.ts",
     "test:fiscal-pv": "tsx electron/__tests__/fiscal-pv.smoke.ts",
     "test:resumen-cuenta-entregas": "tsx electron/__tests__/resumen-cuenta-entregas.smoke.ts",
+    "test:saldo-inicial-stockfacil": "tsx electron/__tests__/saldo-inicial-stockfacil.smoke.ts",
     "test:ventas-lector": "tsx electron/__tests__/ventas-lector.smoke.ts",
     "test:fiscal-ta-cache": "tsx electron/__tests__/fiscal-ta-cache.smoke.ts",
     "test:punto-de-venta-pc": "tsx electron/__tests__/punto-de-venta-pc.smoke.ts",

@@ -848,7 +848,7 @@ export class AnalyticsService {
   /** Antigüedad de la deuda de clientes: saldos abiertos por edad del comprobante. */
   async getAntiguedadDeuda(): Promise<AntiguedadDeudaResult> {
     this.requireRead();
-    // «Deudas a precio actual» (0045): los saldos, al precio de hoy (con la
+    // «Deudas a precio actual» (0046): los saldos, al precio de hoy (con la
     // opción apagada no hace nada). Un error acá no impide ver el informe.
     try {
       this.ctx.repos.deudasPrecioActual.sincronizar();

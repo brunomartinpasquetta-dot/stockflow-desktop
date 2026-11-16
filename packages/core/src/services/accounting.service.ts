@@ -39,7 +39,7 @@ export interface FinancialSummary {
   sales: { total: string; count: number; vatAmount: string };
   purchases: { total: string; count: number; vatAmount: string };
   /**
-   * Gastos del comercio del período (0047): total de todos los gastos
+   * Gastos del comercio del período (0048): total de todos los gastos
    * registrados y el IVA de los que tienen factura, que también resta en la
    * posición de IVA.
    */
@@ -90,7 +90,7 @@ export interface VatBookPurchaseRow {
   status: 'completed' | 'voided' | 'pending';
   /**
    * De dónde viene la fila: una compra de mercadería o un gasto con factura
-   * (0047). Ausente = compra (compatibilidad con puestos viejos).
+   * (0048). Ausente = compra (compatibilidad con puestos viejos).
    */
   origin?: 'purchase' | 'expense';
   /** Concepto del gasto (sólo `origin: 'expense'`). */
@@ -208,7 +208,7 @@ export class AccountingService {
     }
     const purchasesTotal = sumDecimals(purchasesCompleted.map((p) => p.total));
 
-    // 3b) Gastos del comercio (0047). El IVA de los que tienen factura es
+    // 3b) Gastos del comercio (0048). El IVA de los que tienen factura es
     // crédito fiscal igual que el de una compra: resta en la posición de IVA.
     const expensesAll = await this.ctx.repos.expenses.list({ from, to });
     const expensesTotal = sumDecimals(expensesAll.map((e) => e.total));
@@ -451,7 +451,7 @@ export class AccountingService {
       });
     }
 
-    // Gastos CON factura (0047): la luz, el alquiler o el contador tienen el
+    // Gastos CON factura (0048): la luz, el alquiler o el contador tienen el
     // mismo crédito fiscal que una compra de mercadería. Entran al libro con
     // su emisor, comprobante, neto y alícuota; los sin factura no.
     const gastos = await this.ctx.repos.expenses.findInvoicedByDateRange(input.from, input.to);
