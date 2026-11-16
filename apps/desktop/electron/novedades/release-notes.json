@@ -55,6 +55,14 @@
       "internas": true
     },
     {
+      "version": "1.18.5",
+      "novedades": [
+        "Cuentas Corrientes → Resumen PDF: el resumen que se le manda al cliente ahora lista las entregas de dinero una por una, con la fecha y el medio de pago, y muestra el saldo después de cada movimiento (columnas Compras, Entregas y Saldo). Hasta ahora las entregas iban sólo sumadas en una línea.",
+        "Resumen PDF: una entrega anulada aparece marcada y su anulación es otro renglón; abajo, los totales de compras, entregas y devoluciones, y el saldo adeudado."
+      ],
+      "internas": false
+    },
+    {
       "version": "1.18.4",
       "novedades": [
         "Medios de pago: nuevo campo «Recargo %». Es un porcentaje que paga el cliente por usar ese medio, por ejemplo 10 % con tarjeta de crédito. Viene en 0 en todos los medios: nada cambia hasta que se cargue.",
