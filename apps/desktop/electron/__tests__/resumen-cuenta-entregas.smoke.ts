@@ -134,13 +134,14 @@ async function main(): Promise<void> {
     const rutaFormat = fileURLToPath(new URL('../../src/lib/format.ts', import.meta.url));
     const { exportStatementPdf } = (await import(rutaDoc)) as { exportStatementPdf: (d: unknown) => void };
     const { formatCurrency } = (await import(rutaFormat)) as { formatCurrency: (v: string | number) => string };
-    let pdf: Buffer | null = null;
+    // En un objeto: el narrowing de TypeScript no ve la asignación dentro del `save` y dejaría la variable en `never`.
+    const captura: { pdf: Buffer | null } = { pdf: null };
     let nombre = '';
     // jsPDF copia sus métodos de `jsPDF.API` a cada instancia al construirla:
     // el `save` (que en el navegador descarga el archivo) se reemplaza ahí.
     (jsPDF as unknown as { API: { save: (n: string) => void } }).API.save = function (this: jsPDF, n: string) {
       nombre = n;
-      pdf = Buffer.from(this.output('arraybuffer'));
+      captura.pdf = Buffer.from(this.output('arraybuffer'));
     };
     const datos = (entries: typeof st.entries, range: { from: number; to: number } | null) => ({
       company: { name: empresa.name, address: empresa.address, phone: empresa.phone, cuit: empresa.cuit },
@@ -152,9 +153,9 @@ async function main(): Promise<void> {
 
     console.log('\n[2] El PDF completo');
     exportStatementPdf(datos(st.entries, null));
-    check(pdf != null && pdf.length > 2000, 'se genera el PDF', String(pdf?.length));
+    check(captura.pdf != null && captura.pdf.length > 2000, 'se genera el PDF', String(captura.pdf?.length));
     check(/^resumen-cuenta-gomez-maria-\d{4}-\d{2}-\d{2}\.pdf$/.test(nombre), 'con el nombre de siempre', nombre);
-    const t = textoDelPdf(pdf!);
+    const t = textoDelPdf(captura.pdf!);
     const todo = t.join('\n');
     const $ = (v: number) => formatCurrency(v);
     const idx = (s: string, desde = 0) => t.findIndex((x, i) => i >= desde && x === s);
@@ -183,9 +184,9 @@ async function main(): Promise<void> {
     console.log('\n[3] El PDF con el período filtrado (desde la segunda venta)');
     const desde = 2;
     const recorte = st.entries.slice(desde);
-    pdf = null;
+    captura.pdf = null;
     exportStatementPdf(datos(recorte, { from: recorte[0]!.date, to: Date.now() }));
-    const t2 = textoDelPdf(pdf!);
+    const t2 = textoDelPdf(captura.pdf!);
     const iAnt = t2.indexOf('Saldo anterior');
     check(iAnt > 0 && t2[iAnt + 1] === $(8000), 'arranca con «Saldo anterior» 8.000 (lo que debía antes del período)', t2.slice(iAnt, iAnt + 2).join(' | '));
     check(t2.some((x) => x.startsWith('Período: ')), 'dice el período');

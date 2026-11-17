@@ -34,6 +34,7 @@ import { setupLogger } from './logger';
 import { avisarCobrosSinVenta } from './mp/cobrosSinVenta';
 import { MpTokenStore } from './secure/MpTokenStore';
 import { aplicarSinPantalla } from './sinPantalla';
+import { aplicarAparienciaLocal } from './apariencia';
 import { MpQrService, createServiceContext } from '@stockflow/core';
 import { checkForOutdatedVersion, setupAutoUpdater, type UpdaterController } from './updater';
 
@@ -45,6 +46,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 // Sólo para las pruebas automáticas (STOCKFLOW_SIN_PANTALLA=1): sin esa variable no hace nada.
 aplicarSinPantalla();
+// Blancos opacos SÓLO donde exista apariencia.json (la Mac de Bruno); clientes: nada.
+aplicarAparienciaLocal();
 
 let mainWindow: BrowserWindow | null = null;
 let dbHandle: DbHandle | null = null;
