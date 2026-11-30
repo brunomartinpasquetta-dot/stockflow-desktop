@@ -6,7 +6,8 @@ export type LicensePlan = 'basic' | 'pro';
 
 /**
  * Estado de la licencia:
- *  - 'unlicensed': no hay licencia válida (sin activar / token expirado / inválido).
+ *  - 'unlicensed': no hay licencia válida (sin activar / archivo inválido). Un
+ *    permiso VENCIDO no cae acá: sin internet el sistema sigue abriendo (1.18.7).
  *  - 'active': licencia válida y al día → la app opera normalmente.
  *  - 'readOnly': suscripción suspendida → la app abre pero no permite escribir.
  *  - 'revoked': licencia revocada (suscripción cancelada) → no se puede usar la

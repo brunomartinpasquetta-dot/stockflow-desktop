@@ -1,6 +1,7 @@
 /**
  * Rutas de licencias usadas por el desktop:
- *  - POST /api/licenses/activate   → activa y devuelve JWT (7 días).
+ *  - POST /api/licenses/activate   → activa y devuelve JWT (un año la licencia
+ *                                     paga, 7 días la prueba; lo decide LicenseService).
  *  - POST /api/licenses/heartbeat  → ping periódico; renueva el JWT si está por vencer.
  *  - GET  /api/me                  → datos del tenant + features del plan.
  */
@@ -9,7 +10,7 @@ import { eq } from 'drizzle-orm';
 import { licenses, tenants } from '@stockflow/db';
 
 import { PLAN_FEATURES, type PlanId } from '../config';
-import { LicenseService } from '../services/LicenseService';
+import { LicenseService, type SignJwt } from '../services/LicenseService';
 
 interface ActivateBody {
   licenseKey?: string;
@@ -36,6 +37,10 @@ function messageOf(err: unknown): string {
 
 export async function licenseRoutes(app: FastifyInstance): Promise<void> {
   const licenseService = new LicenseService();
+  // La vigencia de cada permiso la decide LicenseService (paga / prueba) y va
+  // explícita en cada firma: no se usa el valor por defecto del servidor.
+  // `expiresIn` numérico = segundos (documentación de @fastify/jwt).
+  const firmar: SignJwt = (payload, expiresInSec) => app.jwt.sign(payload, { expiresIn: expiresInSec });
 
   app.post(
     '/api/licenses/activate',
@@ -51,7 +56,7 @@ export async function licenseRoutes(app: FastifyInstance): Promise<void> {
           app.cloudDb,
           licenseKey,
           machineId,
-          (payload) => app.jwt.sign(payload),
+          firmar,
         );
         return reply.send({ jwt: result.jwt, expiresAt: result.expiresAt, plan: result.plan });
       } catch (err) {
@@ -81,7 +86,7 @@ export async function licenseRoutes(app: FastifyInstance): Promise<void> {
         const result = await licenseService.createTrial(
           app.cloudDb,
           { machineId, companyName, fullName, phone },
-          (payload) => app.jwt.sign(payload),
+          firmar,
         );
         req.log.info({ companyName, phone, licenseKey: result.licenseKey }, 'trial creado');
         return reply.send({
@@ -109,7 +114,7 @@ export async function licenseRoutes(app: FastifyInstance): Promise<void> {
           app.cloudDb,
           user.sub,
           user.exp * 1000,
-          (p) => app.jwt.sign(p),
+          firmar,
           user.kind,
           typeof cuerpo.version === 'string' ? cuerpo.version : null,
         );

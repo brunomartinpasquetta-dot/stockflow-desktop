@@ -8,7 +8,16 @@
  *  - Validar el JWT OFFLINE con la clave pública RS256 embebida (en dev, sin
  *    clave, se confía en el JWT decodificándolo sin verificar la firma).
  *  - Heartbeat periódico (`POST /api/licenses/heartbeat`) para refrescar el token
- *    y detectar revocaciones. Tolerante a estar offline (el JWT vale ~7 días).
+ *    y detectar suspensiones y revocaciones.
+ *
+ * STOCKFLOW FUNCIONA SIN INTERNET (1.18.7). Una licencia que esta PC ya activó
+ * sigue valiendo aunque el permiso (JWT) haya vencido: el vencimiento sólo
+ * sirve para renovarlo cuando hay conexión, nunca para dejar afuera al
+ * comercio. Hasta la 1.18.6 una licencia paga sin conexión por más de 7 días
+ * caía a la pantalla de activación. Lo único que corta una licencia es la
+ * palabra del servidor (suspendida → sólo lectura, revocada → activación), y
+ * esa palabra se guarda en disco para que valga también sin conexión y entre
+ * reinicios, hasta que el servidor diga otra cosa.
  *
  * Diseñado para ser unit-testeable fuera de Electron: el acceso a `safeStorage`
  * es lazy y va envuelto en try/catch (fallback a I/O de texto plano), y la
@@ -85,7 +94,11 @@ export class LicenseManager {
   private readonly publicKeyPem: string;
   private readonly appVersion: string | null;
 
-  /** Estado en runtime impuesto por el heartbeat (revocada / suspendida). */
+  /**
+   * Lo último que dijo el servidor sobre esta licencia (revocada / suspendida /
+   * al día). `null` = todavía no dijo nada. Los cortes se guardan en disco
+   * (`license.estado`) y se releen al arrancar: ver `fijarEstado`.
+   */
   private runtimeStatus: LicenseStatus | null = null;
   /** Nombre del tenant (empresa) cacheado (de la activación o de /api/me). */
   private tenantName: string | null = null;
@@ -98,6 +111,7 @@ export class LicenseManager {
     this.apiUrl = opts.apiUrl.replace(/\/+$/, '');
     this.publicKeyPem = opts.publicKeyPem ?? '';
     this.appVersion = opts.appVersion ?? null;
+    this.runtimeStatus = this.leerEstadoGuardado();
   }
 
   /* ------------------------------------------------------------------ */
@@ -164,6 +178,48 @@ export class LicenseManager {
     return existsSync(this.masterFilePath());
   }
 
+  /** Archivo donde queda el corte ordenado por el servidor (ver `fijarEstado`). */
+  private estadoFilePath(): string {
+    return path.join(this.userDataDir, 'license.estado');
+  }
+
+  /**
+   * Corte guardado en una corrida anterior. Sólo se aceptan los dos cortes
+   * posibles; cualquier otra cosa (archivo ausente, roto o con otro valor) es
+   * «el servidor no dijo nada» y la licencia vale por su permiso.
+   */
+  private leerEstadoGuardado(): LicenseStatus | null {
+    try {
+      const file = this.estadoFilePath();
+      if (!existsSync(file)) return null;
+      const dato = JSON.parse(readFileSync(file, 'utf8')) as { estado?: unknown };
+      return dato?.estado === 'revoked' || dato?.estado === 'readOnly' ? dato.estado : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Anota lo que dijo el servidor. Un corte (revocada / suspendida) queda en
+   * disco: desde que la licencia ya no vence sola, es lo único que impide que
+   * un comercio cortado vuelva a operar con sólo reabrir el sistema sin
+   * conexión. «Al día» (o nada) borra el archivo.
+   */
+  private fijarEstado(status: LicenseStatus | null): void {
+    this.runtimeStatus = status;
+    try {
+      const file = this.estadoFilePath();
+      if (status === 'revoked' || status === 'readOnly') {
+        mkdirSync(this.userDataDir, { recursive: true });
+        writeFileSync(file, JSON.stringify({ estado: status, desde: Date.now() }));
+      } else if (existsSync(file)) {
+        rmSync(file);
+      }
+    } catch (err) {
+      console.error('[license] No se pudo guardar el estado de la licencia:', err);
+    }
+  }
+
   /**
    * ¿Es la instalación del DUEÑO del sistema (licencia maestra)?
    *
@@ -192,6 +248,21 @@ export class LicenseManager {
     } catch (err) {
       console.error('[license] No se pudo guardar la licencia:', err);
     }
+  }
+
+  /**
+   * Guarda un permiso que llegó SIN que el usuario lo pidiera (renovación del
+   * heartbeat o re-activación automática), pero sólo si esta PC lo puede
+   * verificar. Nunca se pisa un permiso que sirve con uno que no: la licencia
+   * guardada es lo que mantiene abierto al comercio cuando no hay conexión.
+   */
+  private guardarSiSirve(jwt: unknown): boolean {
+    if (typeof jwt !== 'string' || !this.verifyJwtOffline(jwt).ok) {
+      console.warn('[license] el servidor mandó un permiso que esta PC no puede verificar; se conserva el anterior');
+      return false;
+    }
+    this.storeJwt(jwt);
+    return true;
   }
 
   private readStoredJwt(): string | null {
@@ -231,7 +302,7 @@ export class LicenseManager {
         console.error('[license] No se pudo borrar', f, err);
       }
     }
-    this.runtimeStatus = null;
+    this.fijarEstado(null);
     this.tenantName = null;
     this.clientName = null;
     const state = this.getState();
@@ -285,29 +356,12 @@ export class LicenseManager {
       };
     }
     const { ok, payload } = this.verifyJwtOffline(jwt);
-    if (!ok || !payload) {
-      const expired =
-        payload && typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now();
-      // PRUEBA GRATIS con JWT vencido (offline demasiado tiempo): no volvemos a
-      // "sin licencia" — sólo-lectura con sus datos a la vista. Si la prueba
-      // sigue vigente, la re-activación silenciosa lo renueva al reconectar.
-      if (expired && payload?.kind === 'trial' && typeof payload.texp === 'number' && this.runtimeStatus !== 'revoked') {
-        const endsAt = payload.texp * 1000;
-        const trialOver = endsAt <= Date.now();
-        return {
-          status: 'readOnly',
-          plan: payload.plan ?? null,
-          expiresAt: endsAt,
-          licenseKey: payload.lk ?? null,
-          tenantName: this.tenantName,
-          fullName: this.clientName,
-          tenantId: payload.tid ?? null,
-          trial: true,
-          lastError: trialOver
-            ? 'La prueba gratis de 30 días terminó. Escríbanos por WhatsApp para activar la licencia — los datos están intactos.'
-            : 'No se pudo renovar la prueba (sin conexión). Conectate a internet para seguir operando.',
-        };
-      }
+    // `payload` sólo viene cuando la FIRMA es buena. Con la firma buena, `ok`
+    // es false únicamente porque el permiso venció (o no trae vencimiento).
+    const vencido = !ok && !!payload && typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now();
+    if (!payload || (!ok && !vencido)) {
+      // Archivo roto, firma que no corresponde o permiso sin vencimiento: acá
+      // no hay una licencia que esta PC haya activado.
       return {
         status: this.runtimeStatus === 'revoked' ? 'revoked' : 'unlicensed',
         plan: null,
@@ -316,15 +370,34 @@ export class LicenseManager {
         tenantName: this.tenantName,
         fullName: this.clientName,
         tenantId: payload?.tid ?? null,
-        lastError: expired ? 'La licencia expiró. Vuelva a conectarse para renovarla.' : 'No hay licencia válida',
+        lastError: 'No hay licencia válida',
       };
     }
-    // PRUEBA GRATIS vigente o vencida: el fin de la prueba viaja en `texp`
-    // (el `exp` del JWT es corto y se renueva por heartbeat). Vencida →
-    // sólo-lectura, incluso sin internet.
+    // De acá en más el permiso es legítimo (firmado por el servidor para esta
+    // licencia), esté o no vencido. SIN INTERNET NO SE CORTA: un permiso
+    // vencido sólo significa que hace tiempo que esta PC no se conecta, y el
+    // sistema tiene que seguir abriendo igual. Lo que corta es `runtimeStatus`
+    // (lo que dijo el servidor), que se conserva entre reinicios.
+    //
+    // PRUEBA GRATIS: su fin viaja en `texp` y se respeta también sin conexión.
+    // Terminada → sólo-lectura con los datos a la vista. Mientras dure, opera.
     if (payload.kind === 'trial' && typeof payload.texp === 'number') {
       const endsAt = payload.texp * 1000;
       const trialOver = endsAt <= Date.now();
+      // Una prueba revocada con el permiso vencido sigue yendo a activación,
+      // como hasta ahora.
+      if (vencido && this.runtimeStatus === 'revoked') {
+        return {
+          status: 'revoked',
+          plan: null,
+          expiresAt: payload.exp * 1000,
+          licenseKey: payload.lk ?? null,
+          tenantName: this.tenantName,
+          fullName: this.clientName,
+          tenantId: payload.tid ?? null,
+          lastError: 'La licencia expiró. Vuelva a conectarse para renovarla.',
+        };
+      }
       return {
         status: trialOver ? 'readOnly' : (this.runtimeStatus ?? 'active'),
         plan: payload.plan,
@@ -438,7 +511,7 @@ export class LicenseManager {
     }
 
     this.storeJwt(data.jwt);
-    this.runtimeStatus = 'active';
+    this.fijarEstado('active');
     // Best-effort: refrescar el nombre del tenant.
     await this.fetchTenantName(data.jwt);
     const state = this.getState();
@@ -492,7 +565,7 @@ export class LicenseManager {
     }
 
     this.storeJwt(data.jwt);
-    this.runtimeStatus = 'active';
+    this.fijarEstado('active');
     if (data.tenantName) this.tenantName = data.tenantName;
     this.clientName = input.fullName;
     console.info(`[license] prueba gratis activada (key=${(data.licenseKey ?? '').slice(0, 7)}…, vence=${data.trialEndsAt ? new Date(data.trialEndsAt).toISOString() : '?'})`);
@@ -501,15 +574,16 @@ export class LicenseManager {
 
   /**
    * Re-activación AUTOMÁTICA (sin intervención del usuario). Si el JWT guardado
-   * venció —la app estuvo cerrada/offline más que su vigencia de 7 días— pero
+   * venció —la app estuvo cerrada/offline más que su vigencia— pero
    * conocemos la clave (viaja dentro del propio JWT, campo `lk`), re-activamos
    * contra el cloud usando esa clave + el `machineId` YA vinculado. Como el
    * machineId coincide con el de la licencia, el cloud devuelve un JWT nuevo sin
    * pedir nada: la licencia "queda fija" entre reinicios y updates.
    *
    * No-op si: no hay JWT, el JWT sigue válido, es master, el JWT está corrupto/
-   * con firma inválida (no re-activamos a ciegas), o estamos offline (se deja como
-   * está y se reintenta en el próximo arranque/heartbeat). Devuelve true si renovó.
+   * con firma inválida (no re-activamos a ciegas), o estamos offline (la licencia
+   * sigue valiendo como está y se reintenta en el próximo arranque/heartbeat).
+   * Devuelve true si el servidor aceptó la clave.
    */
   async attemptSilentReactivation(): Promise<boolean> {
     if (this.hasMasterLicense()) return false;
@@ -521,6 +595,22 @@ export class LicenseManager {
     const key = payload?.lk;
     // Sólo re-activamos si el motivo del rechazo es EXPIRACIÓN y tenemos la clave.
     if (!expired || !key) return false;
+    return (await this.reactivarConClave(key)) === 'aceptada';
+  }
+
+  /**
+   * Le pregunta al servidor por la CLAVE de esta licencia (con el `machineId`
+   * ya vinculado) y anota su respuesta:
+   *  - 'aceptada': la licencia está al día. Se guarda el permiso nuevo (si esta
+   *    PC lo puede verificar) y se levanta cualquier corte anterior.
+   *  - 'rechazada': el servidor contestó que esta licencia no vale en esta PC
+   *    (403 revocada, suspendida o sin habilitar; 404 no existe; 409 es de
+   *    otra PC). Queda REVOCADA —pantalla de activación, igual que hasta la
+   *    1.18.6— y se guarda, para que sin conexión no vuelva a operar.
+   *  - 'sin-respuesta': sin conexión, o el servidor falló (5xx, 429…). No se
+   *    toca nada: la licencia sigue valiendo y se reintenta más tarde.
+   */
+  private async reactivarConClave(key: string): Promise<'aceptada' | 'rechazada' | 'sin-respuesta'> {
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 6000);
@@ -535,20 +625,23 @@ export class LicenseManager {
       } finally {
         clearTimeout(timer);
       }
+      if (res.status === 403 || res.status === 404 || res.status === 409) {
+        console.warn(`[license] el servidor rechazó la licencia (HTTP ${res.status})`);
+        this.fijarEstado('revoked');
+        return 'rechazada';
+      }
       if (!res.ok) {
-        // 403 (revocada/suspendida/cancelada) / 404 / 409: NO renovamos en silencio
-        // → cae al flujo normal (pantalla de activación / estado revocado).
-        console.warn(`[license] re-activación automática rechazada (HTTP ${res.status})`);
-        return false;
+        console.warn(`[license] el servidor no pudo renovar la licencia (HTTP ${res.status}); se reintenta luego`);
+        return 'sin-respuesta';
       }
       const data = (await res.json()) as ActivateResponse;
-      this.storeJwt(data.jwt);
-      this.runtimeStatus = 'active';
-      await this.fetchTenantName(data.jwt);
+      this.guardarSiSirve(data?.jwt);
+      this.fijarEstado('active');
+      if (typeof data?.jwt === 'string') await this.fetchTenantName(data.jwt);
       console.info('[license] re-activación automática OK — licencia renovada con la clave guardada');
-      return true;
+      return 'aceptada';
     } catch {
-      return false; // offline / abort: queda como está, se reintenta luego
+      return 'sin-respuesta'; // offline / abort: queda como está, se reintenta luego
     }
   }
 
@@ -596,11 +689,14 @@ export class LicenseManager {
       if (!jwt) return;
 
       // Si el token venció (offline > vigencia), renovarlo solo con la clave
-      // guardada ANTES de mandar el heartbeat: un JWT vencido daría 401 = revoked.
+      // guardada ANTES de mandar el heartbeat: un JWT vencido daría 401.
       if (!this.verifyJwtOffline(jwt).ok) {
         const renewed = await this.attemptSilentReactivation();
-        if (!renewed) return; // sigue vencido (offline/rechazado): no mandar token muerto
+        if (!renewed) return; // sin conexión (sigue valiendo) o rechazada (ya anotada)
         jwt = this.readStoredJwt() ?? jwt;
+        // Aceptada, pero el permiso nuevo no sirve en esta PC (reloj mal puesto):
+        // el contacto ya quedó registrado por la activación, no hay más que mandar.
+        if (!this.verifyJwtOffline(jwt).ok) return;
       }
 
       let res: Response;
@@ -611,12 +707,20 @@ export class LicenseManager {
           body: JSON.stringify({ version: this.appVersion ?? null }),
         });
       } catch {
-        // Offline: no cambiamos el estado (el JWT offline sigue siendo válido).
+        // Offline: no cambiamos el estado (la licencia guardada sigue valiendo).
         return;
       }
 
       if (res.status === 401) {
-        this.runtimeStatus = 'revoked';
+        // El servidor no aceptó el PERMISO. Antes de dar la licencia por
+        // revocada se le pregunta por la CLAVE: si la acepta, el problema era
+        // el permiso (por ejemplo el reloj de esta PC atrasado, que lo hacía
+        // ver vigente cuando para el servidor ya había vencido) y se sigue
+        // operando. Si la rechaza, o no se pudo preguntar, queda revocada como
+        // hasta ahora.
+        const clave = this.verifyJwtOffline(jwt).payload?.lk;
+        const respuesta = clave ? await this.reactivarConClave(clave) : 'sin-respuesta';
+        if (respuesta !== 'aceptada') this.fijarEstado('revoked');
         return;
       }
       if (res.ok) {
@@ -626,16 +730,16 @@ export class LicenseManager {
         } catch {
           data = null;
         }
-        if (data && typeof data.jwt === 'string' && data.jwt.length > 0) {
-          this.storeJwt(data.jwt);
-        }
+        const renovado =
+          !!data && typeof data.jwt === 'string' && data.jwt.length > 0 && this.guardarSiSirve(data.jwt);
         // Suscripción suspendida (cloud devuelve 200 + suspended:true): la app
-        // sigue abierta pero en sólo-lectura. Si no, opera normal.
-        this.runtimeStatus = data?.suspended === true ? 'readOnly' : 'active';
+        // sigue abierta pero en sólo-lectura. Si no, opera normal. Queda
+        // guardado: reabrir sin conexión no levanta la suspensión.
+        this.fijarEstado(data?.suspended === true ? 'readOnly' : 'active');
         // Auto-cura: si no tenemos el nombre de la empresa/titular (p.ej. la
         // activación trajo el JWT pero /api/me falló esa vez), lo traemos ahora.
         if (!this.tenantName || !this.clientName) {
-          const freshJwt = data && typeof data.jwt === 'string' && data.jwt.length > 0 ? data.jwt : jwt;
+          const freshJwt = renovado && data && typeof data.jwt === 'string' ? data.jwt : jwt;
           await this.fetchTenantName(freshJwt);
         }
       }
@@ -669,7 +773,7 @@ export class LicenseManager {
     } catch (err) {
       console.error('[license] No se pudo borrar la licencia:', err);
     }
-    this.runtimeStatus = null;
+    this.fijarEstado(null);
     this.tenantName = null;
     this.clientName = null;
   }

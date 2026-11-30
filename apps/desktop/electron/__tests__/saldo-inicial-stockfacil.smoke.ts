@@ -190,7 +190,8 @@ async function main(): Promise<void> {
     const raiz = fileURLToPath(new URL('../../../..', import.meta.url));
     check(readFileSync(join(raiz, 'tools/migracion/migrar.py'), 'utf8').includes('total_cta = saldo + entregas_cta'), 'migrar.py ya no deja el total por debajo de saldo + entregas');
     const nov = JSON.parse(readFileSync(join(raiz, 'apps/desktop/electron/novedades/release-notes.json'), 'utf8')) as { versiones: { version: string; novedades: string[] }[] };
-    check(nov.versiones[0]!.version === '1.18.6' && nov.versiones[0]!.novedades.some((n) => /StockFácil/.test(n)), 'novedades 1.18.6');
+    const n1186 = nov.versiones.find((v) => v.version === '1.18.6');
+    check(!!n1186 && n1186.novedades.some((n) => /StockFácil/.test(n)), 'novedades 1.18.6');
     raw.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -117,7 +117,7 @@
       "**Ticket A4 formal**: Diferente del ticket térmico tradicional (58/80 mm), ahora hay un ticket completo en A4 con marco, encabezado de empresa recuadrado, tabla de ítems con bordes y bloque de totales. Se imprime en impresoras normales (no solo térmicas).",
       "**Control de impresión (auto-imprimir / reimprimir)**: El sistema puede auto-imprimir tickets al guardar una venta (configurás en ajustes). También podés reimprimir cualquier venta anterior desde el Historial de Ventas.",
       "**Cobranzas y pagos PARCIALES en Cuentas Corrientes**: En lugar de cobrar solo el monto total, podés cobrar cualquier cantidad (parcial) de un cliente. El sistema asigna automáticamente el monto a los comprobantes más viejos primero (FIFO) hasta agotar lo cobrado.",
-      "**Licencia con re-activación automática**: Si se corta la conexión a internet o vencés temporalmente, la licencia se re-activa automáticamente cuando volvés a estar online. No hay que hacer nada manual."
+      "**Licencia que funciona sin internet**: Una vez activada, la licencia sigue valiendo aunque se corte la conexión, sin límite de días. Cuando vuelve internet, el sistema se pone al día solo. No hay que hacer nada manual."
      ],
      "tips": [
       "Los descuentos globales y por línea funcionan juntos: primero se restan los descuentos de cada línea, luego el descuento global",
@@ -2410,6 +2410,25 @@
      ]
     },
     {
+     "heading": "Listas de Precios: ver y exportar",
+     "paragraphs": [
+      "En el menú **Precios › Listas de Precios** se ven los precios de venta de todos los artículos. Arriba se elige qué mostrar: **Todas** (las tres listas lado a lado) o una sola: **Lista 1**, **Lista 2** o **Lista 3**.",
+      "Es una pantalla de consulta: no modifica nada y no muestra el costo ni el stock. La puede abrir cualquier usuario que vea los artículos.",
+      "Los botones **Excel** y **PDF** exportan lo que se está viendo, con el buscador y los filtros aplicados. El documento sale listo para entregar: código, descripción, marca, familia y precio."
+     ],
+     "steps": [
+      "Abrir el menú Precios › Listas de Precios",
+      "Elegir Todas, Lista 1, Lista 2 o Lista 3",
+      "Si hace falta, buscar o filtrar por marca o familia",
+      "Tocar Excel o PDF"
+     ],
+     "tips": [
+      "Un artículo sin precio en la Lista 2 o la 3 figura con el de Lista 1, en cursiva: es el precio que cobra Ventas con esa lista.",
+      "Los artículos sin ningún precio cargado y los dados de baja no aparecen.",
+      "Las tres listas juntas salen en un PDF apaisado; una sola lista, en vertical."
+     ]
+    },
+    {
      "heading": "Resumen de Contabilidad",
      "paragraphs": [
       "Pantalla central que muestra en números redondos: cuánto tenés en stock (Activos), cuánto vendiste (Ventas), cuánto costó la mercadería que vendiste (CMV), y si ganaste o perdiste plata (Resultado Bruto). Todo en el período que vos elijas.",
@@ -2597,19 +2616,19 @@
     {
      "heading": "Licencia: Activación y Re-activación Automática",
      "paragraphs": [
-      "La licencia controla cuántos usuarios activos podés tener y si la app está habilitada. Si pasan X días sin conexión al servidor, la licencia entra en modo lectura (readOnly). Al recuperar conexión, se reactiva automáticamente sin que hagas nada.",
-      "NEW (2026-06): Re-activación automática tras período offline. Si el servidor está caído o sin internet, la app sigue funcionando en modo lectura. Cuando vuelve la conexión, se reactiva solo."
+      "La licencia habilita el sistema en esta PC. Una vez activada, StockFlow funciona sin conexión a internet, sin límite de días: la licencia no vence por falta de conexión. Cuando hay internet, el sistema se comunica solo con el servidor de licencias, sin intervención.",
+      "El sistema sólo pasa a modo lectura (readOnly) cuando la suscripción está suspendida. En ese caso se pueden consultar los datos, y al regularizar vuelve a operar solo."
      ],
      "steps": [
       "Para activar la licencia por primera vez, necesitás una clave. Entrá en **Acerca de › Activación**.",
       "Pegá la clave y clickeá **Activar**. El servidor valida y activa.",
       "La app ahora está en modo escritura (plena funcionalidad).",
-      "Si se cae internet o el servidor está offline, la app cambia automáticamente a readOnly (podés ver, no agregar/editar).",
-      "Cuando vuelve la conexión, al cabo de unos segundos se reactiva sin intervención tuya."
+      "Si se cae internet, la app sigue funcionando normalmente: se puede vender, cobrar y cargar datos.",
+      "Cuando vuelve la conexión, el sistema se pone al día con el servidor sin intervención."
      ],
      "tips": [
       "Licencia activa = podés editar, crear ventas, cambiar precios, etc.",
-      "Licencia readOnly = solo leyendo datos. Útil si hay problema del lado del servidor pero querés consultar.",
+      "Licencia readOnly = sólo lectura de datos. Ocurre cuando la suscripción está suspendida, nunca por falta de internet.",
       "La re-activación automática es transparente: no ves un diálogo, simplemente vuelves a poder escribir.",
       "Si la licencia está revocada (suspensión de pago), tendrás que contactar soporte para reactivar.",
       "El estado de la licencia está en la esquina superior: icono de candado = locked/readOnly, candado abierto = activa."
@@ -3083,7 +3102,7 @@
      "tips": [
       "El estado de licencia aparece en AcercaDe (opción en el menú principal).",
       "Si usás el modo LAN (cliente), la licencia se valida en el servidor; el cliente hereda el estado.",
-      "Durante offline prolongado (sin conexión al servidor), StockFlow sigue en read-only, pero sigue sincronizando datos locales.",
+      "Sin conexión a internet, por el tiempo que sea, StockFlow sigue funcionando normalmente.",
       "Ningún dato se pierde si la licencia expira; todo vuelve a la normalidad cuando se reactiva.",
       "Es recomendable tener un plan de backup/restauración si la licencia está próxima a vencer."
      ]
@@ -3250,7 +3269,7 @@
   {
    "id": "licencia",
    "title": "Licencia, Actualizaciones y Soporte",
-   "overview": "Gestioná tu licencia StockFlow, activála en tu PC, recibí actualizaciones automáticas del sistema y contactá soporte. Tu licencia queda vinculada a esta máquina y se renueva sola si perdés conexión internet, sin necesidad de hacer nada.",
+   "overview": "Gestioná tu licencia StockFlow, activála en tu PC, recibí actualizaciones automáticas del sistema y contactá soporte. Tu licencia queda vinculada a esta máquina y sigue funcionando sin conexión a internet, sin necesidad de hacer nada.",
    "subsections": [
     {
      "heading": "Prueba gratis de 30 días (sin clave)",
@@ -3289,23 +3308,21 @@
      ]
     },
     {
-     "heading": "Tu licencia se renueva automáticamente si perdés internet",
+     "heading": "La licencia sigue funcionando sin internet",
      "paragraphs": [
-      "StockFlow guarda tu licencia en la PC en forma cifrada. Cuando iniciás la app, valida que siga siendo válida (sin conectarse a internet).",
-      "Si la licencia expiró porque estuviste offline más de 7 días, StockFlow se conecta automáticamente con el servidor y la renueva usando la clave guardada, todo sin que hagas nada.",
-      "Esto significa que tu licencia 'queda fija' en esta PC: no importa si perdés internet por días o meses, cuando vuelva la conexión se renueva automáticamente."
+      "StockFlow guarda la licencia en la PC en forma cifrada. Al iniciar la app, la valida sin conectarse a internet.",
+      "Una licencia ya activada no vence por falta de conexión: StockFlow funciona sin internet, sin límite de días.",
+      "Cuando hay conexión, el sistema se comunica solo con el servidor y se pone al día, sin intervención."
      ],
      "steps": [
-      "Si tu licencia expiró (porque estuviste sin internet > 7 días)",
-      "Conectá la PC a internet",
-      "Abrí StockFlow",
-      "En segundo plano, StockFlow renueva la licencia automáticamente con el servidor",
-      "Continuás usando normalmente sin hacer nada"
+      "Si se corta internet, se puede seguir trabajando como siempre: vender, cobrar y cargar datos",
+      "No importa cuántos días pasen sin conexión",
+      "Cuando vuelve la conexión no hay que hacer nada: StockFlow se pone al día en segundo plano",
+      "Para facturar con ARCA, cobrar con QR de Mercado Pago y recibir actualizaciones sí hace falta internet"
      ],
      "tips": [
-      "No necesitás re-ingresar la clave en ningún momento — quedó guardada.",
-      "Mientras esté vigente (aunque sea offline), podés trabajar sin problemas.",
-      "Si perdés internet nuevamente, en los próximos 7 días la licencia sigue siendo válida offline."
+      "No hace falta volver a ingresar la clave en ningún momento: quedó guardada.",
+      "La licencia sólo se suspende por un tema de suscripción, nunca por falta de internet."
      ]
     },
     {

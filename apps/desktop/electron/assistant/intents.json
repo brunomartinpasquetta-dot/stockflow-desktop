@@ -1760,7 +1760,8 @@
       "Hacé clic en 'Excel': se guarda una planilla con todos tus productos y todas las columnas (código, descripción, marca, familia, proveedor, precios, IVA, stock, notas). El archivo se llama articulos- más la fecha de hoy.",
       "Hacé clic en 'PDF': se arma un documento con código, descripción, familia, precio de venta y stock, listo para compartir como lista de precios.",
       "Hacé clic en 'Imprimir' para mandar lo que ves en pantalla directo a la impresora.",
-      "Dato: el PDF y la impresión salen con lo que estés viendo en ese momento (si buscaste algo, sale solo eso). El Excel, en cambio, siempre baja todos los artículos."
+      "Dato: el PDF y la impresión salen con lo que estés viendo en ese momento (si buscaste algo, sale solo eso). El Excel, en cambio, siempre baja todos los artículos.",
+      "Para una lista de precios lista para entregar (Lista 1, 2 o 3, sin el costo): menú 'Precios' → 'Listas de Precios'."
      ],
      "image": "articulos-listado.png"
     },
@@ -8469,14 +8470,13 @@
       "se me cayo internet puedo seguir cargando",
       "trabajo en un lugar sin internet"
      ],
-     "answer": "Quedate tranquilo: podés seguir trabajando normal. Tu licencia queda guardada dentro de la computadora y aguanta hasta 7 días seguidos sin internet. Y si estuviste más tiempo desconectado, apenas vuelve el internet StockFlow la renueva solo, sin que toques nada.",
+     "answer": "Quédese tranquilo: puede seguir trabajando normal, sin límite de días. La licencia ya activada queda guardada dentro de la computadora y no vence por falta de internet. Cuando la conexión vuelve, el sistema se pone al día solo, sin que toque nada.",
      "steps": [
-      "Esto no lo buscás: la pantalla de Activación aparece sola la primera vez que abrís StockFlow.",
-      "Si se te cortó el internet, seguí usando StockFlow como siempre: la licencia guardada te cubre hasta 7 días.",
-      "Si pasaron más de 7 días sin conexión, puede que la licencia figure vencida. No te asustes.",
-      "Conectá la computadora a internet (enchufá el cable de red o prendé el wifi).",
-      "Abrí StockFlow como siempre.",
-      "El sistema se conecta solo por atrás, renueva la licencia con la clave que ya tiene guardada, y seguís trabajando. No tenés que escribir nada."
+      "Esto no lo busca: la pantalla de Activación aparece sola la primera vez que abre StockFlow.",
+      "Si se cortó el internet, siga usando StockFlow como siempre. Puede vender, cobrar y cargar datos.",
+      "No importa cuántos días pasen sin conexión: la licencia ya activada sigue valiendo.",
+      "Para facturar con ARCA, cobrar con QR de Mercado Pago y recibir actualizaciones sí hace falta internet.",
+      "Cuando vuelva la conexión no tiene que hacer nada: el sistema se comunica solo por atrás y sigue trabajando."
      ],
      "image": "acerca-de-licencia.png"
     },
@@ -8509,7 +8509,7 @@
       "limite de dias sin conexion",
       "cuanto dura la licencia sin internet"
      ],
-     "answer": "Podés trabajar hasta 7 días seguidos sin internet, con todo funcionando normal. Cada vez que la computadora se conecta aunque sea un ratito, la licencia se renueva sola y arrancan otros 7 días de colchón. Solo si pasás más de 7 días sin ninguna conexión va a necesitar internet un momento para renovarse, y lo hace automáticamente.",
+     "answer": "No hay límite de días. Una licencia ya activada no vence por falta de internet: puede trabajar sin conexión el tiempo que haga falta, con todo funcionando normal. Sólo hace falta internet para facturar con ARCA, cobrar con QR de Mercado Pago y recibir actualizaciones.",
      "steps": []
     },
     {
@@ -12559,6 +12559,33 @@
       "dia de caja estadisticas"
      ],
      "answer": "Tildá 'Contar por día de caja', al lado de las fechas en Historial de Ventas, Estadísticas o Ventas por vendedor. Así cada venta cuenta para el día en que se abrió su caja: si abriste el lunes y cerraste el martes a la 1:30, todo es del lunes. Queda recordado en esa PC. El Libro IVA siempre va por la fecha del comprobante."
+    },
+    {
+     "id": "ver-exportar-listas-de-precios",
+     "canonical": "¿Cómo veo y exporto las listas de precios?",
+     "patterns": [
+      "exportar lista de precios",
+      "ver las listas de precios",
+      "lista 2 en pdf",
+      "lista 3 en excel",
+      "imprimir la lista de precios",
+      "lista de precios para entregar a un cliente",
+      "donde veo la lista 2",
+      "ver todas las listas juntas",
+      "exportar lista mayorista",
+      "pasar la lista de precios a pdf",
+      "lista de precios sin el costo",
+      "como saco la lista 2",
+      "comparar lista 1 lista 2 y lista 3"
+     ],
+     "answer": "En el menú 'Precios', opción 'Listas de Precios'. Ahí se ven las tres listas juntas o una sola, y se exportan a Excel o PDF, listas para entregar: sin costo ni stock.",
+     "steps": [
+      "Abra el menú 'Precios' (arriba) y elija 'Listas de Precios'.",
+      "Arriba elija qué ver: 'Todas' muestra las tres listas lado a lado; 'Lista 1', 'Lista 2' o 'Lista 3' muestran una sola.",
+      "Si quiere sólo una parte, use el buscador o los filtros de marca y familia.",
+      "Toque 'Excel' o 'PDF': se exporta lo que está viendo en ese momento.",
+      "Dato: un artículo sin precio en la Lista 2 o la 3 figura con el de Lista 1, en cursiva, porque es el que cobra Ventas. Los artículos sin ningún precio no aparecen."
+     ]
     }
    ]
   },

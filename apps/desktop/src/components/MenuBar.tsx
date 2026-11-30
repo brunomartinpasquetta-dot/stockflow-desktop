@@ -142,6 +142,8 @@ const GROUPS: MenuGroup[] = [
     items: [
       { pageKey: 'precios-actualizar', label: 'Actualización Masiva', icon: Tag, requires: 'manage_prices' },
       { pageKey: 'precios-historial', label: 'Historial de Precios', icon: Tags, requires: 'manage_prices' },
+      { separator: true, label: '' },
+      { pageKey: 'precios-listas', label: 'Listas de Precios', icon: ScrollText, requires: 'view_articles' },
     ],
   },
   {

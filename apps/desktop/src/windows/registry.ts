@@ -304,6 +304,18 @@ export const WINDOWS: Record<string, WindowDef> = {
     component: lazy(() => import('@/pages/HistorialPrecios').then((m) => ({ default: m.HistorialPrecios }))),
     requires: 'manage_prices',
   },
+  // Consulta: no modifica nada y no muestra costos, así que la abre quien
+  // pueda ver los artículos (no pide `manage_prices` como las otras dos).
+  'precios-listas': {
+    pageKey: 'precios-listas',
+    title: 'Listas de Precios',
+    iconName: 'Tags',
+    component: lazy(() => import('@/pages/ListasPrecios').then((m) => ({ default: m.ListasPrecios }))),
+    requires: 'view_articles',
+    defaultSize: { width: 1200, height: 760 },
+    minWidth: 1000,
+    minHeight: 600,
+  },
   'generador-compras': {
     pageKey: 'generador-compras',
     title: 'Generador de Compras',
@@ -363,6 +375,7 @@ export const ROUTE_TO_PAGEKEY: Record<string, string> = {
   '/consultas/estadisticas': 'estadisticas',
   '/precios/actualizar': 'precios-actualizar',
   '/precios/historial': 'precios-historial',
+  '/precios/listas': 'precios-listas',
   '/contabilidad': 'contabilidad',
   '/contabilidad/libro-iva-ventas': 'libro-iva-ventas',
   '/contabilidad/libro-iva-compras': 'libro-iva-compras',

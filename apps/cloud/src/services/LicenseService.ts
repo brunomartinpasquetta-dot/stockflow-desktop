@@ -5,20 +5,44 @@
  * El servicio es "puro": recibe la `CloudDatabase` en cada método (no la guarda)
  * y delega la firma de JWT en un callback (`signJwt`) provisto por el caller —
  * así no depende de Fastify ni del par de claves.
+ *
+ * VIGENCIA DEL PERMISO (JWT). StockFlow funciona sin internet, así que una
+ * licencia PAGA ya activada no puede depender de renovar seguido: hasta la
+ * 1.18.6 el permiso duraba 7 días y un comercio sin conexión quedaba afuera de
+ * su propio sistema (pasó en nov-2026). Desde la 1.18.7 la app ya no mira
+ * el vencimiento de un permiso pago; el plazo largo de acá es para las
+ * versiones anteriores, que sí lo miran. El corte por falta de pago no depende
+ * del vencimiento: lo ordena el heartbeat (suspendida / revocada).
  */
 import crypto from 'node:crypto';
 import { and, eq, ne } from 'drizzle-orm';
 import { licenses, tenants, type License, type Tenant, type CloudDatabase } from '@stockflow/db';
 
 const KEY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sin 0/O/1/I ambiguos
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+/** Permiso de una PRUEBA: corto. El fin real de la prueba viaja en `texp`. */
+export const TRIAL_JWT_TTL_MS = 7 * ONE_DAY_MS;
+/** Permiso de una licencia PAGA: un año sin necesidad de conectarse. */
+export const PAID_JWT_TTL_MS = 365 * ONE_DAY_MS;
+/**
+ * Un permiso PAGO se renueva cuando le queda menos que esto. Con un año de
+ * vigencia, equivale a renovarlo una vez por mes: el comercio que se conecta
+ * cada tanto siempre tiene más de once meses por delante, y el permiso viejo
+ * de 7 días se cambia por el largo en el primer contacto.
+ */
+const PAID_JWT_RENEW_BELOW_MS = PAID_JWT_TTL_MS - 30 * ONE_DAY_MS;
 /** Duración de la prueba gratis autoservicio. */
 export const TRIAL_DAYS = 30;
 
 function httpError(message: string, statusCode: number): Error & { statusCode: number } {
   return Object.assign(new Error(message), { statusCode });
 }
+
+/**
+ * Firma un permiso. `expiresInSec` es su vigencia en SEGUNDOS: la decide este
+ * servicio según el tipo de licencia, no el valor por defecto del servidor.
+ */
+export type SignJwt = (payload: object, expiresInSec: number) => string;
 
 export interface ActivateResult {
   jwt: string;
@@ -67,6 +91,30 @@ export class LicenseService {
     return base;
   }
 
+  /**
+   * Vigencia (ms) del permiso que le corresponde a esta licencia. Con el
+   * comercio SUSPENDIDO el permiso es corto aunque la licencia sea paga: las
+   * versiones anteriores a la 1.18.7 no recuerdan la suspensión al reabrir sin
+   * conexión, y con un permiso de un año en la mano la esquivarían un año
+   * entero. Con el corto quedan como hasta ahora (a lo sumo 7 días). Al
+   * regularizar, el primer heartbeat le devuelve el permiso largo.
+   */
+  static jwtTtlMsFor(license: Pick<License, 'kind'>, suspended = false): number {
+    return license.kind === 'trial' || suspended ? TRIAL_JWT_TTL_MS : PAID_JWT_TTL_MS;
+  }
+
+  /** Firma el permiso de `license` con la vigencia que le corresponde. */
+  private static firmar(
+    license: License,
+    tenant: Tenant,
+    signJwt: SignJwt,
+    suspended = false,
+  ): { jwt: string; expiresAt: number } {
+    const ttlMs = LicenseService.jwtTtlMsFor(license, suspended);
+    const jwt = signJwt(LicenseService.jwtPayloadFor(license, tenant), Math.floor(ttlMs / 1000));
+    return { jwt, expiresAt: Date.now() + ttlMs };
+  }
+
   /** ¿La prueba gratis de esta licencia ya venció? (falso para licencias pagas). */
   static trialExpired(license: License): boolean {
     return license.kind === 'trial' && !!license.expiresAt && license.expiresAt.getTime() <= Date.now();
@@ -81,7 +129,7 @@ export class LicenseService {
   async createTrial(
     db: CloudDatabase,
     input: TrialInput,
-    signJwt: (payload: object) => string,
+    signJwt: SignJwt,
   ): Promise<ActivateResult & { licenseKey: string; trialEndsAt: number }> {
     const machineId = input.machineId.trim();
     const [prev] = await db
@@ -131,10 +179,10 @@ export class LicenseService {
       .returning();
     if (!license) throw httpError('No se pudo crear la licencia de prueba.', 500);
 
-    const jwt = signJwt(LicenseService.jwtPayloadFor(license, tenant));
+    const firmado = LicenseService.firmar(license, tenant, signJwt);
     return {
-      jwt,
-      expiresAt: Date.now() + SEVEN_DAYS_MS,
+      jwt: firmado.jwt,
+      expiresAt: firmado.expiresAt,
       plan: tenant.plan,
       tenantName: tenant.companyName,
       licenseKey,
@@ -143,14 +191,15 @@ export class LicenseService {
   }
 
   /**
-   * Activa una licencia: la vincula a `machineId` y devuelve un JWT (7 días).
+   * Activa una licencia: la vincula a `machineId` y devuelve un JWT (un año
+   * si es paga, 7 días si es una prueba).
    * Lanza errores con `statusCode` según el caso (404/403/409).
    */
   async activateLicense(
     db: CloudDatabase,
     licenseKey: string,
     machineId: string,
-    signJwt: (payload: object) => string,
+    signJwt: SignJwt,
   ): Promise<ActivateResult> {
     const [license] = await db.select().from(licenses).where(eq(licenses.licenseKey, licenseKey)).limit(1);
     if (!license) throw httpError('Licencia no encontrada', 404);
@@ -197,24 +246,25 @@ export class LicenseService {
       .where(eq(licenses.id, license.id))
       .returning();
 
-    const jwt = signJwt(LicenseService.jwtPayloadFor(updated ?? license, tenant));
+    const firmado = LicenseService.firmar(updated ?? license, tenant, signJwt);
     return {
-      jwt,
-      expiresAt: Date.now() + SEVEN_DAYS_MS,
+      jwt: firmado.jwt,
+      expiresAt: firmado.expiresAt,
       plan: tenant.plan,
       tenantName: tenant.companyName,
     };
   }
 
   /**
-   * Heartbeat periódico del desktop. Actualiza `lastHeartbeat` y, si al JWT le
-   * quedan menos de 24h, devuelve uno nuevo (renovación deslizante).
+   * Heartbeat periódico del desktop. Actualiza `lastHeartbeat` y devuelve un
+   * JWT nuevo cuando al presentado le queda poco (renovación deslizante): menos
+   * de 24 h en una prueba, menos de once meses en una licencia paga.
    */
   async heartbeat(
     db: CloudDatabase,
     licenseId: string,
     currentExpMs: number,
-    signJwt: (payload: object) => string,
+    signJwt: SignJwt,
     /** `kind` que traía el JWT presentado: si difiere del de la fila (una
      *  prueba convertida a paga), se renueva YA — sin esto el desktop quedaba
      *  en sólo-lectura hasta ~6 días después de cobrar (el JWT trial recién
@@ -250,14 +300,18 @@ export class LicenseService {
     // queda en sólo-lectura (ve sus datos, no opera) y el token sigue vivo.
     const suspended = tenant.status === 'suspended' || LicenseService.trialExpired(license);
 
-    // Renovación deslizante: si al JWT le quedan <24h, emitimos uno nuevo.
-    // Cuando está suspendido renovamos siempre para mantener vivo el token
-    // (la app sigue abierta en sólo-lectura). Y si el kind del JWT quedó
+    // Renovación deslizante: si al JWT le queda poco, emitimos uno nuevo. En
+    // una prueba, «poco» son 24 h. En una licencia paga, menos de once meses:
+    // así el permiso de 7 días de las versiones anteriores se cambia por el
+    // de un año en el primer contacto, y el de un año se refresca una vez por
+    // mes. Cuando está suspendido renovamos siempre para mantener vivo el
+    // token (la app sigue abierta en sólo-lectura). Y si el kind del JWT quedó
     // desactualizado (prueba convertida a paga), renovamos YA: es lo que
     // desbloquea la app del cliente en el próximo contacto tras el cobro.
     const jwtDesactualizado = (jwtKind === 'trial') !== (license.kind === 'trial');
-    if (suspended || jwtDesactualizado || currentExpMs - Date.now() < ONE_DAY_MS) {
-      const jwt = signJwt(LicenseService.jwtPayloadFor(license, tenant));
+    const renovarDebajoDe = license.kind === 'trial' ? ONE_DAY_MS : PAID_JWT_RENEW_BELOW_MS;
+    if (suspended || jwtDesactualizado || currentExpMs - Date.now() < renovarDebajoDe) {
+      const { jwt } = LicenseService.firmar(license, tenant, signJwt, suspended);
       return suspended ? { jwt, suspended: true } : { jwt };
     }
     return { jwt: null };

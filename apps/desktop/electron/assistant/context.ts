@@ -52,6 +52,7 @@ const PAGE_TO_AREA: Record<string, string> = {
   estadisticas: 'precios-conta-estad',
   'precios-actualizar': 'precios-conta-estad',
   'precios-historial': 'precios-conta-estad',
+  'precios-listas': 'precios-conta-estad',
 
   'acerca-de': 'licencia',
 };
