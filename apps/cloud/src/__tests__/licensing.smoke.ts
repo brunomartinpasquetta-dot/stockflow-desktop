@@ -34,9 +34,23 @@ function check(label: string, ok: boolean, detail?: unknown): void {
   }
 }
 
+/** Días de vigencia que le quedan a un permiso (según su `exp`). */
+function diasDeVigencia(jwt: string | null | undefined): number {
+  const cuerpo = JSON.parse(Buffer.from((jwt ?? '..').split('.')[1] ?? '', 'base64url').toString() || '{}') as { exp?: number };
+  return typeof cuerpo.exp === 'number' ? (cuerpo.exp * 1000 - Date.now()) / 86_400_000 : NaN;
+}
+const cerca = (valor: number, esperado: number): boolean => Math.abs(valor - esperado) < 0.01;
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const migrationDir = path.resolve(here, '..', '..', '..', '..', 'packages', 'db', 'migrations', 'cloud');
-const MIGRATIONS = ['0000_cloud_init.sql', '0001_licenses_quota.sql', '0002_trial_licenses.sql'];
+// TODAS las migraciones del cloud, en orden. Faltaba la 0003 (app_version) y la
+// batería entera fallaba en el primer INSERT desde que se agregó la columna.
+const MIGRATIONS = [
+  '0000_cloud_init.sql',
+  '0001_licenses_quota.sql',
+  '0002_trial_licenses.sql',
+  '0003_license_app_version.sql',
+];
 
 async function main(): Promise<void> {
   const pg = new PGlite();
@@ -73,9 +87,12 @@ async function main(): Promise<void> {
     payload: { licenseKey: 'SF-TEST-AAAA-BBBB-CCCC', machineId: 'machine-1' },
   });
   check('activate machine-1 → 200', r1.statusCode === 200, r1.statusCode);
-  const body1 = r1.json() as { jwt?: string };
+  const body1 = r1.json() as { jwt?: string; expiresAt?: number };
   const jwt1 = body1.jwt ?? '';
   check('activate devuelve jwt con 3 segmentos', jwt1.split('.').length === 3, jwt1.slice(0, 12));
+  // 1.18.7 — una licencia PAGA no puede depender de conectarse cada semana.
+  check('licencia paga: el permiso dura un año (no 7 días)', cerca(diasDeVigencia(jwt1), 365), diasDeVigencia(jwt1));
+  check('licencia paga: expiresAt de la respuesta = un año', cerca(((body1.expiresAt ?? 0) - Date.now()) / 86_400_000, 365), body1.expiresAt);
 
   // --- activate (machine-2) → 409 ---
   const r2 = await app.inject({
@@ -101,6 +118,66 @@ async function main(): Promise<void> {
     headers: { authorization: `Bearer ${jwtForHb}` },
   });
   check('heartbeat con auth → 200', r4.statusCode === 200, r4.statusCode);
+  check('heartbeat con un permiso de un año recién emitido → no renueva (jwt:null)', (r4.json() as { jwt?: string | null }).jwt === null, r4.body);
+
+  // --- 1.18.7: renovación de la licencia PAGA ---
+  {
+    const [lic] = await cloudDb.select().from(licenses).where(eq(licenses.licenseKey, 'SF-TEST-AAAA-BBBB-CCCC')).limit(1);
+    if (!lic) throw new Error('no está la licencia de prueba');
+    const carga = { sub: lic.id, tid: lic.tenantId, plan: 'pro', lk: lic.licenseKey };
+    const latir = async (jwt: string): Promise<{ status: number; jwt?: string | null; suspended?: boolean }> => {
+      const r = await app.inject({ method: 'POST', url: '/api/licenses/heartbeat', headers: { authorization: `Bearer ${jwt}` } });
+      return { status: r.statusCode, ...(r.statusCode === 200 ? (r.json() as { jwt?: string | null; suspended?: boolean }) : {}) };
+    };
+    // El permiso de 7 días que tienen hoy las PC (emitido por el servidor anterior).
+    const viejo = app.jwt.sign(carga, { expiresIn: '7d' });
+    check('permiso anterior: dura 7 días', cerca(diasDeVigencia(viejo), 7), diasDeVigencia(viejo));
+    const hbViejo = await latir(viejo);
+    check('permiso de 7 días → el PRIMER heartbeat lo cambia por el de un año', hbViejo.status === 200 && cerca(diasDeVigencia(hbViejo.jwt), 365), JSON.stringify(hbViejo).slice(0, 80));
+    // Casi vencido (como antes, con menos de 24 h también renueva).
+    const hbCasi = await latir(app.jwt.sign(carga, { expiresIn: '2h' }));
+    check('permiso con 2 h de vida → renueva a un año', cerca(diasDeVigencia(hbCasi.jwt), 365), diasDeVigencia(hbCasi.jwt));
+    // Un permiso de un año se refresca una vez por mes.
+    const hb340 = await latir(app.jwt.sign(carga, { expiresIn: '340d' }));
+    check('permiso con 340 días → todavía no renueva', hb340.status === 200 && hb340.jwt === null, JSON.stringify(hb340).slice(0, 80));
+    const hb330 = await latir(app.jwt.sign(carga, { expiresIn: '330d' }));
+    check('permiso con 330 días (más de un mes de uso) → renueva a un año', cerca(diasDeVigencia(hb330.jwt), 365), diasDeVigencia(hb330.jwt));
+
+    // --- El corte por falta de pago NO depende del vencimiento del permiso ---
+    // Suspendida: el heartbeat avisa (sólo lectura) y la clave no re-activa.
+    await cloudDb.update(tenants).set({ status: 'suspended' }).where(eq(tenants.id, tenant.id));
+    const hbSusp = await latir(jwtForHb);
+    check('comercio suspendido + permiso de un año → heartbeat avisa suspended:true', hbSusp.status === 200 && hbSusp.suspended === true, JSON.stringify(hbSusp).slice(0, 60));
+    // Suspendido: el permiso que se le devuelve es CORTO (7 días), no de un año.
+    // Una versión vieja, que no recuerda la suspensión al reabrir sin conexión,
+    // no puede esquivarla más de 7 días (igual que hasta ahora).
+    check('comercio suspendido → el permiso devuelto es de 7 días, no de un año', cerca(diasDeVigencia(hbSusp.jwt), 7), diasDeVigencia(hbSusp.jwt));
+    const actSusp = await app.inject({ method: 'POST', url: '/api/licenses/activate', payload: { licenseKey: 'SF-TEST-AAAA-BBBB-CCCC', machineId: 'machine-1' } });
+    check('comercio suspendido → la clave no re-activa (403)', actSusp.statusCode === 403, actSusp.statusCode);
+    await cloudDb.update(tenants).set({ status: 'active' }).where(eq(tenants.id, tenant.id));
+    const hbVuelve = await latir(jwtForHb);
+    check('comercio regularizado → heartbeat sin suspended', hbVuelve.status === 200 && hbVuelve.suspended !== true, JSON.stringify(hbVuelve).slice(0, 60));
+    // Regularizado: la PC vuelve con el permiso corto que recibió suspendida y
+    // el primer heartbeat le devuelve el de un año.
+    const hbTrasPagar = await latir(hbSusp.jwt ?? '');
+    check('regularizado: el permiso corto se cambia por el de un año en el primer heartbeat', hbTrasPagar.status === 200 && hbTrasPagar.suspended !== true && cerca(diasDeVigencia(hbTrasPagar.jwt), 365), JSON.stringify(hbTrasPagar).slice(0, 60));
+    // Revocada: el heartbeat da 401 aunque el permiso tenga un año, y la clave da 403.
+    await cloudDb.update(licenses).set({ status: 'revoked' }).where(eq(licenses.id, lic.id));
+    const hbRev = await latir(jwtForHb);
+    check('licencia revocada + permiso de un año → heartbeat 401', hbRev.status === 401, hbRev.status);
+    const actRev = await app.inject({ method: 'POST', url: '/api/licenses/activate', payload: { licenseKey: 'SF-TEST-AAAA-BBBB-CCCC', machineId: 'machine-1' } });
+    check('licencia revocada → la clave no re-activa (403)', actRev.statusCode === 403, actRev.statusCode);
+    await cloudDb.update(licenses).set({ status: 'active' }).where(eq(licenses.id, lic.id));
+    // Suscripción cancelada: mismo trato que revocada.
+    await cloudDb.update(tenants).set({ status: 'cancelled' }).where(eq(tenants.id, tenant.id));
+    const hbCanc = await latir(jwtForHb);
+    check('suscripción cancelada → heartbeat 401', hbCanc.status === 401, hbCanc.status);
+    const actCanc = await app.inject({ method: 'POST', url: '/api/licenses/activate', payload: { licenseKey: 'SF-TEST-AAAA-BBBB-CCCC', machineId: 'machine-1' } });
+    check('suscripción cancelada → la clave no re-activa (403)', actCanc.statusCode === 403, actCanc.statusCode);
+    await cloudDb.update(tenants).set({ status: 'active' }).where(eq(tenants.id, tenant.id));
+    const hbFinal = await latir(jwtForHb);
+    check('todo en regla otra vez → heartbeat 200', hbFinal.status === 200 && hbFinal.suspended !== true, JSON.stringify(hbFinal).slice(0, 60));
+  }
   const [licAfterHb] = await cloudDb.select().from(licenses).where(eq(licenses.tenantId, tenant.id)).limit(1);
   check('heartbeat actualizó lastHeartbeat', licAfterHb?.lastHeartbeat instanceof Date, licAfterHb?.lastHeartbeat);
 
@@ -208,8 +285,12 @@ async function main(): Promise<void> {
     payload: { machineId: 'trial-machine-1', companyName: 'Kiosco Demo', fullName: 'Ana Prueba', phone: '342 5551234' },
   });
   check('trial máquina virgen → 200', tr1.statusCode === 200, tr1.body);
-  const trBody = tr1.json() as { jwt?: string; licenseKey?: string; trialEndsAt?: number; plan?: string };
+  const trBody = tr1.json() as { jwt?: string; licenseKey?: string; trialEndsAt?: number; plan?: string; expiresAt?: number };
   check('trial devuelve jwt', (trBody.jwt ?? '').split('.').length === 3, trBody.jwt?.slice(0, 12));
+  // La prueba NO cambia: permiso corto, el fin real va en texp (y firmar antes
+  // permisos de un año no le cambió la vigencia).
+  check('trial: el permiso sigue durando 7 días', cerca(diasDeVigencia(trBody.jwt), 7), diasDeVigencia(trBody.jwt));
+  check('trial: expiresAt de la respuesta = 7 días', cerca(((trBody.expiresAt ?? 0) - Date.now()) / 86_400_000, 7), trBody.expiresAt);
   check('trial devuelve licenseKey SF-…', /^SF-/.test(trBody.licenseKey ?? ''), trBody.licenseKey);
   const days = trBody.trialEndsAt ? (trBody.trialEndsAt - Date.now()) / 86_400_000 : 0;
   check('trialEndsAt ≈ 30 días', days > 29 && days < 31, days);
@@ -256,6 +337,7 @@ async function main(): Promise<void> {
   });
   check('heartbeat trial vigente → 200', hb1.statusCode === 200, hb1.statusCode);
   check('heartbeat trial vigente sin suspended', (hb1.json() as { suspended?: boolean }).suspended !== true, hb1.body);
+  check('heartbeat trial con 7 días de vida → no renueva (jwt:null, sin cambios)', (hb1.json() as { jwt?: string | null }).jwt === null, hb1.body);
 
   // --- trial VENCIDO → heartbeat responde suspended:true (solo lectura) ---
   await cloudDb
@@ -271,6 +353,7 @@ async function main(): Promise<void> {
   const hb2Body = hb2.json() as { suspended?: boolean; jwt?: string };
   check('heartbeat trial vencido → suspended:true', hb2Body.suspended === true, hb2.body);
   check('heartbeat trial vencido renueva jwt (app abierta en solo-lectura)', (hb2Body.jwt ?? '').split('.').length === 3, hb2Body.jwt?.slice(0, 12));
+  check('heartbeat trial vencido: el permiso renovado sigue siendo de 7 días', cerca(diasDeVigencia(hb2Body.jwt), 7), diasDeVigencia(hb2Body.jwt));
 
   // --- re-activate de trial vencido (re-activación silenciosa del desktop) → 200 con texp pasado ---
   const tr5 = await app.inject({
@@ -305,6 +388,7 @@ async function main(): Promise<void> {
     Buffer.from((hb3Body.jwt ?? '..').split('.')[1]!, 'base64url').toString(),
   ) as { kind?: string; texp?: number };
   check('convertida: jwt limpio, sin kind ni texp', hb3Payload.kind === undefined && hb3Payload.texp === undefined, JSON.stringify(hb3Payload));
+  check('convertida a paga: el permiso nuevo ya dura un año', cerca(diasDeVigencia(hb3Body.jwt), 365), diasDeVigencia(hb3Body.jwt));
 
   await app.close();
   await pg.close();
