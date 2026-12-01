@@ -584,7 +584,8 @@
      ],
      "tips": [
       "El Excel incluye todas las columnas: código, descripción, marca, familia, proveedor, precios, IVA, stock, notas",
-      "El PDF se ordena por código y muestra código, descripción, familia, precio de venta y stock",
+      "Excel y PDF exportan lo que está en pantalla: con una familia, una marca o una búsqueda puestas, sale sólo eso. Para exportar todo, quitar los filtros",
+      "El PDF muestra código, descripción, familia, las tres listas de precios y stock, en hoja apaisada",
       "Usá Excel para hacer backups periódicos de tu catálogo",
       "Podés compartir el PDF como lista de precios con clientes"
      ]

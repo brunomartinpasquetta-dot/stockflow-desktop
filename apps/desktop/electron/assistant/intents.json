@@ -1754,13 +1754,13 @@
       "sacar los articulos a una planilla",
       "descargar la lista de precios en excel"
      ],
-     "answer": "En la barra de botones de la pantalla de Artículos tenés tres opciones: 'Excel' te baja una planilla con todo, 'PDF' arma un documento prolijo (ideal como lista de precios) e 'Imprimir' manda la vista directo a la impresora.",
+     "answer": "En la barra de botones de la pantalla de Artículos tenés tres opciones: 'Excel' baja una planilla con todas las columnas, 'PDF' arma un documento prolijo con las tres listas de precios e 'Imprimir' manda la vista directo a la impresora.",
      "steps": [
       "Abrí la pantalla de Artículos (F1) y mirá la barra de botones de arriba.",
-      "Hacé clic en 'Excel': se guarda una planilla con todos tus productos y todas las columnas (código, descripción, marca, familia, proveedor, precios, IVA, stock, notas). El archivo se llama articulos- más la fecha de hoy.",
-      "Hacé clic en 'PDF': se arma un documento con código, descripción, familia, precio de venta y stock, listo para compartir como lista de precios.",
+      "Hacé clic en 'Excel': se guarda una planilla con los productos que están en pantalla y todas las columnas (código, descripción, marca, familia, proveedor, precios, IVA, stock, notas). El archivo se llama articulos- más la fecha de hoy.",
+      "Hacé clic en 'PDF': se arma un documento apaisado con código, descripción, familia, las tres listas de precios y stock.",
       "Hacé clic en 'Imprimir' para mandar lo que ves en pantalla directo a la impresora.",
-      "Dato: el PDF y la impresión salen con lo que estés viendo en ese momento (si buscaste algo, sale solo eso). El Excel, en cambio, siempre baja todos los artículos.",
+      "Dato: el Excel, el PDF y la impresión salen con lo que esté en pantalla en ese momento. Con una búsqueda, una marca o una familia filtrada, sale sólo eso. Para exportar todo, se quitan los filtros.",
       "Para una lista de precios lista para entregar (Lista 1, 2 o 3, sin el costo): menú 'Precios' → 'Listas de Precios'."
      ],
      "image": "articulos-listado.png"

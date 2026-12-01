@@ -656,8 +656,24 @@ export function Articulos() {
     window.print()
   }
 
+  // PDF y Excel exportan LO QUE ESTÁ EN PANTALLA (`filtered`): el buscador, la
+  // marca, la familia, el orden y el tilde de dados de baja. Hasta la 1.18.7 el
+  // Excel bajaba siempre todos los artículos aunque hubiera una familia
+  // filtrada, y el PDF traía sólo la Lista 1 (reclamo de un comercio, 30-nov-2026).
+  function avisarExportado(): void {
+    toast.success(
+      `Exportado lo que está en pantalla: ${filtered.length.toLocaleString('es-AR')} artículo${filtered.length === 1 ? '' : 's'}`,
+    )
+  }
+
   function handleExportPdf(): void {
-    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+    if (filtered.length === 0) {
+      toast.error('No hay artículos en pantalla para exportar')
+      return
+    }
+    // Apaisado: con las tres listas son siete columnas y en vertical la
+    // descripción quedaba partida en varios renglones.
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })
     const companyName = company.data?.name ?? 'Empresa'
     const today = new Date().toLocaleDateString('es-AR')
     doc.setFontSize(14)
@@ -665,12 +681,14 @@ export function Articulos() {
     doc.setFontSize(10)
     doc.text(`Fecha: ${today}`, 14, 22)
     autoTable(doc, {
-      head: [['Código', 'Descripción', 'Familia', 'P. Venta', 'Stock']],
+      head: [['Código', 'Descripción', 'Familia', 'P. Venta', 'Lista 2', 'Lista 3', 'Stock']],
       body: filtered.map((a) => [
         a.barcode,
         a.description,
         a.familyId ? (familyName.get(a.familyId) ?? '—') : '—',
         formatCurrency(a.listPrice1),
+        formatCurrency(a.listPrice2),
+        formatCurrency(a.listPrice3),
         formatQty(a.stock),
       ]),
       startY: 26,
@@ -683,11 +701,15 @@ export function Articulos() {
     doc.text(`Total: ${filtered.length} artículo(s)`, 14, finalY + 8)
     const iso = new Date().toISOString().slice(0, 10)
     doc.save(`articulos-${iso}.pdf`)
+    avisarExportado()
   }
 
   function handleExportExcel(): void {
-    const rows = [...(articles.data ?? [])]
-      .sort((a, b) => a.barcode.localeCompare(b.barcode, 'es'))
+    if (filtered.length === 0) {
+      toast.error('No hay artículos en pantalla para exportar')
+      return
+    }
+    const rows = filtered
       .map((a) => ({
         'Código': a.barcode,
         'Descripción': a.description,
@@ -710,6 +732,7 @@ export function Articulos() {
     XLSX.utils.book_append_sheet(wb, ws, 'Artículos')
     const iso = new Date().toISOString().slice(0, 10)
     XLSX.writeFile(wb, `articulos-${iso}.xlsx`)
+    avisarExportado()
   }
 
   // --------------------------------------------------------- Render
@@ -765,11 +788,11 @@ export function Articulos() {
           <Printer className="mr-1 h-4 w-4" />
           Imprimir
         </Button>
-        <Button size="sm" variant="outline" onClick={handleExportPdf} title="Exportar a PDF">
+        <Button size="sm" variant="outline" onClick={handleExportPdf} title="Exportar a PDF lo que está en pantalla, con las tres listas de precios">
           <FileText className="mr-1 h-4 w-4" />
           PDF
         </Button>
-        <Button size="sm" variant="outline" onClick={handleExportExcel} title="Exportar a Excel">
+        <Button size="sm" variant="outline" onClick={handleExportExcel} title="Exportar a Excel lo que está en pantalla">
           <FileSpreadsheet className="mr-1 h-4 w-4" />
           Excel
         </Button>
