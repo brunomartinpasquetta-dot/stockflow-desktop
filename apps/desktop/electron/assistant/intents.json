@@ -373,11 +373,11 @@
       "donde configuro los precios de cada lista",
       "poner los precios de la lista 2"
      ],
-     "answer": "Los precios de cada lista no se cargan en Clientes: se cargan producto por producto en la pantalla de Artículos. Cada artículo tiene sus casilleros 'P. Venta (Lista 1)', 'P. Lista 2' y 'P. Lista 3'.",
+     "answer": "Los precios de cada lista no se cargan en Clientes: se cargan producto por producto en la pantalla de Artículos. Cada artículo tiene sus casilleros 'Lista 1 (venta)', 'Lista 2' y 'Lista 3'.",
      "steps": [
       "Abra la pantalla de Artículos: presione F1, o haga clic en el dibujito de la cajita que dice 'Artículos' en la barra de arriba.",
       "Busque el artículo y ábralo para editar (con el botoncito del lápiz o doble clic en su fila).",
-      "En la ficha del artículo están los casilleros de precios: 'P. Venta (Lista 1)' es el precio normal, y abajo 'P. Lista 2' y 'P. Lista 3' para los otros precios (por ejemplo, el mayorista). Cargue los que use.",
+      "En la ficha del artículo están los casilleros de precios: 'Lista 1 (venta)' es el precio normal, y abajo 'Lista 2' y 'Lista 3' para los otros precios (por ejemplo, el mayorista). Cargue los que use.",
       "Guarde el artículo.",
       "Después, en la pantalla de Clientes (F6), asígnele a cada cliente qué lista le corresponde, en el casillero 'Lista de precios'.",
       "Cuando haga una venta y elija al cliente, su lista se carga sola con esos precios."
@@ -1289,10 +1289,10 @@
       "buscador de articulos",
       "ctrl f articulos"
      ],
-     "answer": "Arriba a la derecha hay un casillero que dice 'Buscar (Ctrl+F)…'. Escriba ahí y la lista se achica sola mientras tipea. Busca por código, por nombre y por marca.",
+     "answer": "Arriba, en el medio de la barra, hay un casillero ancho que dice 'Buscar por código o descripción…'. Escriba ahí y la lista se achica sola mientras tipea. Busca por código, por nombre, por marca y por familia.",
      "steps": [
       "Primero abra Artículos: apriete la tecla F1, o haga clic en el botón 'Artículos' (ícono de una caja) en la barra de íconos de arriba. Se abre la pantalla de Artículos.",
-      "En la pantalla de Artículos, haga clic en el casillero de arriba a la derecha que dice 'Buscar (Ctrl+F)…'. O presione Ctrl+F y el cursor salta solo ahí.",
+      "En la pantalla de Artículos, haga clic en el casillero ancho de arriba que dice 'Buscar por código o descripción…'. O presione Ctrl+F y el cursor salta solo ahí.",
       "Escriba una parte del código, del nombre o de la marca. No hace falta apretar nada más.",
       "La lista del medio va mostrando solamente lo que coincide, letra por letra.",
       "Si aparece 'Sin resultados para la búsqueda actual', borre lo que escribió y pruebe con menos letras.",
@@ -1390,12 +1390,12 @@
       "como pongo un precio mayorista distinto por cliente",
       "diferencia entre lista 1 lista 2 lista 3"
      ],
-     "answer": "Cada producto puede tener hasta 3 precios distintos: 'P. Venta (Lista 1)' es el normal, y 'P. Lista 2' y 'P. Lista 3' son para clientes especiales. Al vender, el sistema usa la lista que tenga asignada cada cliente.",
+     "answer": "Cada producto puede tener hasta 3 precios distintos: 'Lista 1 (venta)' es el normal, y 'Lista 2' y 'Lista 3' son para clientes especiales. Al vender, el sistema usa la lista que tenga asignada cada cliente.",
      "steps": [
       "En Artículos (F1), haga clic en el producto y toque 'Modificar'.",
-      "Complete 'P. Costo' con lo que a usted le cuesta comprarlo al proveedor.",
-      "Complete 'P. Venta (Lista 1)' con su precio normal, el que paga la mayoría de los clientes.",
-      "Si maneja otros precios (clientes con descuento, revendedores), complete 'P. Lista 2' y 'P. Lista 3'. Ojo: si un cliente tiene asignada la Lista 2 o la 3, no deje ese precio en 0, porque su venta saldría en $0.",
+      "Complete 'Costo' con lo que a usted le cuesta comprarlo al proveedor.",
+      "Complete 'Lista 1 (venta)' con su precio normal, el que paga la mayoría de los clientes.",
+      "Si maneja otros precios (clientes con descuento, revendedores), complete 'Lista 2' y 'Lista 3'. Ojo: si un cliente tiene asignada la Lista 2 o la 3, no deje ese precio en 0, porque su venta saldría en $0.",
       "Al lado de cada precio hay un casillero gris que dice 'Utilidad': le muestra solo cuánto gana (en %) comparado con el costo.",
       "Toque 'Guardar'. En Ventas, al elegir el cliente su lista se selecciona sola, y también la puede cambiar a mano en el momento."
      ],
@@ -1419,9 +1419,9 @@
      "answer": "No tiene que calcular nada: al lado de cada precio hay un casillero gris que dice 'Utilidad' y le muestra solo el porcentaje de ganancia sobre el costo.",
      "steps": [
       "En Artículos (F1), haga clic en un producto para ver sus datos abajo.",
-      "Mire al lado de 'P. Venta (Lista 1)': el casillero 'Utilidad' muestra el porcentaje, por ejemplo '50.00%'. Lo mismo pasa con Lista 2, Lista 3 y el precio mayorista.",
+      "En el grupo 'Precios', mire al lado de 'Lista 1 (venta)': el casillero 'Utilidad %' muestra el porcentaje, por ejemplo '50.00%'. Lo mismo pasa con Lista 2, Lista 3 y el precio mayorista.",
       "La cuenta que hace el sistema es: (precio menos costo) dividido el costo, por 100.",
-      "Si en 'Utilidad' ve un guion (—), es porque el 'P. Costo' está en 0: cargue el costo y el porcentaje aparece solo."
+      "Si en 'Utilidad' ve un guion (—), es porque el 'Costo' está en 0: cargue el costo y el porcentaje aparece solo."
      ],
      "image": "articulos-listado.png"
     },
@@ -1439,14 +1439,14 @@
       "p mayor",
       "precio a partir de cierta cantidad"
      ],
-     "answer": "Le pone al producto un precio rebajado ('P. Mayor') y la cantidad desde la que se aplica ('Cant. mín. mayorista'). Cuando en una venta la cantidad llega a ese mínimo, el precio se cambia solo.",
+     "answer": "Le pone al producto un precio rebajado ('Mayorista') y la cantidad desde la que se aplica ('Cantidad mínima para mayorista'). Cuando en una venta la cantidad llega a ese mínimo, el precio se cambia solo.",
      "steps": [
       "En Artículos (F1), haga clic en el producto y toque 'Modificar'.",
-      "En el casillero 'P. Mayor' escriba el precio rebajado para los que compran mucho.",
-      "En 'Cant. mín. mayorista' escriba a partir de cuántas unidades se aplica (por ejemplo 10).",
+      "En el casillero 'Mayorista' escriba el precio rebajado para los que compran mucho.",
+      "En 'Cantidad mínima para mayorista' escriba a partir de cuántas unidades se aplica (por ejemplo 10).",
       "Al lado tiene el casillero 'Utilidad', que le muestra cuánto gana también con ese precio.",
       "Toque 'Guardar'. En Ventas, cuando la cantidad del producto llega a ese mínimo, el precio se actualiza solo. Si escanea el mismo producto varias veces, las cantidades se van sumando en el mismo renglón, así que igual llega al mínimo.",
-      "Si en un producto no quiere usar precio mayorista, deje 'P. Mayor' en 0 y listo."
+      "Si en un producto no quiere usar precio mayorista, deje 'Mayorista' en 0 y listo."
      ],
      "image": "articulos-listado.png"
     },
@@ -1487,12 +1487,12 @@
       "actualizar stock",
       "ingresar existencia"
      ],
-     "answer": "En el formulario del producto hay tres casilleros: 'Stock' (lo que tiene ahora), 'Stock Mín' (cuándo avisarle para reponer) y 'Stock Ideal' (cuánto le gusta tener). Después el stock se descuenta solo con cada venta.",
+     "answer": "En el formulario del producto en el grupo 'Stock', hay tres casilleros: 'Stock actual' (lo que tiene ahora), 'Mínimo' (cuándo avisarle para reponer) e 'Ideal' (cuánto le gusta tener). Después el stock se descuenta solo con cada venta.",
      "steps": [
       "En Artículos (F1), haga clic en el producto y toque 'Modificar'.",
-      "En el casillero 'Stock' escriba cuántas unidades tiene en este momento.",
-      "En 'Stock Mín' ponga la cantidad de aviso: cuando el stock quede por debajo de ese número, en la lista se va a ver en rojo.",
-      "En 'Stock Ideal' ponga la cantidad que le gusta tener siempre en el negocio.",
+      "En el casillero 'Stock actual' escriba cuántas unidades tiene en este momento.",
+      "En 'Mínimo' ponga la cantidad de aviso: cuando el stock quede por debajo de ese número, en la lista se va a ver en rojo.",
+      "En 'Ideal' ponga la cantidad que le gusta tener siempre en el negocio.",
       "Toque 'Guardar'. Cada venta descuenta el stock sola, no hay que hacer nada.",
       "Si sale un cartel amarillo que dice 'El stock ideal es menor al mínimo — revíselo si no fue intencional', fíjese si no puso los números al revés (el mínimo siempre debería ser más chico que el ideal)."
      ],
@@ -1534,7 +1534,7 @@
       "alerta de reposicion",
       "que es el stock ideal"
      ],
-     "answer": "El 'Stock Mín' es la cantidad con la que ya conviene reponer: cuando el stock queda por debajo del mínimo, el número se pone rojo. El 'Stock Ideal' es lo que le gusta tener siempre: entre el mínimo y el ideal, el número se ve amarillo (si cargó un ideal). Si al guardar le aparece el aviso 'El stock ideal es menor al mínimo', revise que no haya puesto los números al revés.",
+     "answer": "El 'Mínimo' (stock mínimo) es la cantidad con la que ya conviene reponer: cuando el stock queda por debajo del mínimo, el número se pone rojo. El 'Ideal' (stock ideal) es lo que le gusta tener siempre: entre el mínimo y el ideal, el número se ve amarillo (si cargó un ideal). Si al guardar le aparece el aviso 'El stock ideal es menor al mínimo', revise que no haya puesto los números al revés.",
      "steps": []
     },
     {
@@ -1550,13 +1550,13 @@
       "vender aunque no haya stock",
       "la venta se bloquea por falta de stock"
      ],
-     "answer": "Sí, si tilda la opción 'Permitir vender sin stock'. Está en la pantalla 'Mi Empresa' y solo la puede tocar el administrador.",
+     "answer": "Sí, si tilda la opción 'Permitir vender aunque no haya stock'. Está en la pantalla 'Mi Empresa' y solo la puede tocar el administrador.",
      "steps": [
       "Primero abra Artículos: apriete la tecla F1, o haga clic en el botón 'Artículos' (ícono de una caja) en la barra de íconos de arriba. Se abre la pantalla de Artículos.",
       "Entre al sistema con un usuario administrador.",
       "Arriba a la izquierda, haga clic en el menú 'Archivo' y elija 'Mi Empresa'.",
-      "Busque el cuadradito para tildar que dice 'Permitir vender sin stock' y márquelo con un clic.",
-      "Toque 'Guardar' abajo. Desde ahora puede vender aunque no alcance el stock: la cantidad queda en negativo, como un faltante.",
+      "A la derecha, en 'Cómo trabaja el comercio', busque el cuadradito 'Permitir vender aunque no haya stock' y márquelo con un clic.",
+      "Toque 'Guardar cambios', abajo a la derecha. Desde ahora puede vender aunque no alcance el stock: la cantidad queda en negativo, como un faltante.",
       "Si lo destilda, pasa lo contrario: la venta se bloquea cuando falta stock."
      ],
      "image": "articulos-listado.png"
@@ -1586,7 +1586,7 @@
       "En Artículos (F1), haga clic en el producto y toque 'Modificar'.",
       "Busque el cuadradito para tildar que dice 'Se vende por peso' (está en la misma fila que los casilleros de stock) y márquelo con un clic.",
       "En el casillero 'Unidad' elija de la listita cómo lo mide: Kilogramo, Gramo, Litro o Mililitro.",
-      "En 'P. Venta (Lista 1)' ponga el precio por esa unidad. Por ejemplo, si eligió Kilogramo, ponga el precio del kilo.",
+      "En 'Lista 1 (venta)' ponga el precio por esa unidad. Por ejemplo, si eligió Kilogramo, ponga el precio del kilo.",
       "Toque 'Guardar'. En Ventas, cuando agregue ese producto, se abre la ventanita 'Peso del producto': usted ingresa el peso, toca 'Confirmar' y el total sale solo (peso × precio).",
       "Ejemplo: si el kilo está a $50 y pesa medio kilo, el sistema cobra $25."
      ],
@@ -1606,8 +1606,8 @@
      ],
      "answer": "Sí. StockFlow puede leer el peso directo de una balanza conectada a la computadora (marcas Kretz, Systel, Magris o genéricas), si la configura en 'Configuración Hardware'. Y si no tiene balanza, no pasa nada: usted escribe el peso a mano en la ventanita y listo.",
      "steps": [
-      "Entre como administrador y vaya arriba al menú 'Archivo' → 'Configuración Hardware'. Ahí hay una sección que se llama 'Balanza'.",
-      "Elija de la listita el 'Puerto serial' donde está enchufada la balanza (las balanzas que se conectan por USB también aparecen ahí), elija la marca en 'Protocolo' (Kretz, Systel, Magris o Genérico) y toque 'Guardar configuración'.",
+      "Entre como administrador y vaya arriba al menú 'Archivo' → 'Configuración Hardware'. Ahí está el recuadro 'Balanza': toque 'Configurar balanza'.",
+      "Elija de la listita el 'Puerto serial' donde está enchufada la balanza (las balanzas que se conectan por USB también aparecen ahí), elija la 'Marca' (Kretz, Systel, Magris o Genérico) y toque 'Guardar cambios', abajo a la derecha.",
       "Para ver si anda, toque el botón 'Probar lectura (5 s)': al lado tiene que aparecer el peso que marca la balanza.",
       "En Ventas, al agregar un producto marcado como 'Se vende por peso', se abre la ventanita 'Peso del producto' con el peso en vivo. Cuando el cartelito diga 'Estable', toque 'Confirmar peso'.",
       "Si no tiene balanza configurada, la misma ventanita le deja escribir el peso con el teclado: lo tipea y toca 'Confirmar'. El total se calcula igual."
@@ -1754,12 +1754,12 @@
       "sacar los articulos a una planilla",
       "descargar la lista de precios en excel"
      ],
-     "answer": "En la barra de botones de la pantalla de Artículos tiene tres opciones: 'Excel' le baja una planilla con todas las columnas, 'PDF' arma un documento prolijo con las tres listas de precios e 'Imprimir' manda la vista directo a la impresora.",
+     "answer": "En la barra de botones de la pantalla de Artículos está el botón 'Exportar', con dos opciones: 'Excel' le baja una planilla con todas las columnas y 'PDF' arma un documento prolijo con las tres listas de precios. Al lado, el botón de la impresora manda la vista directo a la impresora.",
      "steps": [
       "Abra la pantalla de Artículos (F1) y mire la barra de botones de arriba.",
-      "Haga clic en 'Excel': se guarda una planilla con los productos que están en pantalla y todas las columnas (código, descripción, marca, familia, proveedor, precios, IVA, stock, notas). El archivo se llama articulos- más la fecha de hoy.",
-      "Haga clic en 'PDF': se arma un documento apaisado con código, descripción, familia, las tres listas de precios y stock.",
-      "Haga clic en 'Imprimir' para mandar lo que ve en pantalla directo a la impresora.",
+      "Haga clic en 'Exportar' y elija 'Excel': se guarda una planilla con los productos que están en pantalla y todas las columnas (código, descripción, marca, familia, proveedor, precios, IVA, stock, notas). El archivo se llama articulos- más la fecha de hoy.",
+      "Haga clic en 'Exportar' y elija 'PDF, con las tres listas de precios': se arma un documento apaisado con código, descripción, familia, las tres listas de precios y stock.",
+      "Haga clic en el botón de la impresora, a la izquierda de 'Exportar', para mandar lo que ve en pantalla directo a la impresora.",
       "Dato: el Excel, el PDF y la impresión salen con lo que esté en pantalla en ese momento. Con una búsqueda, una marca o una familia filtrada, sale sólo eso. Para exportar todo, se quitan los filtros.",
       "Para una lista de precios lista para entregar (Lista 1, 2 o 3, sin el costo): menú 'Precios' → 'Listas de Precios'."
      ],
@@ -1778,10 +1778,10 @@
       "como cambio el orden de la lista",
       "ordenar ascendente descendente"
      ],
-     "answer": "Haga clic en el título de la columna por la que quiere ordenar ('Código', 'Detalle', 'Familia', 'P. Venta' o 'Stock') y la lista se acomoda sola. Otro clic en el mismo título y el orden se da vuelta.",
+     "answer": "Haga clic en el título de la columna por la que quiere ordenar ('Código', 'Descripción', 'Familia', 'P. Venta' o 'Stock') y la lista se acomoda sola. Otro clic en el mismo título y el orden se da vuelta.",
      "steps": [
       "Primero abra la pantalla: haga clic en el menú 'Gestión' (arriba, en la fila de palabras) y elija 'Familias'. Se abre la pantalla de Familias.",
-      "En la lista de Artículos, haga clic en el título de una columna: 'Código', 'Detalle', 'Familia', 'P. Venta' o 'Stock'. Aparece una flechita al lado del título y la lista se ordena.",
+      "En la lista de Artículos, haga clic en el título de una columna: 'Código', 'Descripción', 'Familia', 'P. Venta' o 'Stock'. Aparece una flechita al lado del título y la lista se ordena.",
       "Haga clic de nuevo en el mismo título para invertir el orden (de menor a mayor o al revés).",
       "Los números se ordenan bien: 1, 2, 10, 11 (y no 1, 10, 11, 2).",
       "Puede buscar y ordenar al mismo tiempo: el buscador de arriba a la derecha filtra y el orden se mantiene.",
@@ -1963,7 +1963,7 @@
      "answer": "El sistema no deja guardar precios ni costos en negativo (menos que cero). Si le sale ese cartel, revise que no haya quedado un signo menos o un número raro en el casillero de precio o costo. Puede dejarlo en 0, pero nunca por debajo.",
      "steps": [
       "En Artículos (F1), haga clic en el producto y toque 'Modificar'.",
-      "Revise los casilleros 'P. Costo' y 'P. Venta (Lista 1)': el que esté marcado en el cartel de error tiene un número negativo.",
+      "Revise los casilleros 'Costo' y 'Lista 1 (venta)': el que esté marcado en el cartel de error tiene un número negativo.",
       "Corríjalo por un número válido (0 o más) y toque 'Guardar'.",
       "Si no quiere cobrar todavía por ese precio, déjelo en 0 en vez de un número negativo."
      ],
@@ -1988,7 +1988,7 @@
       "En Artículos (F1), haga clic en el producto y toque 'Modificar'.",
       "Busque el casillero 'Unidad' (está en la segunda fila, al lado del IVA). Haga clic y elija de la listita: Unidad, Kilogramo, Gramo, Litro o Mililitro.",
       "Si lo va a vender pesado o medido (no de a uno entero), tilde también el cuadradito 'Se vende por peso'.",
-      "Ponga el precio en 'P. Venta (Lista 1)' según esa unidad (por ejemplo, el precio del kilo si eligió Kilogramo).",
+      "Ponga el precio en 'Lista 1 (venta)' según esa unidad (por ejemplo, el precio del kilo si eligió Kilogramo).",
       "Toque 'Guardar'."
      ],
      "image": "articulos-listado.png"
@@ -5371,7 +5371,7 @@
      "steps": [
       "Abra Compras: ahí están 'Cargar con el teléfono', 'Cargar factura (PDF)' y 'Facturas escaneadas'.",
       "En una PC sin red, la primera vez que vincule un teléfono, si Windows pregunta por el Firewall, permita el acceso en redes privadas.",
-      "Si quiere ver cómo lee esta PC, o usar 'Mejorar lectura' (opcional), entre a Configuración → pestaña 'Lectura de facturas'."
+      "Si quiere ver cómo lee esta PC, o usar 'Mejorar lectura' (opcional), entre a Configuración → 'Lectura de facturas'."
      ],
      "image": "compras-principal.png",
      "action": {
@@ -5597,8 +5597,8 @@
      ],
      "answer": "Es un lector opcional con inteligencia artificial, más preciso para facturas difíciles (letra muy chica, mal impresas, con tablas complicadas). El lector normal, el del sistema (Windows o Mac), lee cada hoja en segundos sin descargar nada y alcanza para la mayoría de las facturas. 'Mejorar lectura' necesita Ollama instalado (se instala desde Configuración → 'Flowy con IA', sin necesidad de activar a Flowy) y una descarga única de 1,6 GB; cada hoja puede demorar varios minutos según la computadora, pero se lee de fondo: puede seguir trabajando y el sistema avisa cuando la factura está lista. Viene apagada y se elige en Configuración → 'Lectura de facturas' → 'Mejorar lectura'. Nada sale a internet ni se descarga solo: la lectura se hace en la PC. Las facturas en PDF con texto no la necesitan: se leen exactas sin ningún lector.",
      "steps": [
-      "Configuración → pestaña 'Lectura de facturas'.",
-      "Tilde 'Mejorar lectura'. Si 'Ollama' dice 'Ausente', instálelo desde la pestaña 'Flowy con IA' y vuelva.",
+      "Configuración → 'Lectura de facturas'.",
+      "Tilde 'Mejorar lectura'. Si 'Ollama' dice 'Ausente', instálelo desde 'Flowy con IA' y vuelva.",
       "Presione 'Descargar lector (1,6 GB)' y espere a que 'Lectura mejorada' diga 'Descargado'. Con conexión lenta puede tardar bastante; mientras tanto se sigue leyendo con el lector del sistema.",
       "Para volver al lector rápido, destilde 'Mejorar lectura'."
      ],
@@ -6664,7 +6664,7 @@
      "answer": "El ticket puede salir en el rollo chiquito de caja (térmico, de 58 u 80 milímetros) o en una hoja A4 común, más formal. Eso se elige una sola vez en la Configuración, y después todos los tickets salen así.",
      "steps": [
       "Haga clic en 'Configuración' (el botón del engranaje, al final de la barra de íconos de arriba).",
-      "Entre a la pestaña 'Hardware'. Ahí está el recuadro 'Impresora'.",
+      "Entre a 'Impresora y balanza', en la lista de la izquierda. Ahí está el recuadro 'Impresora de tickets'.",
       "Elija el tamaño de papel en el desplegable: '58 mm (térmica)' u '80 mm (térmica)' si usa rollo de caja, o 'A4 (oficina)' si imprime en hoja común.",
       "Use el botón 'Probar impresión' para ver cómo queda antes de vender.",
       "Desde ahí, todos los tickets de Ventas van a salir en ese formato."
@@ -6686,8 +6686,8 @@
      ],
      "answer": "Cuando la impresora de tickets está bien configurada, el ticket sale directo, sin preguntarle nada. Si cada vez le aparece la ventana de la computadora para elegir impresora, es que está activada la opción de imprimir con diálogo, o hubo un problema al imprimir directo.",
      "steps": [
-      "Vaya a 'Configuración' (el engranaje de la barra de arriba), pestaña 'Hardware', recuadro 'Impresora'.",
-      "Revise que esté elegida su impresora de tickets y que el cuadradito 'Imprimir con diálogo del sistema' esté SIN tildar.",
+      "Vaya a 'Configuración' (el engranaje de la barra de arriba), sección 'Impresora y balanza', recuadro 'Impresora de tickets'.",
+      "Revise que esté elegida su impresora de tickets y que en 'Al confirmar una venta' esté marcado 'Imprimir el ticket directo'.",
       "Pruebe con el botón 'Probar impresión': si sale sola, ya quedó.",
       "Si aparece la ventana de todas formas, puede ser que la impresora esté apagada o desconectada: el sistema le muestra esa ventana para que el ticket salga igual por otra impresora."
      ],
@@ -10364,7 +10364,7 @@
      "steps": [
       "Primero abra Configuración: haga clic en el botón 'Configuración' (ícono de un engranaje) en la barra de íconos de arriba.",
       "Mire la barra de botones grandes con dibujitos que está arriba de la pantalla. El último botón de la derecha tiene una ruedita y dice 'Configuración'. Haga clic ahí (no tiene tecla rápida).",
-      "Se abre la pantalla 'Configuración' con 5 pestañas arriba: 'Hardware' (impresora y balanza), 'Backup' (copias de seguridad), 'LAN' (varias cajas en red), 'Actualizaciones' y 'General' (datos de la empresa, medios de pago, usuarios e importar stock).",
+      "Se abre la pantalla 'Configuración' con una lista a la izquierda, en cuatro grupos: 'Mi comercio' (datos de la empresa, medios de pago, usuarios e importar desde Excel), 'Esta computadora' (impresora y balanza, varias cajas en red, copias de seguridad y apariencia), 'Servicios' (catálogo web, acceso remoto, lectura de facturas y Flowy con IA) y 'Sistema' (actualizaciones y mantenimiento).",
       "Haga clic en la pestaña que necesite y abajo aparecen sus opciones.",
       "Si el botón 'Configuración' se ve gris y no responde, es porque su usuario no es Administrador. Pídale a la persona administradora que entre con su usuario."
      ]
@@ -10394,13 +10394,13 @@
      ],
      "answer": "Los datos de su negocio (nombre, CUIT, dirección, teléfono) se cargan en la pantalla 'Mi Empresa'. Esos datos después salen impresos en los tickets y comprobantes.",
      "steps": [
-      "Arriba de todo, a la izquierda, haga clic en el menú 'Archivo' y después en 'Mi Empresa'. (Otro camino: botón 'Configuración' de la ruedita, pestaña 'General', y clic en 'Datos de la empresa').",
-      "Se abre la pantalla 'Mi Empresa' con un recuadro que dice 'Datos de la empresa'.",
+      "Arriba de todo, a la izquierda, haga clic en el menú 'Archivo' y después en 'Mi Empresa'. (Otro camino: botón 'Configuración' de la ruedita y, en la lista de la izquierda, 'Datos de la empresa').",
+      "Se abre la pantalla 'Mi Empresa'. A la izquierda está el recuadro 'Datos de la empresa'.",
       "En 'Nombre / Razón social' escriba el nombre de su negocio. Este campo es obligatorio: si lo deja vacío, al guardar aparece un cartel rojo que dice 'El nombre de la empresa es obligatorio'.",
       "Complete 'Domicilio' con la dirección del local.",
       "En 'CUIT' escriba su número con guiones, como muestra el ejemplo gris del campo: 30-12345678-3.",
-      "Complete 'Ingresos Brutos', 'Teléfono' y 'Email' si los tiene (no son obligatorios).",
-      "Baje hasta el final de la pantalla y haga clic en el botón 'Guardar', abajo a la derecha.",
+      "Complete 'Ingresos Brutos', 'Teléfono' y 'Correo electrónico' si los tiene (no son obligatorios).",
+      "Haga clic en 'Guardar cambios', abajo a la derecha. El botón está siempre a la vista y, a su izquierda, dice cuántos cambios hay sin guardar.",
       "Va a ver un cartelito que dice 'Datos de la empresa guardados'. Listo: esos datos ya salen en los próximos tickets."
      ]
     },
@@ -10419,13 +10419,13 @@
       "configuracion de precios",
       "el sistema suma el iva"
      ],
-     "answer": "En la pantalla 'Mi Empresa', en el recuadro 'Configuración de precios', usted elige cómo carga sus precios: con el IVA ya incluido (lo normal si vende al público) o sin IVA para que el sistema lo sume al vender (venta entre empresas).",
+     "answer": "En la pantalla 'Mi Empresa', en el recuadro 'Cómo trabaja el comercio', usted elige cómo carga sus precios: con el IVA ya incluido (lo normal si vende al público) o sin IVA para que el sistema lo sume al vender (venta entre empresas).",
      "steps": [
       "Haga clic en el menú 'Archivo' (arriba a la izquierda) y después en 'Mi Empresa'.",
-      "Baje hasta el recuadro que dice 'Configuración de precios'. Va a ver dos opciones grandes, una arriba de la otra.",
-      "Si vende al público (kiosco, despensa, ferretería), haga clic en la primera: 'Precios con IVA incluido (recomendado para venta al consumidor final)'. La opción elegida queda marcada con un puntito.",
-      "Si factura a otras empresas con IVA aparte, haga clic en la segunda: 'Precios netos + IVA aparte (para venta entre empresas)'.",
-      "Haga clic en el botón 'Guardar', abajo a la derecha.",
+      "A la derecha, en el recuadro 'Cómo trabaja el comercio', busque 'Los precios de los artículos se cargan'. Hay dos botones: 'Con IVA incluido' y 'Sin IVA (netos)'.",
+      "Si vende al público (kiosco, despensa, ferretería), haga clic en 'Con IVA incluido'. La opción elegida queda en azul y debajo se explica qué significa.",
+      "Si factura a otras empresas con IVA aparte, haga clic en 'Sin IVA (netos)'.",
+      "Haga clic en 'Guardar cambios', abajo a la derecha.",
       "Si cambió de opción, se abre una ventanita que dice 'Cambiar el modo de precios' y le avisa que esto afecta solo a los comprobantes NUEVOS (los viejos quedan como estaban). Haga clic en 'Continuar' para confirmar, o en 'Cancelar' si se arrepintió.",
       "Va a ver el cartelito 'Datos de la empresa guardados'."
      ]
@@ -10444,12 +10444,12 @@
       "habilitar venta sin stock",
       "no me deja vender porque no hay stock"
      ],
-     "answer": "Hay un cuadradito para tildar que se llama 'Permitir vender sin stock', en la pantalla 'Mi Empresa'. Si está tildado, puede vender aunque figure que no queda mercadería (el stock queda en negativo, como faltante). Si está destildado, StockFlow frena la venta cuando falta stock.",
+     "answer": "Hay un cuadradito para tildar que se llama 'Permitir vender aunque no haya stock', en la pantalla 'Mi Empresa'. Si está tildado, puede vender aunque figure que no queda mercadería (el stock queda en negativo, como faltante). Si está destildado, StockFlow frena la venta cuando falta stock.",
      "steps": [
       "Haga clic en el menú 'Archivo' (arriba a la izquierda) y después en 'Mi Empresa'.",
-      "Baje hasta el recuadro 'Configuración de precios'. Abajo de las opciones de IVA hay un cuadradito con el texto 'Permitir vender sin stock'.",
+      "A la derecha, en el recuadro 'Cómo trabaja el comercio', debajo de las opciones de IVA, hay un cuadradito con el texto 'Permitir vender aunque no haya stock'.",
       "Haga clic en el cuadradito para tildarlo (permitir) o destildarlo (bloquear la venta cuando no hay stock).",
-      "Haga clic en el botón 'Guardar', abajo a la derecha.",
+      "Haga clic en 'Guardar cambios', abajo a la derecha.",
       "Va a ver el cartelito 'Datos de la empresa guardados'. Desde ese momento las ventas se comportan según lo que eligió."
      ]
     },
@@ -10469,17 +10469,17 @@
       "conectar la impresora",
       "no me aparece la impresora"
      ],
-     "answer": "La impresora se elige en Configuración, pestaña 'Hardware', en el recuadro 'Impresora'. Usted elige su impresora de una lista, el ancho del papel, guarda y hace una prueba. Si la impresora está bien puesta en la computadora, los tickets salen solos, sin preguntar nada.",
+     "answer": "La impresora se elige en Configuración, sección 'Impresora y balanza', en el recuadro 'Impresora de tickets'. Usted elige su impresora de una lista, el ancho del papel, guarda y hace una prueba. Si la impresora está bien puesta en la computadora, los tickets salen solos, sin preguntar nada.",
      "steps": [
-      "Haga clic en el botón 'Configuración' (la ruedita, el último de la barra de íconos grandes de arriba). La pantalla ya se abre en la pestaña 'Hardware'.",
+      "Haga clic en el botón 'Configuración' (la ruedita, el último de la barra de íconos grandes de arriba). La pantalla ya se abre en 'Impresora y balanza'.",
       "Mire el primer recuadro, que dice 'Impresora'.",
       "En 'Impresora del sistema' haga clic en la lista desplegable (dice '— seleccione una impresora —') y elija la suya. La que la computadora usa siempre aparece con '(predeterminada)' al lado.",
       "Si su impresora no aparece en la lista, primero hay que instalarla en la computadora (Preferencias del sistema → Impresoras). Después vuelva acá y haga clic en la palabrita azul 'refrescar' que está a la derecha, arriba de la lista.",
       "En 'Ancho de papel' elija: '58 mm (térmica)' si usa rollo finito, '80 mm (térmica)' si el rollo es ancho, o 'A4 (oficina)' si imprime en hojas comunes.",
-      "Haga clic en el botón 'Guardar configuración'. Va a ver un cartelito que dice 'Configuración de impresora guardada'.",
+      "Haga clic en 'Guardar cambios', abajo a la derecha (siempre está a la vista y dice cuántos cambios hay sin guardar). Va a ver un cartelito que dice 'Configuración de impresora guardada'.",
       "Si eligió papel térmico, abajo de la lista aparece un cartelito verde que dice 'Impresión directa activa' con el nombre de su impresora: significa que los tickets van a salir solos, sin ventanas.",
       "Haga clic en 'Probar impresión'. Tiene que salir un ticket de prueba que termina diciendo '¡Funciona!'.",
-      "Si no sale nada, tilde el cuadradito 'Imprimir con diálogo del sistema', guarde de nuevo y pruebe otra vez: ahora se abre la ventana de imprimir de la computadora, que es la opción más segura."
+      "Si no sale nada, en 'Al confirmar una venta' elija 'Preguntar antes de imprimir', guarde de nuevo y pruebe otra vez: ahora se abre la ventana de imprimir de la computadora, que es la opción más segura."
      ],
      "image": "config-hardware-printer.png",
      "action": {
@@ -10500,12 +10500,12 @@
       "activar impresion automatica de ticket",
       "el ticket sale solo"
      ],
-     "answer": "Hay un cuadradito que dice 'Imprimir ticket automáticamente al confirmar venta'. Si lo destilda, la venta se guarda igual pero no imprime nada; cuando necesite el ticket, lo imprime a mano desde la pantalla de Ventas con 'Imprimir último ticket'.",
+     "answer": "En Configuración, la pregunta 'Al confirmar una venta' tiene la opción 'No imprimir'. Con esa opción, la venta se guarda igual pero no imprime nada; cuando necesite el ticket, lo imprime a mano desde la pantalla de Ventas con 'Imprimir último ticket'.",
      "steps": [
-      "Haga clic en el botón 'Configuración' (la ruedita, al final de la barra de íconos de arriba). Ya se abre en la pestaña 'Hardware'.",
-      "En el recuadro 'Impresora', busque el cuadradito 'Imprimir ticket automáticamente al confirmar venta'.",
-      "Haga clic para destildarlo (no imprime solo) o tildarlo (imprime en cada venta).",
-      "Haga clic en 'Guardar configuración'. Va a ver el cartelito 'Configuración de impresora guardada'.",
+      "Haga clic en el botón 'Configuración' (la ruedita, al final de la barra de íconos de arriba). Ya se abre en 'Impresora y balanza'.",
+      "En el recuadro 'Impresora de tickets', busque la pregunta 'Al confirmar una venta'.",
+      "Elija 'No imprimir' (no imprime solo), 'Imprimir el ticket directo' (imprime en cada venta) o 'Preguntar antes de imprimir' (abre el cuadro de impresión).",
+      "Haga clic en 'Guardar cambios', abajo a la derecha. Va a ver el cartelito 'Configuración de impresora guardada'.",
       "Cuando quiera un ticket puntual, vaya a la pantalla de Ventas (presione F5, o haga clic en el botón del carrito que dice 'Ventas' en la barra de arriba) y use 'Imprimir último ticket'. Desde ahí también se puede volver a activar o desactivar la impresión automática."
      ],
      "image": "config-hardware-printer.png"
@@ -10526,9 +10526,9 @@
      ],
      "answer": "Hay un cuadradito para que el cajón del dinero se abra solo cada vez que cobra en efectivo (si su impresora tiene el cajón conectado). También hay un botón 'Abrir cajón' para abrirlo a mano cuando quiera.",
      "steps": [
-      "Haga clic en el botón 'Configuración' (la ruedita, al final de la barra de íconos de arriba). Se abre en la pestaña 'Hardware'.",
-      "En el recuadro 'Impresora', busque el cuadradito que dice 'Abrir cajón monedero automáticamente al confirmar venta efectivo' y haga clic para tildarlo.",
-      "Haga clic en 'Guardar configuración'. Va a ver el cartelito 'Configuración de impresora guardada'.",
+      "Haga clic en el botón 'Configuración' (la ruedita, al final de la barra de íconos de arriba). Se abre en 'Impresora y balanza'.",
+      "En el recuadro 'Cajón de dinero', tilde 'Abrir al cobrar una venta en efectivo'.",
+      "Haga clic en 'Guardar cambios', abajo a la derecha. Va a ver el cartelito 'Configuración de impresora guardada'.",
       "Para probarlo ya mismo, haga clic en el botón 'Abrir cajón' (está al lado de 'Probar impresión'). Si todo anda bien, el cajón se abre y aparece el cartelito 'Cajón abierto'.",
       "Si sale un cartel rojo que dice 'No se pudo abrir el cajón', revise que el cajón esté enchufado a la impresora (va conectado con un cable a la impresora térmica, no a la computadora)."
      ],
@@ -10549,13 +10549,13 @@
       "test de ticket",
       "revisar la impresora"
      ],
-     "answer": "En el recuadro 'Impresora' hay dos botones que le ayudan: 'Probar impresión' saca un ticket de prueba, y 'Diagnóstico de impresión' le muestra en pantalla qué impresoras ve la computadora, para verificar los nombres sin adivinar.",
+     "answer": "En el recuadro 'Impresora de tickets' hay dos botones que le ayudan: 'Probar impresión' saca un ticket de prueba, y 'Diagnóstico' le muestra en pantalla qué impresoras ve la computadora, para verificar los nombres sin adivinar.",
      "steps": [
-      "Haga clic en el botón 'Configuración' (la ruedita, al final de la barra de íconos de arriba). Se abre en la pestaña 'Hardware', recuadro 'Impresora'.",
-      "Importante: la prueba usa lo que está GUARDADO. Si acaba de cambiar algo, primero haga clic en 'Guardar configuración'.",
+      "Haga clic en el botón 'Configuración' (la ruedita, al final de la barra de íconos de arriba). Se abre en 'Impresora y balanza', recuadro 'Impresora de tickets'.",
+      "Importante: la prueba usa lo que está GUARDADO. Si acaba de cambiar algo, primero haga clic en 'Guardar cambios': con cambios sin guardar, el sistema le pide guardarlos antes de probar.",
       "Haga clic en 'Probar impresión'. Debería salir un ticket que dice 'STOCKFLOW', 'Test de impresión', la fecha, letras con acentos y al final '¡Funciona!'.",
       "Si aparece un avisito amarillo que dice 'ESC/POS no respondió; abro el diálogo del sistema', no se asuste: StockFlow abre la ventana de imprimir de la computadora para que salga igual.",
-      "Si quiere ver qué impresoras detecta la computadora, haga clic en 'Diagnóstico de impresión'. Abajo aparece un recuadro con el detalle (dice 'Ejecutando diagnóstico…' mientras trabaja).",
+      "Si quiere ver qué impresoras detecta la computadora, haga clic en 'Diagnóstico'. Abajo aparece un recuadro con el detalle (dice 'Ejecutando diagnóstico…' mientras trabaja).",
       "Si llama a soporte, haga clic en el botoncito 'Copiar' que está arriba de ese recuadro: copia todo el diagnóstico para que lo pegue en un WhatsApp o mail. Va a ver el cartelito 'Diagnóstico copiado'."
      ],
      "image": "config-hardware-printer.png"
@@ -10575,17 +10575,17 @@
       "la balanza no lee",
       "pesar con la balanza"
      ],
-     "answer": "Si tiene una balanza conectada por USB, se configura en Configuración, pestaña 'Hardware', recuadro 'Balanza'. Usted elige el puerto, la velocidad y la marca (protocolo), usted guarda y hace una prueba de lectura. Después StockFlow toma el peso solo, sin que lo escriba.",
+     "answer": "Si tiene una balanza conectada por USB, se configura en Configuración, sección 'Impresora y balanza', recuadro 'Balanza'. Usted elige el puerto, la velocidad y la marca (protocolo), usted guarda y hace una prueba de lectura. Después StockFlow toma el peso solo, sin que lo escriba.",
      "steps": [
       "Primero abra la pantalla: haga clic en el menú 'Archivo' (arriba, en la fila de palabras) y elija 'Configuración Hardware'. Se abre la configuración de impresora y hardware.",
       "Enchufe la balanza a la computadora con el cable USB.",
-      "Haga clic en el botón 'Configuración' (la ruedita, al final de la barra de íconos de arriba). Se abre en la pestaña 'Hardware'. Baje hasta el recuadro 'Balanza'.",
+      "Haga clic en el botón 'Configuración' (la ruedita, al final de la barra de íconos de arriba). Se abre en 'Impresora y balanza'. En el recuadro 'Balanza', a la derecha, toque 'Configurar balanza'.",
       "En 'Puerto serial' haga clic en la lista (dice '— seleccione —') y elija el puerto de la balanza. Si la lista está vacía, escríbalo a mano en el campo de abajo (el ejemplo gris muestra: /dev/tty.usbserial-XYZ; en Windows suele ser COM3). Si no aparece nada, falta instalar el driver USB de la balanza.",
-      "Si el puerto no aparece en la lista, haga clic en el botón 'Guardar configuración' recién después de escribirlo: el sistema valida que el campo del puerto no esté vacío. Si lo deja en blanco sale el cartel rojo 'Tiene que indicar el puerto serial'.",
-      "En 'Velocidad (baud rate)' deje 9600, que es lo que usan casi todas. Cámbielo solo si el manual de su balanza dice otro número.",
-      "En 'Protocolo' elija la marca de su balanza: 'Kretz', 'Systel', 'Magris' o 'Genérico' si no está en la lista.",
-      "En 'Modo' elija 'A pedido (consultar al pesar)', que es lo recomendado. La otra opción es 'Continuo (emite siempre)'.",
-      "Haga clic en 'Guardar configuración'. Va a ver el cartelito 'Configuración de balanza guardada'. Si le sale un cartel rojo 'Tiene que indicar el puerto serial', es que falta elegir el puerto en el paso 3.",
+      "Si el puerto no aparece en la lista, escríbalo a mano antes de guardar: el sistema valida que el campo del puerto no esté vacío. Si lo deja en blanco sale el cartel rojo 'Falta indicar el puerto serial'.",
+      "En 'Velocidad (baudios)' deje 9600, que es lo que usan casi todas. Cámbielo solo si el manual de su balanza dice otro número.",
+      "En 'Marca' elija la de su balanza: 'Kretz', 'Systel', 'Magris' o 'Genérico' si no está en la lista.",
+      "En 'Cómo envía el peso' elija 'A pedido (se consulta al pesar)', que es lo recomendado. La otra opción es 'Continuo (emite siempre)'.",
+      "Haga clic en 'Guardar cambios', abajo a la derecha. Va a ver el cartelito 'Configuración de balanza guardada'. Si le sale un cartel rojo 'Falta indicar el puerto serial', es que falta elegir el puerto.",
       "Ponga algo arriba de la balanza y haga clic en 'Probar lectura (5 s)'. Durante 5 segundos, al lado del botón va apareciendo el peso, por ejemplo: '1.5 kg (estable)'. Si dice '(no estable)', espere a que la aguja se quede quieta."
      ],
      "image": "config-hardware-printer.png",
@@ -10610,14 +10610,14 @@
       "no quiero perder mis datos",
       "hacer una copia ahora"
      ],
-     "answer": "El backup es una copia de seguridad de todos sus datos, por si algo le pasa a la computadora. StockFlow puede hacerla solo cada vez que cierra la caja o cierra el programa. Se configura en Configuración, pestaña 'Backup'.",
+     "answer": "El backup es una copia de seguridad de todos sus datos, por si algo le pasa a la computadora. StockFlow puede hacerla solo cada vez que cierra la caja o cierra el programa. Se configura en Configuración, sección 'Copias de seguridad'.",
      "steps": [
       "Haga clic en el botón 'Configuración' (la ruedita, al final de la barra de íconos de arriba).",
-      "Arriba, haga clic en la pestaña 'Backup'. Va a ver el recuadro 'Backup automático'.",
+      "En la lista de la izquierda, haga clic en 'Copias de seguridad'. Va a ver el recuadro 'Backup automático'.",
       "Tilde el cuadradito 'Crear backup automático al cerrar caja' (recomendado: así se copia todos los días).",
       "Tilde también 'Crear backup automático al cerrar la aplicación' si quiere doble seguridad.",
       "En 'Carpeta de destino' escriba la carpeta donde se guardan las copias. Lo mejor es una carpeta que se suba sola a internet, como Dropbox, Google Drive o OneDrive: así, si se rompe la computadora, la copia está a salvo.",
-      "Haga clic en el botón 'Guardar'. Va a ver el cartelito 'Configuración de backup guardada'.",
+      "Haga clic en 'Guardar cambios', abajo a la derecha. Va a ver el cartelito 'Configuración de backup guardada'.",
       "Si quiere una copia ya mismo, haga clic en 'Crear backup ahora'. Va a ver el cartelito 'Backup creado' y el archivo aparece abajo, en la lista 'Backups existentes', con su nombre, tamaño y fecha."
      ],
      "action": {
@@ -10647,9 +10647,9 @@
       "meter de nuevo el respaldo",
       "restaurar la base de datos"
      ],
-     "answer": "Restaurar un backup significa volver todos los datos a como estaban el día de esa copia. Ojo: reemplaza TODO lo que hay ahora, así que úselo solo si de verdad lo necesita. Se hace desde Configuración, pestaña 'Backup'.",
+     "answer": "Restaurar un backup significa volver todos los datos a como estaban el día de esa copia. Ojo: reemplaza TODO lo que hay ahora, así que úselo solo si de verdad lo necesita. Se hace desde Configuración, sección 'Copias de seguridad'.",
      "steps": [
-      "Haga clic en el botón 'Configuración' (la ruedita, al final de la barra de íconos de arriba) y después en la pestaña 'Backup'.",
+      "Haga clic en el botón 'Configuración' (la ruedita, al final de la barra de íconos de arriba) y después en 'Copias de seguridad', en la lista de la izquierda.",
       "Abajo del todo está la lista 'Backups existentes', con columnas 'Archivo', 'Tamaño' y 'Fecha'. Busque la copia del día al que quiere volver (guíese por la fecha).",
       "En esa fila, a la derecha, haga clic en el botón 'Restaurar'.",
       "Se abre una ventanita que dice 'Restaurar backup' y le avisa que va a reemplazar la base de datos actual y que después tiene que cerrar y volver a abrir StockFlow. Si está seguro, haga clic en 'Restaurar'. Si no, en 'Cancelar'.",
@@ -10677,19 +10677,19 @@
       "tener stockflow en dos compus",
       "otra computadora con el mismo sistema"
      ],
-     "answer": "Puede usar StockFlow en varias computadoras a la vez: una es la principal (Servidor) y las otras se conectan a ella (Cliente). Todas ven lo mismo al instante: stock, precios, clientes y la caja. Se arma en Configuración, pestaña 'LAN', primero en la PC principal y después en las otras.",
+     "answer": "Puede usar StockFlow en varias computadoras a la vez: una es la principal (Servidor) y las otras se conectan a ella (Cliente). Todas ven lo mismo al instante: stock, precios, clientes y la caja. Se arma en Configuración, sección 'Varias cajas en red', primero en la PC principal y después en las otras.",
      "steps": [
       "Primero abra la pantalla: haga clic en el menú 'Archivo' (arriba, en la fila de palabras) y elija 'Configuración LAN'. Se abre la configuración de red (LAN).",
-      "En la computadora PRINCIPAL: haga clic en el botón 'Configuración' (la ruedita) y después en la pestaña 'LAN'. Va a ver el recuadro 'Modo multi-caja (LAN)'.",
-      "En 'Modo de operación' hay tres opciones: 'PC única' (trabaja sola, sin red), 'Servidor' (es la caja principal) y 'Cliente' (se conecta a otra). En la principal, haga clic en 'Servidor'.",
+      "En la computadora PRINCIPAL: haga clic en el botón 'Configuración' (la ruedita) y después en 'Varias cajas en red', en la lista de la izquierda. Va a ver el recuadro 'Cómo trabaja esta computadora'.",
+      "Hay tres opciones: 'PC única' (trabaja sola, sin red), 'Servidor (caja principal)' y 'Cliente (caja adicional)', que se conecta a la principal. En la principal, haga clic en 'Servidor'.",
       "Deje el 'Puerto' como está (7777) y en 'PIN de seguridad' haga clic en el botón 'Generar': le crea un número de 6 cifras. Anótelo en un papel, lo va a necesitar en las otras computadoras.",
       "Abajo va a ver un textito con la 'IP local' de esta computadora (algo como 192.168.1.100). Anótela también.",
-      "Haga clic en 'Guardar y reiniciar'. Va a ver 'Configuración LAN guardada. Reiniciando…' y StockFlow se cierra y se abre solo.",
-      "Ahora en la OTRA computadora: entre a Configuración > pestaña 'LAN' y haga clic en 'Cliente'.",
+      "Haga clic en 'Guardar y reiniciar', abajo a la derecha. Va a ver 'Configuración de red guardada. Reiniciando…' y StockFlow se cierra y se abre solo.",
+      "Ahora en la OTRA computadora: entre a Configuración > 'Varias cajas en red' y haga clic en 'Cliente'.",
       "Haga clic en el botón 'Buscar' (al lado del campo 'IP del servidor'): StockFlow busca solo la PC principal en la red. Si la encuentra, aparece un cartelito 'Encontrado' y llena los datos solos. Si dice 'No se encontró ningún servidor StockFlow en la red', escriba a mano la IP que anotó.",
       "En 'PIN de seguridad' escriba el número de 6 cifras que anotó.",
       "Haga clic en 'Probar conexión'. Si todo está bien, al lado aparece 'Conectado' con los milisegundos. Si dice 'Sin conexión', revise que las dos computadoras estén en el mismo WiFi o cable de red.",
-      "Haga clic en 'Guardar y reiniciar'. Cuando vuelva a abrir, esta caja ya trabaja conectada a la principal."
+      "Haga clic en 'Guardar y reiniciar', abajo a la derecha. Cuando vuelva a abrir, esta caja ya trabaja conectada a la principal."
      ]
     },
     {
@@ -10712,7 +10712,7 @@
       "Primero revise lo básico: que la computadora principal (el Servidor) esté prendida y con StockFlow abierto.",
       "Revise que las dos computadoras estén en la misma red: mismo WiFi o mismo cable de red (router).",
       "Cuando la conexión vuelve, la caja secundaria se reconecta sola y puede vender de nuevo.",
-      "Si quiere verificar la conexión, en la caja secundaria vaya a Configuración > pestaña 'LAN' y haga clic en 'Probar conexión': tiene que decir 'Conectado'.",
+      "Si quiere verificar la conexión, en la caja secundaria vaya a Configuración > 'Varias cajas en red' y haga clic en 'Probar conexión': tiene que decir 'Conectado'.",
       "Recuerde: todas las cajas ven la MISMA caja de dinero. Si abre la caja en una, las demás la ven abierta."
      ]
     },
@@ -10740,7 +10740,7 @@
      ],
      "answer": "StockFlow se fija solo si hay una versión nueva y la descarga mientras trabaja. Cuando está lista, aparece el botón 'Cerrar e instalar': lo toca, el programa se cierra y se actualiza, y después lo abre usted desde el ícono. También puede buscar a mano cuando quiera.",
      "steps": [
-      "Haga clic en el botón 'Configuración' (la ruedita, al final de la barra de íconos de arriba) y después en la pestaña 'Actualizaciones'.",
+      "Haga clic en el botón 'Configuración' (la ruedita, al final de la barra de íconos de arriba) y después en 'Actualizaciones', en la lista de la izquierda.",
       "Ahí usted ve su 'Versión actual' escrita en el recuadro.",
       "Deje tildado el cuadradito 'Verificar actualizaciones automáticamente' (recomendado, así siempre tiene las mejoras).",
       "Para buscar a mano, haga clic en 'Buscar actualizaciones ahora'. Al lado aparece un textito: 'Verificando…' y después 'Esta es la última versión' si no hay nada nuevo, o 'Hay una versión nueva' si hay una (se descarga sola).",
@@ -10775,7 +10775,7 @@
      ],
      "answer": "Los medios de pago son las formas en que cobra: efectivo, transferencia, tarjetas, Mercado Pago, cheque. Vienen algunos ya cargados y puede agregar los suyos con el botón 'Nuevo medio'. Cada uno puede tener su comisión.",
      "steps": [
-      "Haga clic en el botón 'Configuración' (la ruedita), después en la pestaña 'General', y ahí haga clic en 'Medios de pago'. (Otro camino: menú 'Gestión' arriba > 'Medios de Pago').",
+      "Haga clic en el botón 'Configuración' (la ruedita), después, en la lista de la izquierda, en 'Medios de pago'. (Otro camino: menú 'Gestión' arriba > 'Medios de Pago').",
       "Va a ver la lista de medios con columnas 'Orden', 'Nombre', 'Tipo', 'Comisión %', 'Efectivo físico' y 'Estado'.",
       "Para agregar uno, haga clic en el botón 'Nuevo medio', arriba a la derecha. Se abre una ventanita que dice 'Nuevo medio de pago'.",
       "En 'Nombre' escriba cómo lo quiere ver al cobrar (por ejemplo: 'Tarjeta Naranja').",
@@ -10818,7 +10818,7 @@
      "answer": "La comisión es lo que la tarjeta o el banco le descuenta a usted por cada cobro. Se la pone a cada medio de pago y StockFlow la calcula solo: el cliente paga el precio normal, y en sus reportes ve cuánto se fue en comisiones. Ejemplo: usted vende $100 con tarjeta al 3%, le quedan $97 y $3 son comisión.",
      "steps": [
       "Primero abra Configuración: haga clic en el botón 'Configuración' (ícono de un engranaje) en la barra de íconos de arriba.",
-      "El porcentaje se carga una sola vez: en Configuración > pestaña 'General' > 'Medios de pago', edite el medio (doble clic en la fila) y complete el campo 'Comisión %'.",
+      "El porcentaje se carga una sola vez: en Configuración > 'Medios de pago', edite el medio (doble clic en la fila) y complete el campo 'Comisión %'.",
       "Después usted vende normal: en la venta usted elige ese medio de pago y listo, no tiene que calcular nada.",
       "StockFlow resta la comisión solo, al momento de registrar la venta.",
       "En los reportes y en el arqueo de caja va a ver un renglón aparte que muestra cuánto fue comisión de cada medio."
@@ -11109,10 +11109,9 @@
       "cargar mercaderia masiva desde excel",
       "como paso el excel al sistema"
      ],
-     "answer": "Quédese tranquilo, no tiene que cargar producto por producto: StockFlow importa su planilla de una. Se entra desde Configuración, pestaña General.",
+     "answer": "Quédese tranquilo, no tiene que cargar producto por producto: StockFlow importa su planilla de una. Se entra desde Configuración, con 'Importar desde Excel', en la lista de la izquierda.",
      "steps": [
-      "Haga clic en el botón 'Configuración' (la ruedita, al final de la barra de íconos grandes de arriba) y después en la pestaña 'General'.",
-      "Haga clic en 'Importar stock desde Excel'. Se abre la pantalla de importación.",
+      "Haga clic en el botón 'Configuración' (la ruedita, al final de la barra de íconos grandes de arriba) y, en la lista de la izquierda, en 'Importar desde Excel'. Se abre la pantalla de importación.",
       "Siga los pasos que le muestra la pantalla para elegir su archivo de Excel y decirle qué columna es cada dato (nombre, precio, stock, etc.).",
       "Revise la vista previa antes de confirmar: así se asegura de que cada columna quedó en su lugar.",
       "Confirme la importación. Los artículos quedan cargados y ya los ve en la pantalla de Artículos.",
@@ -11141,7 +11140,7 @@
      ],
      "answer": "Esa tilde marca si la plata de ese medio entra físicamente al cajón, así el arqueo de caja cuadra bien. Solo un medio de tipo 'Efectivo' puede llevarla.",
      "steps": [
-      "Haga clic en el botón 'Configuración' (la ruedita), pestaña 'General', y clic en 'Medios de pago'. (Otro camino: menú 'Gestión' > 'Medios de Pago').",
+      "Haga clic en el botón 'Configuración' (la ruedita), y, en la lista de la izquierda, clic en 'Medios de pago'. (Otro camino: menú 'Gestión' > 'Medios de Pago').",
       "Haga doble clic en el medio para abrir 'Editar medio de pago'.",
       "Busque el cuadradito 'Afecta el arqueo de efectivo físico (sólo para \"Efectivo\")'. Tíldelo solo en el medio que sea plata de verdad en el cajón (Efectivo).",
       "Deje esa tilde APAGADA en transferencias, tarjetas y Mercado Pago: esa plata no está en el cajón, va al banco, así que no tiene que sumar al arqueo físico.",
@@ -11168,9 +11167,9 @@
      ],
      "answer": "Si ya no quiere la red, pone la caja en modo 'PC única' y listo: vuelve a trabajar sola con sus propios datos.",
      "steps": [
-      "Primero abra la pantalla: haga clic en el menú 'Archivo' (arriba, en la fila de palabras) y elija 'Configuración LAN'. (Otro camino: botón 'Configuración' de la ruedita > pestaña 'LAN').",
-      "En 'Modo de operación', haga clic en la primera opción: 'PC única' (dice 'Esta PC trabaja sola, sin red').",
-      "Haga clic en 'Guardar y reiniciar'. Va a ver 'Configuración LAN guardada. Reiniciando…' y StockFlow se cierra y se abre solo.",
+      "Primero abra la pantalla: haga clic en el menú 'Archivo' (arriba, en la fila de palabras) y elija 'Configuración LAN'. (Otro camino: botón 'Configuración' de la ruedita > 'Varias cajas en red').",
+      "En 'Cómo trabaja esta computadora', haga clic en la primera opción: 'PC única' (dice 'Esta PC trabaja sola, sin red').",
+      "Haga clic en 'Guardar y reiniciar', abajo a la derecha. Va a ver 'Configuración de red guardada. Reiniciando…' y StockFlow se cierra y se abre solo.",
       "Ojo importante: si esta computadora era un 'Cliente', al volver a 'PC única' deja de ver los datos de la principal y pasa a usar los suyos propios. Los datos compartidos siguen guardados en la computadora que era el Servidor.",
       "Si la que pone en 'PC única' era el Servidor, avise a las otras cajas: van a quedar sin conexión hasta que también las pases a 'PC única' o a otro servidor."
      ]
@@ -11194,13 +11193,13 @@
       "quiero arrancar limpio",
       "poner stock en 0"
      ],
-     "answer": "Puede dejar el sistema listo para empezar a operar de cero SIN perder sus clientes, proveedores, artículos, precios ni las cuentas corrientes con sus deudas. Está en Configuración → pestaña 'Mantenimiento' (solo Administrador). Borra las ventas y compras de contado, las devoluciones de esas operaciones, las cajas diarias y la Caja General (saldo a $0), y pone el stock de todos los artículos en 0. Las ventas/compras que tienen cuenta corriente NO se borran (para no romper las deudas). Antes de borrar, StockFlow hace un backup automático por si necesita volver atrás.",
+     "answer": "Puede dejar el sistema listo para empezar a operar de cero SIN perder sus clientes, proveedores, artículos, precios ni las cuentas corrientes con sus deudas. Está en Configuración → 'Mantenimiento' (solo Administrador). Borra las ventas y compras de contado, las devoluciones de esas operaciones, las cajas diarias y la Caja General (saldo a $0), y pone el stock de todos los artículos en 0. Las ventas/compras que tienen cuenta corriente NO se borran (para no romper las deudas). Antes de borrar, StockFlow hace un backup automático por si necesita volver atrás.",
      "steps": [
       "Entre como Administrador y abra Configuración (ícono de la ruedita).",
-      "Haga clic en la pestaña 'Mantenimiento' (solo la ve el Administrador).",
+      "En la lista de la izquierda, haga clic en 'Mantenimiento' (solo lo ve el Administrador).",
       "Lea qué se borra y qué se conserva. Toque el botón rojo 'Reiniciar datos operativos'.",
       "Ingrese su contraseña de administrador para confirmar y toque 'Reiniciar todo'.",
-      "StockFlow crea un backup automático y deja las ventas/caja/stock en cero. Si se arrepiente, restaure ese backup desde Configuración → Backup."
+      "StockFlow crea un backup automático y deja las ventas/caja/stock en cero. Si se arrepiente, restaure ese backup desde Configuración → Copias de seguridad."
      ]
     },
     {
@@ -11247,7 +11246,7 @@
      ],
      "answer": "Con el Acceso remoto: se activa en la PC principal del local y después usted entra desde la tablet o el celular con el navegador, con su mismo usuario y contraseña. No hay que abrir puertos ni instalar nada en la tablet, y queda activado aunque el sistema se actualice. Desde ahí usted hace todo lo que haría en el local salvo vender y abrir o cerrar la caja (ver '¿Qué se puede hacer desde el acceso remoto?').",
      "steps": [
-      "En la PC principal: Configuración → pestaña 'Acceso remoto'.",
+      "En la PC principal: Configuración → 'Acceso remoto'.",
       "Presione 'Activar acceso remoto'. En unos segundos aparece la dirección del comercio y un código QR.",
       "Escanee el QR con la cámara de la tablet o el celular.",
       "Entre con su usuario y contraseña de StockFlow."
@@ -11290,7 +11289,7 @@
      "steps": [
       "Si un botón no aparece y en su lugar hay un recuadro ámbar, es una de esas acciones: se hace desde una PC del local.",
       "Para vender o abrir/cerrar la caja, use una terminal del local (la tablet no reemplaza una caja).",
-      "Para bajar un respaldo: Configuración → Backup → 'Descargar' al lado del respaldo."
+      "Para bajar un respaldo: Configuración → Copias de seguridad → 'Descargar' al lado del respaldo."
      ]
     },
     {
@@ -11305,9 +11304,9 @@
       "poner todos los articulos en la pagina web",
       "catalogo duplicados"
      ],
-     "answer": "En Mi Empresa → Catálogo web → 'Cargar todos los artículos'. Primero le muestra qué va a pasar: lo que ya existe en el catálogo se vincula (conserva nombre, foto y categoría), lo que falta se crea visible en la categoría de su familia, y lo dudoso queda 'a revisar' para no duplicar. Usted confirma y listo. El precio y el stock los manda siempre StockFlow.",
+     "answer": "En Configuración → Catálogo web → 'Cargar todos los artículos'. Primero le muestra qué va a pasar: lo que ya existe en el catálogo se vincula (conserva nombre, foto y categoría), lo que falta se crea visible en la categoría de su familia, y lo dudoso queda 'a revisar' para no duplicar. Usted confirma y listo. El precio y el stock los manda siempre StockFlow.",
      "steps": [
-      "Mi Empresa → Catálogo web → 'Cargar todos los artículos'.",
+      "Configuración → Catálogo web → 'Cargar todos los artículos'.",
       "Mire el resumen (con 'Ver' usted ve cada lista).",
       "Presione 'Cargar N artículos' y espere sin cerrar la ventana."
      ]
@@ -11351,7 +11350,7 @@
      ],
      "answer": "Se hace una sola vez, en la PC servidor (o en la única PC), desde Configuración. Hace falta internet sólo para las descargas; después funciona sin conexión.",
      "steps": [
-      "Abra Configuración y entre a la pestaña 'Flowy con IA'.",
+      "Abra Configuración y entre a 'Flowy con IA', en la lista de la izquierda.",
       "Tilde el casillero 'IA': el rótulo pasa a 'IA: Activada'.",
       "Si dice 'Ollama: No instalado', toque 'Instalar Ollama'. Se descarga el instalador oficial (alrededor de 1,5 GB) y se instala solo, sin preguntar nada. Espere a que diga 'Ollama: Instalado'.",
       "Cuando diga 'Ollama: Instalado', toque 'Descargar modelos' y espere a que termine. Son dos: uno chico (340 MB) y el que redacta las respuestas (1,9 GB).",
@@ -11394,7 +11393,7 @@
      ],
      "answer": "Casi siempre es que Ollama no está abierto o que falta terminar una descarga. Mientras tanto Flowy sigue respondiendo como siempre, así que no se pierde nada.",
      "steps": [
-      "Abra Configuración → pestaña 'Flowy con IA' y fíjese qué dice cada renglón.",
+      "Abra Configuración → 'Flowy con IA' y fíjese qué dice cada renglón.",
       "Si dice 'Ollama: No instalado' pero ya lo instaló, abra 'Ollama' desde el menú Inicio de Windows (queda un ícono de una llama al lado del reloj) y vuelva a la pestaña.",
       "Si dice 'Modelos: Faltan descargar', toque 'Descargar modelos'. Si la descarga se cortó, vuelva a tocarlo: sigue desde donde quedó.",
       "Si dice 'Preparación: En curso', espere a que termine.",
@@ -11773,15 +11772,15 @@
       "tengo que remarcar todo como hago",
       "aumento general de precios"
      ],
-     "answer": "Con esta pantalla usted cambia el precio de muchos artículos de una sola vez (por ejemplo, subir todo un 15%). Es en 2 pasos y sin riesgo: usted marca los artículos con el tilde, define el cambio abajo y toca 'Ver y aplicar cambios' — el sistema SIEMPRE le muestra el antes y el después para que confirme.",
+     "answer": "Con esta pantalla usted cambia el precio de muchos artículos de una sola vez (por ejemplo, subir todo un 15%). Es en 2 pasos y sin riesgo: a la izquierda usted marca los artículos, a la derecha define el cambio y toca 'Ver los cambios antes de aplicar'. El sistema SIEMPRE le muestra el antes y el después para que confirme.",
      "steps": [
       "En la barra de menú de arriba, haga clic en 'Precios' y después en 'Actualización Masiva'. Se abre la pantalla con la lista de todos los artículos.",
-      "Si quiere cambiar solo algunos, use el buscador de arriba ('Buscar por código, marca, familia, proveedor…') o el filtro de marcas.",
-      "Paso 1: marque con el tilde (☑) los artículos que quiera actualizar. Para marcar todos los de la lista, tilde el cuadradito de arriba de todo.",
-      "Abajo de la pantalla está el panel del cambio (siempre visible; le va guiando). En 'Campo:' tilde qué precios tocar: 'Costo', 'Venta (L1)', 'L2', 'L3' o 'Mayor'. Puede tildar varios a la vez.",
-      "En 'Modo:' elija: 'Porcentaje (%)' (sube o baja un porcentaje), 'Monto fijo ($ más/menos)' (suma o resta pesos) o 'Precio exacto (=$)' (deja el precio en un número exacto).",
-      "Con porcentaje o monto, en 'Dirección:' marque '⬆ Aumentar' o '⬇ Bajar'. Escriba el número en 'Valor:' (acepta coma, ej: 10,5) y si quiere elija un 'Redondeo:'.",
-      "Toque el botón 'Ver y aplicar cambios'. Se abre una ventana con cada artículo y su precio ANTES y DESPUÉS — todavía no se guarda nada.",
+      "Si quiere cambiar solo algunos, use el buscador de arriba ('Buscar por código, descripción, marca, familia…') o el botón 'Filtros'.",
+      "Paso 1, a la izquierda: haga clic en cada artículo que quiera actualizar (se marca con el tilde ☑). Para marcarlos a todos, tilde 'Seleccionar todos los filtrados'. La lista muestra los primeros 300; con 'Mostrar todos' se ven todos.",
+      "Paso 2, a la derecha: está el panel '2. Qué cambio aplicar' (siempre visible). En 'Precio a cambiar' elija qué precios tocar: 'Costo', 'Lista 1', 'Lista 2', 'Lista 3' o 'Mayorista'. Puede elegir varios a la vez.",
+      "En 'Cómo' elija: 'Porcentaje' (sube o baja un porcentaje), 'Monto fijo' (suma o resta pesos) o 'Precio exacto' (deja el precio en un número exacto).",
+      "Con porcentaje o monto, en 'Sentido' elija 'Aumentar' o 'Bajar'. Escriba el número en 'Valor' (acepta coma, ej: 10,5) y, si quiere, elija un 'Redondeo'. Debajo, una frase le resume qué se va a cambiar.",
+      "Toque el botón 'Ver los cambios antes de aplicar'. Se abre una ventana con cada artículo y su precio ANTES y DESPUÉS. Todavía no se guarda nada.",
       "Revise y toque 'Confirmar y aplicar X cambio(s)'. La lista se actualiza al instante y todo queda registrado en el Historial de precios."
      ],
      "image": "contabilidad-resumen.png"
@@ -11800,13 +11799,13 @@
       "subir por porcentaje o por monto",
       "como bajo los precios un 10"
      ],
-     "answer": "Son las tres formas de cambiar precios en 'Actualización Masiva'. 'Porcentaje (%)' sube o baja un porcentaje (usted pone 15 y cambia 15%). 'Monto fijo ($ más/menos)' suma o resta pesos (usted pone 500 y suma o resta $500 según la Dirección). 'Precio exacto (=$)' deja el precio exactamente en el número que escriba.",
+     "answer": "Son las tres formas de cambiar precios en 'Actualización Masiva'. 'Porcentaje' sube o baja un porcentaje (usted pone 15 y cambia 15%). 'Monto fijo' suma o resta pesos (usted pone 500 y suma o resta $500 según el Sentido). 'Precio exacto' deja el precio exactamente en el número que escriba.",
      "steps": [
       "Abra la pantalla: haga clic en el menú 'Precios' (arriba) y elija 'Actualización Masiva'.",
-      "En el panel de abajo, busque donde dice 'Modo:' y marque el circulito de la opción que quiera: 'Porcentaje (%)', 'Monto fijo ($ más/menos)' o 'Precio exacto (=$)'.",
-      "Con porcentaje o monto fijo, al lado aparece 'Dirección:': elija '⬆ Aumentar' o '⬇ Bajar'.",
-      "Con 'Precio exacto (=$)' no hay dirección: el precio queda en el número que escriba en 'Valor:'.",
-      "Escriba el 'Valor:' (acepta coma: 10,5) y toque 'Ver y aplicar cambios' para ver el antes y el después antes de confirmar."
+      "En el panel de la derecha, busque donde dice 'Cómo' y elija la opción que quiera: 'Porcentaje', 'Monto fijo' o 'Precio exacto'.",
+      "Con porcentaje o monto fijo, debajo aparece 'Sentido': elija 'Aumentar' o 'Bajar'.",
+      "Con 'Precio exacto' no hay sentido: el precio queda en el número que escriba en 'Precio nuevo'.",
+      "Escriba el 'Valor' (acepta coma: 10,5) y toque 'Ver los cambios antes de aplicar' para ver el antes y el después antes de confirmar."
      ],
      "image": "contabilidad-resumen.png"
     },
@@ -11823,13 +11822,13 @@
       "redondeo de precios",
       "que no queden precios con centavos"
      ],
-     "answer": "En el panel de abajo de 'Actualización de Precios' hay una lista que dice 'Redondeo:'. Ahí usted elige cómo quiere que quede el número final para que no queden precios feos con centavos.",
+     "answer": "En el panel de la derecha de 'Actualizar Precios' hay una lista que dice 'Redondeo'. Ahí usted elige cómo quiere que quede el número final para que no queden precios feos con centavos.",
      "steps": [
       "Primero abra la pantalla: haga clic en el menú 'Precios' (arriba, en la fila de palabras) y elija 'Actualización Masiva'. Se abre la Actualización Masiva de precios.",
-      "En el panel de abajo, busque donde dice 'Redondeo:'.",
+      "En el panel de la derecha, busque donde dice 'Redondeo'.",
       "Haga clic en la listita y elija una opción: 'Sin redondeo', 'Múltiplo de $10', 'Múltiplo de $50', 'Múltiplo de $100' o 'Terminado en 99'.",
       "El redondeo se hace DESPUÉS de la cuenta. Ejemplo: si el cálculo da $105,50 y eligió 'Múltiplo de $10', el precio queda en $110.",
-      "Haga clic en 'Ver y aplicar cambios' para ver los precios ya redondeados antes de aplicar."
+      "Haga clic en 'Ver los cambios antes de aplicar' para ver los precios ya redondeados."
      ],
      "image": "contabilidad-resumen.png"
     },
@@ -11845,12 +11844,12 @@
       "tildar varios campos de precio",
       "puedo tocar todas las listas de precio de una"
      ],
-     "answer": "Sí. En el panel de abajo, donde dice 'Campo:', puede tildar varios cuadraditos a la vez: 'Costo', 'Venta (L1)', 'L2', 'L3' y 'Mayor'. La misma regla se aplica a todos los que tilde.",
+     "answer": "Sí. En el panel de la derecha, donde dice 'Precio a cambiar', puede elegir varios a la vez: 'Costo', 'Lista 1', 'Lista 2', 'Lista 3' y 'Mayorista'. La misma regla se aplica a todos los que elija.",
      "steps": [
       "Primero abra la pantalla: haga clic en el menú 'Precios' (arriba, en la fila de palabras) y elija 'Actualización Masiva'. Se abre la Actualización Masiva de precios.",
-      "En el panel de abajo de 'Actualización de Precios', busque la fila que dice 'Campo:'.",
-      "Tilde todos los cuadraditos que quiera cambiar (por ejemplo 'Venta (L1)' y 'L2').",
-      "Arme la regla como siempre y toque 'Ver y aplicar cambios': va a ver una fila por cada campo de cada artículo, así usted controla todo antes de aplicar."
+      "En el panel de la derecha, busque 'Precio a cambiar'.",
+      "Haga clic en todos los que quiera cambiar (por ejemplo 'Lista 1' y 'Lista 2'). Los elegidos quedan en azul.",
+      "Arme la regla como siempre y toque 'Ver los cambios antes de aplicar': va a ver una fila por cada precio de cada artículo, así usted controla todo antes de aplicar."
      ],
      "image": "contabilidad-resumen.png"
     },
@@ -12520,7 +12519,7 @@
      ],
      "answer": "Puede elegir si el ticket sale solo cada vez que confirma una venta, o si prefiere imprimir solamente cuando el cliente lo pide. Se cambia con un cuadradito para tildar en la configuración de la impresora.",
      "steps": [
-      "En el menú de arriba, entre a 'Configuración' y busque la parte de 'Hardware' › 'Impresora'.",
+      "En el menú de arriba, entre a 'Configuración' → 'Impresora y balanza' → 'Impresora de tickets'.",
       "Tilde o destilde el cuadradito 'Auto-imprimir al confirmar venta'.",
       "Si está tildado, cada venta sale sola por la impresora térmica de tickets (la de papel de 58 u 80 mm).",
       "Si lo destilda, después de confirmar cada venta le queda un botón 'Imprimir última venta' para imprimir solo cuando quiera.",
@@ -12628,12 +12627,12 @@
      "steps": [
       "En la barra de menú de arriba, haga clic en 'Precios' y después en 'Actualización Masiva'. Se abre la pantalla 'Actualización de Precios' con todos sus artículos.",
       "Haga clic en el botón 'Filtros' que está a la derecha del buscador. Se abre un panel.",
-      "En 'Familias' tilde el rubro que quiere (por ejemplo 'Bebidas'), o en 'Proveedores' tilde el proveedor. Puede combinar varios y también tildar 'Sólo con stock' o poner un 'Precio min' y 'Precio max'.",
-      "Si busca una marca puntual, escriba el nombre en el buscador de arriba 'Buscar por código, descripción o marca…'. La lista se achica a lo que coincide.",
+      "En 'Familias' tilde el rubro que quiere (por ejemplo 'Bebidas'), o en 'Proveedores' tilde el proveedor. Puede combinar varios y también tildar 'Sólo con stock' o poner un 'Precio mínimo' y un 'Precio máximo'.",
+      "Si busca una marca puntual, escriba el nombre en el buscador de arriba 'Buscar por código, descripción, marca, familia…'. La lista se achica a lo que coincide.",
       "Tilde el cuadradito de arriba 'Seleccionar todos los filtrados' para marcar de una todos los que quedaron en pantalla (o tilde uno por uno).",
-      "Abajo aparece el panel 'Aplicar a X artículos seleccionados': elija el 'Campo' (por ejemplo 'Venta (L1)'), el 'Modo' (Porcentaje), la 'Dirección' ('Subir') y en 'Valor' el número, por ejemplo 10.",
-      "Haga clic en 'Ver y aplicar cambios' para controlar que solo cambien los de esa familia o proveedor, y si está bien haga clic en 'Aplicar'.",
-      "Verifique el cartel verde 'Aplicado: X artículos modificados'. El resto de sus precios no se tocó."
+      "A la derecha, en el panel '2. Qué cambio aplicar': elija el 'Precio a cambiar' (por ejemplo 'Lista 1'), en 'Cómo' deje 'Porcentaje', en 'Sentido' elija 'Aumentar' y en 'Valor' escriba el número, por ejemplo 10.",
+      "Haga clic en 'Ver los cambios antes de aplicar' para controlar que solo cambien los de esa familia o proveedor, y si está bien haga clic en 'Confirmar y aplicar'.",
+      "Verifique el cartel verde 'Listo: X artículo(s) actualizados'. El resto de sus precios no se tocó."
      ],
      "image": "contabilidad-resumen.png"
     },
@@ -12730,11 +12729,11 @@
       "listas en cero",
       "precio en cero no sube"
      ],
-     "answer": "La Lista 1 es la base de todo el sistema. Si actualiza la Lista 2 o la Lista 3 con porcentaje o monto y un artículo las tiene en $0, el cálculo PARTE del precio de la Lista 1 (así no quedan en cero para siempre). Ojo: el precio 'Mayor' en $0 no se toca — en cero significa que ese artículo no maneja precio mayorista.",
+     "answer": "La Lista 1 es la base de todo el sistema. Si actualiza la Lista 2 o la Lista 3 con porcentaje o monto y un artículo las tiene en $0, el cálculo PARTE del precio de la Lista 1 (así no quedan en cero para siempre). Ojo: el precio 'Mayorista' en $0 no se toca — en cero significa que ese artículo no maneja precio mayorista.",
      "steps": [
       "Abra la pantalla: menú 'Precios' (arriba) → 'Actualización Masiva'.",
-      "Tilde los artículos, y en 'Campo:' marque 'L2' o 'L3'. Elija el modo y el valor.",
-      "Toque 'Ver y aplicar cambios': en la vista previa va a ver que los artículos con esa lista en $0 calculan el cambio desde el precio de la Lista 1. Confirme y listo."
+      "Marque los artículos y, en 'Precio a cambiar', elija 'Lista 2' o 'Lista 3'. Elija cómo y el valor.",
+      "Toque 'Ver los cambios antes de aplicar': en la vista previa va a ver que los artículos con esa lista en $0 calculan el cambio desde el precio de la Lista 1. Confirme y listo."
      ]
     },
     {

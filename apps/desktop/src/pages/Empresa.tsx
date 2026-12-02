@@ -1,3 +1,12 @@
+/**
+ * MI EMPRESA (rediseño 1.19): los datos que salen en tickets, facturas y
+ * presupuestos, y cómo trabaja el comercio con los precios y el stock.
+ *
+ * Antes era una columna angosta: media ventana vacía, «Guardar» debajo del
+ * borde y, en el medio de los datos fiscales, la conexión con el catálogo web.
+ * Ahora van dos columnas, el guardar queda fijo al pie con el aviso de cambios
+ * sin guardar, y el catálogo se configura entero en Configuración → Catálogo web.
+ */
 import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -5,8 +14,10 @@ import { CheckCircle2, Link2, Loader2, RefreshCw, Search, UploadCloud } from 'lu
 
 import { api, ApiError } from '@/lib/api'
 import { useCompany } from '@/lib/hooks'
+import { useWindowNav } from '@/lib/useWindowNav'
 import { cn } from '@/lib/utils'
 import { formatDateTime } from '@/lib/format'
+import { BarraGuardar } from '@/components/BarraGuardar'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -25,11 +36,6 @@ interface FormState {
   allowNegativeStock: boolean
   /** Logo para la factura, como data URL. `null` = sin logo. */
   logoDataUrl: string | null
-  /** Integración con el catálogo web (vacío = sin catálogo). */
-  catalogoUrl: string
-  catalogoToken: string
-  /** Dirección pública de la tienda, si no es la misma que la del catálogo. */
-  catalogoWebUrl: string
 }
 
 function fromCompany(c: CompanyDTO): FormState {
@@ -43,10 +49,13 @@ function fromCompany(c: CompanyDTO): FormState {
     priceMode: c.priceMode,
     allowNegativeStock: c.allowNegativeStock,
     logoDataUrl: c.logoDataUrl ?? null,
-    catalogoUrl: c.catalogoUrl ?? '',
-    catalogoToken: c.catalogoToken ?? '',
-    catalogoWebUrl: c.catalogoWebUrl ?? '',
   }
+}
+
+/** Cuántos datos del formulario difieren de lo guardado (los textos, sin espacios de más). */
+function cambiosDe(form: FormState, guardado: FormState): number {
+  const limpio = (v: FormState[keyof FormState]): FormState[keyof FormState] => (typeof v === 'string' ? v.trim() : v)
+  return (Object.keys(form) as (keyof FormState)[]).filter((k) => limpio(form[k]) !== limpio(guardado[k])).length
 }
 
 /** Máximo del logo guardado. Se reescala antes de guardar: una foto de celular
@@ -76,51 +85,36 @@ async function leerLogo(file: File): Promise<string> {
   return canvas.toDataURL('image/png')
 }
 
-function PriceModeOption({
-  checked,
-  onSelect,
-  title,
-  subtitle,
-}: {
-  checked: boolean
-  onSelect: () => void
-  title: string
-  subtitle: string
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      className={cn(
-        'flex items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors',
-        checked ? 'border-primary bg-primary/5' : 'hover:bg-accent',
-      )}
-    >
-      <span
-        className={cn(
-          'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border',
-          checked ? 'border-primary' : 'border-input',
-        )}
-      >
-        {checked && <span className="h-2 w-2 rounded-full bg-primary" />}
-      </span>
-      <span className="flex flex-col gap-0.5">
-        <span className="text-sm font-medium">{title}</span>
-        <span className="text-xs text-muted-foreground">{subtitle}</span>
-      </span>
-    </button>
-  )
-}
+const MODOS_DE_PRECIO: { valor: PriceMode; etiqueta: string; ayuda: string }[] = [
+  {
+    valor: 'gross',
+    etiqueta: 'Con IVA incluido',
+    ayuda:
+      'Los precios cargados en los artículos YA incluyen el IVA. Es lo más común en la venta al consumidor final: kioscos, despensas, ferreterías minoristas.',
+  },
+  {
+    valor: 'net',
+    etiqueta: 'Sin IVA (netos)',
+    ayuda:
+      'Los precios cargados son netos y el sistema agrega el IVA al vender. Para responsables inscriptos que facturan a otras empresas.',
+  },
+]
 
 function EmpresaForm({ company }: { company: CompanyDTO }) {
   const qc = useQueryClient()
+  const openInWindow = useWindowNav()
   const [form, setForm] = useState<FormState>(() => fromCompany(company))
   const [confirmOpen, setConfirmOpen] = useState(false)
   const logoInputRef = useRef<HTMLInputElement>(null)
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }))
+  const guardado = fromCompany(company)
+  const cambios = cambiosDe(form, guardado)
   const modeChanged = form.priceMode !== company.priceMode
+  const modo = MODOS_DE_PRECIO.find((m) => m.valor === form.priceMode) ?? MODOS_DE_PRECIO[0]!
 
   const mutation = useMutation({
+    // La conexión con el catálogo web NO viaja desde acá: se guarda en
+    // Configuración → Catálogo web. `upsert` sólo toca los datos que recibe.
     mutationFn: () =>
       api.company.upsert({
         name: form.name.trim(),
@@ -130,14 +124,13 @@ function EmpresaForm({ company }: { company: CompanyDTO }) {
         cuit: form.cuit.trim() || null,
         logoDataUrl: form.logoDataUrl,
         ingBrutos: form.ingBrutos.trim() || null,
-        catalogoUrl: form.catalogoUrl.trim() || null,
-        catalogoToken: form.catalogoToken.trim() || null,
-        catalogoWebUrl: form.catalogoWebUrl.trim() || null,
         priceMode: form.priceMode,
         allowNegativeStock: form.allowNegativeStock,
       }),
-    onSuccess: () => {
+    onSuccess: (guardada) => {
       void qc.invalidateQueries({ queryKey: ['company'] })
+      // El formulario queda igual a lo guardado (sin los espacios de más).
+      setForm(fromCompany(guardada))
       toast.success('Datos de la empresa guardados')
       setConfirmOpen(false)
     },
@@ -157,161 +150,170 @@ function EmpresaForm({ company }: { company: CompanyDTO }) {
   }
 
   return (
-    <div className="flex max-w-2xl flex-col gap-4">
-      <h1 className="text-lg font-semibold">Mi Empresa</h1>
+    // La ventana pone 16 px de margen: se anula abajo y a los costados para que
+    // la barra de guardar llegue al borde y quede siempre a la vista.
+    <div className="-m-4 flex h-[calc(100%+2rem)] min-h-0 flex-col movil:m-0 movil:h-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 movil:overflow-visible movil:p-0">
+        <div className="mb-3 flex flex-wrap items-baseline gap-x-3">
+          <h1 className="text-lg font-semibold">Mi Empresa</h1>
+          <span className="text-sm text-muted-foreground">Los datos que salen en tickets, facturas y presupuestos.</span>
+        </div>
 
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">Datos de la empresa</CardTitle>
-        </CardHeader>
-        <CardContent className="grid grid-cols-2 gap-3">
-          <div className="col-span-2 flex flex-col gap-1">
-            <Label htmlFor="emp-name">Nombre / Razón social</Label>
-            <Input id="emp-name" value={form.name} onChange={(e) => set('name', e.target.value)} />
-          </div>
-          <div className="col-span-2 flex flex-col gap-1">
-            <Label htmlFor="emp-address">Domicilio</Label>
-            <Input id="emp-address" value={form.address} onChange={(e) => set('address', e.target.value)} />
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="emp-cuit">CUIT</Label>
-            <Input id="emp-cuit" value={form.cuit} onChange={(e) => set('cuit', e.target.value)} placeholder="30-12345678-3" />
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="emp-iibb">Ingresos Brutos</Label>
-            <Input id="emp-iibb" value={form.ingBrutos} onChange={(e) => set('ingBrutos', e.target.value)} />
-          </div>
-          <div className="col-span-2 mt-2 flex flex-col gap-2 border-t pt-3">
-            <div className="text-sm font-medium">Catálogo web (integración)</div>
-            <p className="text-xs text-muted-foreground">
-              Si el comercio tiene su catálogo web de StockFlow, al cargar estos datos la pantalla de
-              Estadísticas incorpora la pestaña con las visitas, los productos más vistos y las búsquedas.
-            </p>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="emp-cat-url">Dirección del catálogo</Label>
-                <Input id="emp-cat-url" placeholder="https://catalogo.sucomercio.com.ar" value={form.catalogoUrl} onChange={(e) => set('catalogoUrl', e.target.value)} />
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Datos de la empresa</CardTitle>
+            </CardHeader>
+            <CardContent className="grid grid-cols-2 gap-3">
+              <div className="col-span-2 flex flex-col gap-1">
+                <Label htmlFor="emp-name">Nombre / Razón social</Label>
+                <Input id="emp-name" value={form.name} onChange={(e) => set('name', e.target.value)} />
               </div>
               <div className="flex flex-col gap-1">
-                <Label htmlFor="emp-cat-token">Clave de acceso</Label>
-                <Input id="emp-cat-token" value={form.catalogoToken} onChange={(e) => set('catalogoToken', e.target.value)} />
+                <Label htmlFor="emp-cuit">CUIT</Label>
+                <Input id="emp-cuit" value={form.cuit} onChange={(e) => set('cuit', e.target.value)} placeholder="30-12345678-3" />
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="emp-iibb">Ingresos Brutos</Label>
+                <Input id="emp-iibb" value={form.ingBrutos} onChange={(e) => set('ingBrutos', e.target.value)} />
               </div>
               <div className="col-span-2 flex flex-col gap-1">
-                <Label htmlFor="emp-cat-web">Dirección pública de la tienda (sólo si es distinta)</Label>
-                <Input
-                  id="emp-cat-web"
-                  placeholder="Vacío = la misma dirección del catálogo"
-                  value={form.catalogoWebUrl}
-                  onChange={(e) => set('catalogoWebUrl', e.target.value)}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Es la que se muestra en Catálogo web → Ver catálogo, tal como la ve el cliente.
-                </p>
+                <Label htmlFor="emp-address">Domicilio</Label>
+                <Input id="emp-address" value={form.address} onChange={(e) => set('address', e.target.value)} />
               </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="emp-phone">Teléfono</Label>
+                <Input id="emp-phone" value={form.phone} onChange={(e) => set('phone', e.target.value)} />
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="emp-email">Correo electrónico</Label>
+                <Input id="emp-email" value={form.email} onChange={(e) => set('email', e.target.value)} />
+              </div>
+            </CardContent>
+          </Card>
+
+          <div className="flex flex-col gap-4">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Cómo trabaja el comercio</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3">
+                <div className="flex flex-col gap-1.5">
+                  <Label>Los precios de los artículos se cargan</Label>
+                  <div className="flex self-start overflow-hidden rounded-md border" role="radiogroup" aria-label="Modo de precios">
+                    {MODOS_DE_PRECIO.map((m) => (
+                      <button
+                        key={m.valor}
+                        type="button"
+                        role="radio"
+                        aria-checked={form.priceMode === m.valor}
+                        data-testid={`empresa-precios-${m.valor}`}
+                        onClick={() => set('priceMode', m.valor)}
+                        className={cn(
+                          'h-9 border-r px-4 text-sm font-medium outline-none transition-colors last:border-r-0 focus-visible:ring-1 focus-visible:ring-ring',
+                          form.priceMode === m.valor ? 'bg-primary text-primary-foreground' : 'bg-background hover:bg-accent',
+                        )}
+                      >
+                        {m.etiqueta}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted-foreground">{modo.ayuda}</p>
+                  {modeChanged && (
+                    <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                      Cambia cómo se calcula el IVA de los comprobantes nuevos. Se pide confirmación al guardar.
+                    </p>
+                  )}
+                </div>
+
+                <label className="flex items-start gap-2 border-t pt-3">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={form.allowNegativeStock}
+                    onChange={(e) => set('allowNegativeStock', e.target.checked)}
+                  />
+                  <span className="flex flex-col gap-0.5">
+                    <span className="text-sm font-medium">Permitir vender aunque no haya stock</span>
+                    <span className="text-xs text-muted-foreground">
+                      El stock queda en negativo, como faltante. Sin esta opción, la venta se bloquea cuando falta stock.
+                    </span>
+                  </span>
+                </label>
+              </CardContent>
+            </Card>
+
+            {/* Logo: sale impreso arriba a la izquierda en la factura A4 y en el
+                PDF que se archiva. Se guarda dentro de la base, así viaja con el
+                backup y no se rompe si alguien mueve el archivo. */}
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Logo</CardTitle>
+              </CardHeader>
+              <CardContent className="flex items-center gap-3">
+                <div className="flex h-20 w-40 shrink-0 items-center justify-center rounded-md border border-dashed bg-muted/30">
+                  {form.logoDataUrl ? (
+                    <img src={form.logoDataUrl} alt="Logo" className="max-h-[72px] max-w-[150px] object-contain" />
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Sin logo</span>
+                  )}
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <input
+                    ref={logoInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      e.target.value = ''
+                      if (!file) return
+                      void leerLogo(file)
+                        .then((url) => set('logoDataUrl', url))
+                        .catch((err: Error) => toast.error(err.message))
+                    }}
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" size="sm" onClick={() => logoInputRef.current?.click()}>
+                      {form.logoDataUrl ? 'Cambiar imagen…' : 'Elegir imagen…'}
+                    </Button>
+                    {form.logoDataUrl && (
+                      <Button type="button" variant="ghost" size="sm" onClick={() => set('logoDataUrl', null)}>
+                        Quitar
+                      </Button>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Sale en la factura en hoja A4 y en su PDF. PNG o JPG; se achica solo.
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+
+            <div className="flex items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3">
+              <p className="text-sm text-muted-foreground">
+                La conexión con el <strong className="text-foreground">Catálogo web</strong> se configura en un solo
+                lugar: Configuración → Catálogo web.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => openInWindow('configuracion', { extras: { initialTab: 'catalogo' } })}
+              >
+                Abrir
+              </Button>
             </div>
-            <p className="text-xs text-muted-foreground">
-              La publicación de los artículos se maneja en Configuración → Catálogo web.
-            </p>
           </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="emp-phone">Teléfono</Label>
-            <Input id="emp-phone" value={form.phone} onChange={(e) => set('phone', e.target.value)} />
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="emp-email">Email</Label>
-            <Input id="emp-email" value={form.email} onChange={(e) => set('email', e.target.value)} />
-          </div>
-
-          {/* Logo: sale impreso arriba a la izquierda en la factura A4 y en el
-              PDF que se archiva. Se guarda dentro de la base, así viaja con el
-              backup y no se rompe si alguien mueve el archivo. */}
-          <div className="col-span-2 flex flex-col gap-1.5">
-            <Label>Logo para la factura</Label>
-            <div className="flex items-center gap-3">
-              <div className="flex h-20 w-40 items-center justify-center rounded-md border bg-muted/30">
-                {form.logoDataUrl ? (
-                  <img src={form.logoDataUrl} alt="Logo" className="max-h-[72px] max-w-[150px] object-contain" />
-                ) : (
-                  <span className="text-xs text-muted-foreground">Sin logo</span>
-                )}
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <input
-                  ref={logoInputRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0]
-                    e.target.value = ''
-                    if (!file) return
-                    void leerLogo(file)
-                      .then((url) => set('logoDataUrl', url))
-                      .catch((err: Error) => toast.error(err.message))
-                  }}
-                />
-                <Button type="button" variant="outline" size="sm" onClick={() => logoInputRef.current?.click()}>
-                  {form.logoDataUrl ? 'Cambiar logo…' : 'Elegir logo…'}
-                </Button>
-                {form.logoDataUrl && (
-                  <Button type="button" variant="ghost" size="sm" onClick={() => set('logoDataUrl', null)}>
-                    Quitar
-                  </Button>
-                )}
-                <p className="text-xs text-muted-foreground">PNG o JPG. Se achica solo.</p>
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">Configuración de precios</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <p className="text-sm text-muted-foreground">
-            Define cómo se interpretan los precios cargados en los artículos y cómo se calcula el IVA en los comprobantes.
-          </p>
-          <div className="flex flex-col gap-2">
-            <PriceModeOption
-              checked={form.priceMode === 'gross'}
-              onSelect={() => set('priceMode', 'gross')}
-              title="Precios con IVA incluido (recomendado para venta al consumidor final)"
-              subtitle="Los precios cargados en artículos YA incluyen el IVA. Es lo más común en kioscos, despensas, ferreterías minoristas."
-            />
-            <PriceModeOption
-              checked={form.priceMode === 'net'}
-              onSelect={() => set('priceMode', 'net')}
-              title="Precios netos + IVA aparte (para venta entre empresas)"
-              subtitle="Los precios cargados son netos; el sistema agrega el IVA al vender. Para responsables inscriptos que facturan a otras empresas."
-            />
-          </div>
-
-          <label className="flex items-start gap-2 rounded-lg border px-3 py-2.5">
-            <input
-              type="checkbox"
-              className="mt-0.5"
-              checked={form.allowNegativeStock}
-              onChange={(e) => set('allowNegativeStock', e.target.checked)}
-            />
-            <span className="flex flex-col gap-0.5">
-              <span className="text-sm font-medium">Permitir vender sin stock</span>
-              <span className="text-xs text-muted-foreground">
-                Si está activo, se puede vender aunque no haya stock suficiente (el stock queda en
-                negativo, como faltante). Si lo desactiva, la venta se bloquea cuando falta stock.
-              </span>
-            </span>
-          </label>
-        </CardContent>
-      </Card>
-
-      <div className="flex justify-end">
-        <Button onClick={onSave} disabled={mutation.isPending}>
-          {mutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-          Guardar
-        </Button>
+        </div>
       </div>
+
+      <BarraGuardar
+        cambios={cambios}
+        guardando={mutation.isPending}
+        onGuardar={onSave}
+        onDescartar={() => setForm(guardado)}
+      />
 
       <Dialog open={confirmOpen} onOpenChange={(o) => { if (!o) setConfirmOpen(false) }}>
         <DialogContent>

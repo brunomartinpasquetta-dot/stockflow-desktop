@@ -5,13 +5,21 @@
  * Reemplaza el wizard anterior. Mantiene el backend (priceUpdate.service +
  * priceUpdate.repository) intacto; sólo cambia la UX a "una sola pantalla".
  *
+ * Rediseño 1.19 — los dos pasos van LADO A LADO: a la izquierda «1. Elegir los
+ * artículos» y a la derecha «2. Qué cambio aplicar», con el botón siempre a la
+ * vista. Antes la regla iba en un pie de cinco renglones que le sacaba un
+ * tercio del alto a la lista, y el botón quedaba debajo de Flowy. La lista
+ * dibuja 300 renglones (como Artículos y Listas de Precios): con 12.000
+ * artículos la grilla entera congelaba la pantalla. «Seleccionar todos» sigue
+ * tomando TODOS los filtrados, no sólo los dibujados.
+ *
  * Requiere permiso `manage_prices` (admin / manager) y `useCanWrite()`.
  */
 import * as React from 'react'
 import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Loader2, Search, Tag } from 'lucide-react'
+import { Check, Loader2, Search, Tag } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -33,11 +41,11 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { FormShell } from '@/components/ui/form-shell'
 import { api } from '@/lib/api'
 import { useArticles, useFamilies, useSuppliers } from '@/lib/hooks'
 import { formatCurrency, parseCurrencyInput } from '@/lib/format'
 import { articleMatches, buildSearchContext } from '@/lib/articleSearch'
+import { cn } from '@/lib/utils'
 import { CurrencyInput } from '@/components/ui/currency-input'
 import { useCanWrite } from '@/contexts/LicenseContext'
 import { usePermission } from '@/contexts/AuthContext'
@@ -52,10 +60,29 @@ import type {
 
 const FIELD_LABELS: Record<PriceFieldDTO, string> = {
   costPrice: 'Costo',
-  listPrice1: 'Venta (L1)',
-  listPrice2: 'L2',
-  listPrice3: 'L3',
-  wholesalePrice: 'Mayor',
+  listPrice1: 'Lista 1',
+  listPrice2: 'Lista 2',
+  listPrice3: 'Lista 3',
+  wholesalePrice: 'Mayorista',
+}
+
+/** Para la frase que resume el cambio: «Sube 10 % la Lista 1 y el Costo…». */
+const CAMPO_EN_FRASE: Record<PriceFieldDTO, string> = {
+  costPrice: 'el Costo',
+  listPrice1: 'la Lista 1',
+  listPrice2: 'la Lista 2',
+  listPrice3: 'la Lista 3',
+  wholesalePrice: 'el precio Mayorista',
+}
+
+/** Se dibujan las primeras filas nomás (igual que Artículos y Listas de Precios). */
+const TOPE_FILAS = 300
+
+const cuantos = (n: number): string => `${n.toLocaleString('es-AR')} artículo${n === 1 ? '' : 's'}`
+
+function enumerar(partes: string[]): string {
+  if (partes.length <= 1) return partes.join('')
+  return `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`
 }
 
 const ROUNDING_OPTIONS: Array<{ value: PriceUpdateRoundingDTO; label: string }> = [
@@ -108,6 +135,7 @@ export function ActualizacionPrecios() {
 
   // Selección
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [verTodas, setVerTodas] = useState(false)
 
   // Regla
   const [fields, setFields] = useState<PriceFieldDTO[]>(['listPrice1'])
@@ -157,8 +185,13 @@ export function ActualizacionPrecios() {
     })
   }, [articlesQ.data, search, familyIds, supplierIds, brands, onlyStock, minPrice, maxPrice, searchCtx])
 
-  const allSelected = filtered.length > 0 && filtered.every((a) => selected.has(a.id))
-  const someSelected = filtered.some((a) => selected.has(a.id)) && !allSelected
+  const visibles = useMemo(() => (verTodas ? filtered : filtered.slice(0, TOPE_FILAS)), [filtered, verTodas])
+  const seleccionadosEnLista = useMemo(() => filtered.reduce((n, a) => n + (selected.has(a.id) ? 1 : 0), 0), [filtered, selected])
+  /** Marcados que la búsqueda o los filtros de ahora no muestran: igual se van a cambiar. */
+  const fueraDeLaLista = selected.size - seleccionadosEnLista
+  const allSelected = filtered.length > 0 && seleccionadosEnLista === filtered.length
+  const someSelected = seleccionadosEnLista > 0 && !allSelected
+  const filtrosActivos = familyIds.size + supplierIds.size + brands.size + (onlyStock ? 1 : 0) + (minPrice ? 1 : 0) + (maxPrice ? 1 : 0)
 
   function toggleSelectAll(checked: boolean): void {
     setSelected((prev) => {
@@ -300,31 +333,28 @@ export function ActualizacionPrecios() {
   }
 
   return (
-    <FormShell
-      title={
-        <div className="flex items-center gap-2">
-          <Tag className="h-5 w-5" />
-          <span>Actualización de Precios</span>
-        </div>
-      }
-      headerActions={
-        <div className="flex flex-1 items-center gap-2">
-          <div className="relative max-w-md flex-1">
-            <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+    // Celular / tablet (navegador, < 1024 px): los dos pasos van uno abajo del otro.
+    <div className="flex h-full min-h-0 gap-3 movil:h-auto movil:flex-col">
+      {/* ---------------- 1. Elegir los artículos ---------------- */}
+      <div className="flex min-w-0 flex-1 flex-col gap-2 movil:flex-none">
+        <div className="flex shrink-0 items-center gap-2 movil:flex-wrap">
+          <Tag className="h-5 w-5 shrink-0 text-muted-foreground" />
+          <h1 className="mr-2 whitespace-nowrap text-lg font-semibold">1. Elegir los artículos</h1>
+          <div className="relative min-w-0 flex-1 movil:order-last movil:basis-full">
+            <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por código, marca, familia, proveedor…"
+              onChange={(e) => { setSearch(e.target.value); setVerTodas(false) }}
+              placeholder="Buscar por código, descripción, marca, familia…"
               className="pl-8"
+              autoFocus
             />
           </div>
-          <details className="relative">
-            <summary className="list-none cursor-pointer rounded-md border bg-background px-3 py-2 text-sm select-none">
-              Filtros{(familyIds.size + supplierIds.size + brands.size + (onlyStock ? 1 : 0) + (minPrice ? 1 : 0) + (maxPrice ? 1 : 0)) > 0
-                ? ` (${familyIds.size + supplierIds.size + brands.size + (onlyStock ? 1 : 0) + (minPrice ? 1 : 0) + (maxPrice ? 1 : 0)})`
-                : ''}
+          <details className="relative shrink-0 movil:ml-auto">
+            <summary className="cursor-pointer select-none list-none rounded-md border bg-background px-3 py-2 text-sm">
+              Filtros{filtrosActivos > 0 ? ` (${filtrosActivos})` : ''}
             </summary>
-            <div className="absolute right-0 top-full z-30 mt-1 w-[420px] rounded-md border bg-background p-3 shadow-lg">
+            <div className="absolute right-0 top-full z-30 mt-1 w-[420px] max-w-[calc(100vw-1.5rem)] rounded-md border bg-background p-3 shadow-lg">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label className="text-xs">Familias</Label>
@@ -364,11 +394,11 @@ export function ActualizacionPrecios() {
                   Sólo con stock
                 </label>
                 <div className="flex flex-col gap-1">
-                  <Label className="text-xs">Precio min</Label>
+                  <Label className="text-xs">Precio mínimo (Lista 1)</Label>
                   <CurrencyInput value={minPrice} onChange={setMinPrice} />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <Label className="text-xs">Precio max</Label>
+                  <Label className="text-xs">Precio máximo (Lista 1)</Label>
                   <CurrencyInput value={maxPrice} onChange={setMaxPrice} />
                 </div>
               </div>
@@ -378,82 +408,115 @@ export function ActualizacionPrecios() {
             </div>
           </details>
         </div>
-      }
-      bodyClassName="py-0"
-      footer={
-        (
-          <RuleFooter
-            selectedCount={selected.size}
-            fields={fields}
-            toggleField={toggleField}
-            mode={mode}
-            setMode={setMode}
-            direction={direction}
-            setDirection={setDirection}
-            value={value}
-            setValue={setValue}
-            rounding={rounding}
-            setRounding={setRounding}
-            canApply={canApply}
-            onPreview={() => void abrirPreview()}
-            onApply={() => void aplicar()}
-            applying={applying}
-          />
-        )
-      }
-    >
-      <Card className="flex h-full flex-col">
-        <div className="flex shrink-0 items-center justify-between border-b px-3 py-2 text-sm">
-          <label className="flex items-center gap-2">
+
+        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm" data-testid="precios-resumen">
+          <label className="flex items-center gap-2 font-medium">
             <Checkbox
               checked={allSelected ? true : someSelected ? 'indeterminate' : false}
               onCheckedChange={(c) => toggleSelectAll(!!c)}
             />
             <span>Seleccionar todos los filtrados</span>
           </label>
-          <span className="text-xs text-muted-foreground">
-            {filtered.length} artículo(s) filtrado(s) — {selected.size} seleccionado(s)
+          <span className="tabular-nums text-muted-foreground">
+            {visibles.length === filtered.length
+              ? cuantos(filtered.length)
+              : `${visibles.length.toLocaleString('es-AR')} de ${filtered.length.toLocaleString('es-AR')} artículos`}
+          </span>
+          {visibles.length < filtered.length && (
+            <button type="button" className="font-medium text-primary hover:underline" onClick={() => setVerTodas(true)}>
+              Mostrar todos
+            </button>
+          )}
+          <span className="ml-auto flex items-center gap-3">
+            {fueraDeLaLista > 0 && (
+              <span className="text-xs text-amber-700 dark:text-amber-400" title="Están marcados pero la búsqueda o los filtros de ahora no los muestran. Igual se van a cambiar.">
+                {fueraDeLaLista.toLocaleString('es-AR')} fuera de esta lista
+              </span>
+            )}
+            {selected.size > 0 && (
+              <button type="button" className="text-xs font-medium text-primary hover:underline" onClick={() => setSelected(new Set())}>
+                Quitar selección
+              </button>
+            )}
+            <span className="font-semibold tabular-nums" data-testid="precios-seleccionados">
+              {selected.size === 1 ? '1 seleccionado' : `${selected.size.toLocaleString('es-AR')} seleccionados`}
+            </span>
           </span>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto">
-          <Table>
-            <TableHeader className="sticky top-0 bg-background">
-              <TableRow>
-                <TableHead className="w-8" />
-                <TableHead>Código</TableHead>
-                <TableHead>Descripción</TableHead>
-                <TableHead>Marca</TableHead>
-                <TableHead>Familia</TableHead>
-                <TableHead className="text-right">Costo</TableHead>
-                <TableHead className="text-right">Venta (L1)</TableHead>
-                <TableHead className="text-right">L2</TableHead>
-                <TableHead className="text-right">L3</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {articlesQ.isLoading ? (
-                <TableRow><TableCell colSpan={9} className="py-6 text-center text-muted-foreground">Cargando…</TableCell></TableRow>
-              ) : filtered.length === 0 ? (
-                <TableRow><TableCell colSpan={9} className="py-6 text-center text-muted-foreground">No hay artículos que coincidan con los filtros.</TableCell></TableRow>
-              ) : filtered.map((a) => (
-                <TableRow key={a.id} className={selected.has(a.id) ? 'bg-primary/5' : undefined}>
-                  <TableCell>
-                    <Checkbox checked={selected.has(a.id)} onCheckedChange={(c) => toggleOne(a.id, !!c)} />
-                  </TableCell>
-                  <TableCell className="text-xs">{a.barcode}</TableCell>
-                  <TableCell className="text-xs">{a.description}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{a.brand ?? '—'}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{a.familyId ? familyNameById.get(a.familyId) ?? '—' : '—'}</TableCell>
-                  <TableCell className="text-right tabular-nums text-xs">{formatCurrency(a.costPrice)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-xs">{formatCurrency(a.listPrice1)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-xs">{formatCurrency(a.listPrice2)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-xs">{formatCurrency(a.listPrice3)}</TableCell>
+
+        <Card className="flex min-h-0 flex-1 flex-col movil:flex-none">
+          <div className="min-h-0 flex-1 overflow-auto movil:max-h-[55vh]">
+            {/* Anchos fijos: lo que sobra es de la descripción. La familia no tiene
+                columna (se busca y se filtra por ella, y sale al pasar el mouse):
+                con ella la descripción quedaba en 150 px y cada artículo ocupaba dos renglones. */}
+            <Table className="table-fixed">
+              <TableHeader className="sticky top-0 z-10 bg-card">
+                <TableRow>
+                  <TableHead className="w-9" />
+                  <TableHead className="w-[6.5rem]">Código</TableHead>
+                  <TableHead>Descripción</TableHead>
+                  <TableHead className="w-[5.5rem]">Marca</TableHead>
+                  <TableHead className="w-[6.75rem] text-right">Costo</TableHead>
+                  <TableHead className="w-[6.75rem] text-right">Lista 1</TableHead>
+                  <TableHead className="w-[6.75rem] text-right">Lista 2</TableHead>
+                  <TableHead className="w-[6.75rem] text-right">Lista 3</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      </Card>
+              </TableHeader>
+              <TableBody>
+                {articlesQ.isLoading ? (
+                  <TableRow><TableCell colSpan={8} className="py-6 text-center text-muted-foreground">Cargando…</TableCell></TableRow>
+                ) : filtered.length === 0 ? (
+                  <TableRow><TableCell colSpan={8} className="py-6 text-center text-muted-foreground">No hay artículos que coincidan con los filtros.</TableCell></TableRow>
+                ) : visibles.map((a) => (
+                  <TableRow
+                    key={a.id}
+                    className={cn('cursor-pointer', selected.has(a.id) && 'bg-primary/5')}
+                    onClick={(e) => {
+                      // Un clic en cualquier parte del renglón lo marca (no sólo en la casilla).
+                      if ((e.target as HTMLElement).tagName !== 'INPUT') toggleOne(a.id, !selected.has(a.id))
+                    }}
+                  >
+                    <TableCell>
+                      <Checkbox checked={selected.has(a.id)} onCheckedChange={(c) => toggleOne(a.id, !!c)} />
+                    </TableCell>
+                    <TableCell className="truncate font-mono text-xs" title={a.barcode}>{a.barcode}</TableCell>
+                    {/* Un renglón por artículo: la descripción larga se corta y se lee entera, con su familia, al pasar el mouse. */}
+                    <TableCell
+                      className="truncate text-sm"
+                      title={`${a.description}${a.familyId && familyNameById.get(a.familyId) ? ` — ${familyNameById.get(a.familyId)}` : ''}`}
+                    >
+                      {a.description}
+                    </TableCell>
+                    <TableCell className="truncate text-xs text-muted-foreground" title={a.brand ?? undefined}>{a.brand ?? '—'}</TableCell>
+                    <TableCell className="text-right text-sm tabular-nums">{formatCurrency(a.costPrice)}</TableCell>
+                    <TableCell className="text-right text-sm tabular-nums">{formatCurrency(a.listPrice1)}</TableCell>
+                    <TableCell className="text-right text-sm tabular-nums">{formatCurrency(a.listPrice2)}</TableCell>
+                    <TableCell className="text-right text-sm tabular-nums">{formatCurrency(a.listPrice3)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </Card>
+      </div>
+
+      {/* ---------------- 2. Qué cambio aplicar ---------------- */}
+      <PanelCambio
+        selectedCount={selected.size}
+        fields={fields}
+        toggleField={toggleField}
+        mode={mode}
+        setMode={setMode}
+        direction={direction}
+        setDirection={setDirection}
+        value={value}
+        setValue={setValue}
+        rounding={rounding}
+        setRounding={setRounding}
+        canApply={canApply}
+        onPreview={() => void abrirPreview()}
+        applying={applying}
+      />
 
       <PreviewDialog
         open={previewOpen}
@@ -464,13 +527,46 @@ export function ActualizacionPrecios() {
         onClose={() => setPreviewOpen(false)}
         onApply={() => void aplicar()}
       />
-    </FormShell>
+    </div>
   )
 }
 
 /* ------------------------------------------------------------------ */
 
-function RuleFooter(props: {
+/** Botones «elija uno» pegados, del mismo estilo que el selector de Listas de Precios. */
+function Segmentos<T extends string>({
+  opciones,
+  valor,
+  onCambiar,
+  etiqueta,
+}: {
+  opciones: readonly (readonly [T, string])[]
+  valor: T
+  onCambiar: (v: T) => void
+  etiqueta: string
+}): React.ReactElement {
+  return (
+    <div className="flex overflow-hidden rounded-md border" role="radiogroup" aria-label={etiqueta}>
+      {opciones.map(([v, texto]) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={valor === v}
+          onClick={() => onCambiar(v)}
+          className={cn(
+            'h-9 flex-1 whitespace-nowrap border-r px-3 text-sm font-medium outline-none transition-colors last:border-r-0 focus-visible:ring-1 focus-visible:ring-ring',
+            valor === v ? 'bg-primary text-primary-foreground' : 'bg-background hover:bg-accent',
+          )}
+        >
+          {texto}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function PanelCambio(props: {
   selectedCount: number
   fields: PriceFieldDTO[]
   toggleField: (f: PriceFieldDTO) => void
@@ -484,108 +580,128 @@ function RuleFooter(props: {
   setRounding: (r: PriceUpdateRoundingDTO) => void
   canApply: boolean
   onPreview: () => void
-  onApply: () => void
   applying: boolean
 }): React.ReactElement {
   const allFields: PriceFieldDTO[] = ['costPrice', 'listPrice1', 'listPrice2', 'listPrice3', 'wholesalePrice']
   const showDirection = props.mode !== 'set_value'
   const isCurrency = props.mode === 'fixed_amount' || props.mode === 'set_value'
 
-  return (
-    <div className="flex w-full flex-col gap-2 px-1 py-1">
-      {props.selectedCount === 0 ? (
-        <div className="rounded-md border border-primary/25 bg-primary/5 px-3 py-1.5 text-sm">
-          <b>Paso 1:</b> marcar con el tilde (☑) los artículos de la lista a actualizar. Después definir aquí abajo el cambio y pulsar «Ver y aplicar».
-        </div>
+  // La frase que dice, antes de tocar nada, qué va a pasar.
+  const campos = enumerar(allFields.filter((f) => props.fields.includes(f)).map((f) => CAMPO_EN_FRASE[f]))
+  const numero = Number(isCurrency ? parseCurrencyInput(props.value) : props.value.replace(',', '.'))
+  let resumen: React.ReactNode
+  if (props.selectedCount === 0) {
+    resumen = <><b>Paso 1:</b> marque en la lista los artículos que quiere cambiar.</>
+  } else if (props.fields.length === 0) {
+    resumen = 'Elija arriba qué precio se cambia.'
+  } else if (!Number.isFinite(numero) || numero === 0) {
+    resumen = 'Indique el valor del cambio.'
+  } else {
+    const sube = props.direction === 'increase'
+    const accion =
+      props.mode === 'percentage' ? (
+        <>{sube ? 'Sube' : 'Baja'} <b>{props.value.trim()} %</b> {campos}</>
+      ) : props.mode === 'fixed_amount' ? (
+        <>{sube ? 'Suma' : 'Resta'} <b>{formatCurrency(numero)}</b> a {campos}</>
       ) : (
-        <div className="text-xs font-medium text-muted-foreground">
-          Se van a actualizar <b className="text-foreground">{props.selectedCount} artículo(s)</b> — defina el cambio y pulse «Ver y aplicar».
-          <span className="ml-2 font-normal">Las listas L2/L3 en $0 se calculan desde la Lista 1.</span>
+        <>Deja {campos} en <b>{formatCurrency(numero)}</b>,</>
+      )
+    resumen = <>{accion} {props.mode === 'set_value' ? 'en' : 'de'} <b>{cuantos(props.selectedCount)}</b>. Nada se guarda hasta confirmar.</>
+  }
+
+  return (
+    <Card className="flex w-[21.5rem] shrink-0 flex-col gap-3 overflow-y-auto p-4 movil:w-full movil:overflow-visible" data-testid="precios-panel">
+      <h2 className="text-lg font-semibold">2. Qué cambio aplicar</h2>
+
+      <div className="flex flex-col gap-1.5">
+        <Label>Precio a cambiar</Label>
+        <div className="flex flex-wrap gap-1.5">
+          {allFields.map((f) => {
+            const elegido = props.fields.includes(f)
+            return (
+              <button
+                key={f}
+                type="button"
+                role="checkbox"
+                aria-checked={elegido}
+                onClick={() => props.toggleField(f)}
+                className={cn(
+                  'flex h-8 items-center gap-1 rounded-md px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-ring',
+                  elegido ? 'bg-primary text-primary-foreground' : 'bg-muted hover:bg-accent',
+                )}
+              >
+                {elegido && <Check className="h-3.5 w-3.5" />}
+                {FIELD_LABELS[f]}
+              </button>
+            )
+          })}
         </div>
-      )}
-      <div className="grid grid-cols-[auto_1fr] items-center gap-2 text-sm">
-        <span className="font-medium">Campo:</span>
-        <div className="flex flex-wrap gap-3">
-          {allFields.map((f) => (
-            <label key={f} className="flex items-center gap-1">
-              <Checkbox checked={props.fields.includes(f)} onCheckedChange={() => props.toggleField(f)} />
-              <span>{FIELD_LABELS[f]}</span>
-            </label>
-          ))}
-        </div>
-        <span className="font-medium">Modo:</span>
-        <div className="flex flex-wrap gap-3">
-          {(['percentage', 'fixed_amount', 'set_value'] as RuleMode[]).map((m) => (
-            <label key={m} className="flex items-center gap-1">
-              <input
-                type="radio"
-                name="rule-mode"
-                checked={props.mode === m}
-                onChange={() => props.setMode(m)}
-              />
-              <span>
-                {m === 'percentage' ? 'Porcentaje (%)' : m === 'fixed_amount' ? 'Monto fijo ($ más/menos)' : 'Precio exacto (=$)'}
-              </span>
-            </label>
-          ))}
-        </div>
+        <p className="text-xs text-muted-foreground">Puede elegir más de uno. Las listas 2 y 3 en $0 se calculan desde la Lista 1.</p>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <Label>Cómo</Label>
+        <Segmentos
+          etiqueta="Cómo se cambia"
+          valor={props.mode}
+          onCambiar={props.setMode}
+          opciones={[['percentage', 'Porcentaje'], ['fixed_amount', 'Monto fijo'], ['set_value', 'Precio exacto']] as const}
+        />
+      </div>
+
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-end gap-3">
         {showDirection && (
-          <>
-            <span className="font-medium">Dirección:</span>
-            <div className="flex gap-3">
-              <label className="flex items-center gap-1">
-                <input
-                  type="radio"
-                  name="rule-direction"
-                  checked={props.direction === 'increase'}
-                  onChange={() => props.setDirection('increase')}
-                />
-                <span>⬆ Aumentar</span>
-              </label>
-              <label className="flex items-center gap-1">
-                <input
-                  type="radio"
-                  name="rule-direction"
-                  checked={props.direction === 'decrease'}
-                  onChange={() => props.setDirection('decrease')}
-                />
-                <span>⬇ Bajar</span>
-              </label>
-            </div>
-          </>
-        )}
-        <span className="font-medium">Valor:</span>
-        <div className="flex items-center gap-2">
-          {isCurrency ? (
-            <CurrencyInput value={props.value} onChange={props.setValue} className="w-40" />
-          ) : (
-            <Input
-              type="number"
-              value={props.value}
-              onChange={(e) => props.setValue(e.target.value)}
-              className="w-40"
+          <div className="flex flex-col gap-1.5">
+            <Label>Sentido</Label>
+            <Segmentos
+              etiqueta="Sentido del cambio"
+              valor={props.direction}
+              onCambiar={props.setDirection}
+              opciones={[['increase', 'Aumentar'], ['decrease', 'Bajar']] as const}
             />
+          </div>
+        )}
+        <div className={cn('flex flex-col gap-1.5', !showDirection && 'col-span-2')}>
+          <Label htmlFor="precios-valor">{props.mode === 'set_value' ? 'Precio nuevo' : 'Valor'}</Label>
+          {isCurrency ? (
+            <CurrencyInput id="precios-valor" value={props.value} onChange={props.setValue} />
+          ) : (
+            <div className="relative">
+              <Input
+                id="precios-valor"
+                type="number"
+                value={props.value}
+                onChange={(e) => props.setValue(e.target.value)}
+                className="pr-8"
+              />
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">%</span>
+            </div>
           )}
-          {props.mode === 'percentage' && <span className="text-sm text-muted-foreground">%</span>}
         </div>
-        <span className="font-medium">Redondeo:</span>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <Label>Redondeo</Label>
         <Select value={props.rounding} onChange={(e) => props.setRounding(e.target.value as PriceUpdateRoundingDTO)}>
           {ROUNDING_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>{o.label}</option>
           ))}
         </Select>
       </div>
-      <div className="flex items-center justify-end gap-2">
-        {!props.canApply && <span className="text-xs text-muted-foreground">Requiere permiso para actualizar precios.</span>}
+
+      <div className="mt-auto flex flex-col gap-2 border-t pt-3">
+        <p className="text-sm text-muted-foreground" data-testid="precios-frase">{resumen}</p>
+        {!props.canApply && <p className="text-xs text-muted-foreground">Requiere permiso para actualizar precios.</p>}
         <Button
+          size="lg"
           onClick={props.onPreview}
           disabled={props.applying || props.selectedCount === 0}
-          title={props.selectedCount === 0 ? 'Primero marque artículos en la lista' : 'Muestra los cambios antes de aplicar — nada se guarda todavía'}
+          title={props.selectedCount === 0 ? 'Primero marque artículos en la lista' : 'Muestra los cambios antes de aplicar. Nada se guarda todavía.'}
         >
-          {props.applying ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Ver y aplicar cambios'}
+          {props.applying ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Ver los cambios antes de aplicar'}
         </Button>
       </div>
-    </div>
+    </Card>
   )
 }
 

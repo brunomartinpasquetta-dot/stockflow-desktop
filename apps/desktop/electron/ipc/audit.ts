@@ -32,6 +32,8 @@ const IGNORED_CHANNELS = new Set([
   'hardware:openDrawer',
   'updater:setAutoCheck',
   'maintenance:resetOperationalData',
+  // Abrir la carpeta de las facturas en PDF no cambia ningún dato.
+  'fiscal:openPdfFolder',
 ]);
 
 /** Prefijos de grupo que nunca se auditan (ventanas, sistema, impresión). */
@@ -76,21 +78,40 @@ const AREA_BY_GROUP: Record<string, string> = {
  * (pero igual avisa a las ventanas que refresquen): es para acomodos de
  * pantalla que no cambian ningún dato del comercio, como mover una nota.
  */
-type Describe = (payload: unknown, result: unknown) => string | null;
+type Describe = (payload: unknown, result: unknown, nombre?: string) => string | null;
 const g = (o: unknown, k: string): unknown => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined);
 const s = (v: unknown): string => (v == null ? '' : String(v));
+
+/**
+ * Importe como lo lee un comerciante: «$82.063,44». Hasta la 1.18 el renglón
+ * guardaba el número crudo de la base («$82063.4375», «diferencia $0.0025»).
+ */
+export function plata(v: unknown): string {
+  const n = Number(v);
+  const centavos = Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+  const texto = Math.abs(centavos).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${centavos < 0 ? '-' : ''}$${texto}`;
+}
+
+/** Diferencia del arqueo en palabras: «sin diferencia», «sobran $X», «faltan $X». */
+function diferenciaDeCaja(v: unknown): string {
+  const n = Number(v);
+  const centavos = Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+  if (centavos === 0) return 'sin diferencia';
+  return centavos > 0 ? `sobran ${plata(centavos)}` : `faltan ${plata(-centavos)}`;
+}
 
 /** Descripciones en español para los canales más importantes. */
 const DESCRIBE: Record<string, Describe> = {
   'auth:login': (_p, r) => `Inicio de sesión de ${s(g(g(r, 'user'), 'fullName') || g(g(r, 'user'), 'username'))}`,
   'sales:create': (_p, r) => {
     const sale = g(r, 'sale');
-    return `Venta ${s(g(sale, 'type'))} #${s(g(sale, 'number'))} por $${s(g(sale, 'total'))}`;
+    return `Venta ${s(g(sale, 'type'))} #${s(g(sale, 'number'))} por ${plata(g(sale, 'total'))}`;
   },
-  'sales:void': (_p, r) => `Anulación de venta ${s(g(r, 'type'))} #${s(g(r, 'number'))} por $${s(g(r, 'total'))}`,
+  'sales:void': (_p, r) => `Anulación de venta ${s(g(r, 'type'))} #${s(g(r, 'number'))} por ${plata(g(r, 'total'))}`,
   'expenses:create': (_p, r) =>
-    `Gasto #${s(g(r, 'number'))} (${s(g(r, 'categoryName'))}) «${s(g(r, 'description'))}» por $${s(g(r, 'total'))}${g(r, 'hasInvoice') ? ' con factura' : ''}`,
-  'expenses:void': (_p, r) => `Anulación de gasto #${s(g(r, 'number'))} «${s(g(r, 'description'))}» por $${s(g(r, 'total'))}`,
+    `Gasto #${s(g(r, 'number'))} (${s(g(r, 'categoryName'))}) «${s(g(r, 'description'))}» por ${plata(g(r, 'total'))}${g(r, 'hasInvoice') ? ' con factura' : ''}`,
+  'expenses:void': (_p, r) => `Anulación de gasto #${s(g(r, 'number'))} «${s(g(r, 'description'))}» por ${plata(g(r, 'total'))}`,
   'expenses:createCategory': (_p, r) => `Nueva categoría de gasto «${s(g(r, 'name'))}»${g(r, 'isFixed') ? ' (fijo)' : ''}`,
   'expenses:updateCategory': (_p, r) => `Categoría de gasto «${s(g(r, 'name'))}» modificada`,
   'returns:createForSale': (_p, r) => {
@@ -99,43 +120,44 @@ const DESCRIBE: Record<string, Describe> = {
     // lo devuelto a precio de venta).
     const total = s(g(ret, 'total'));
     const reintegrado = s(g(r, 'reintegrado')) || total;
-    const aPrecio = Number(reintegrado) !== Number(total) ? ` (a precio de venta: $${total})` : '';
-    return `Devolución de venta DEV #${s(g(ret, 'number'))} por $${reintegrado}${aPrecio} (${s(g(ret, 'refundMethod')) === 'cash' ? 'efectivo' : 'crédito en cuenta'})`;
+    const aPrecio = Number(reintegrado) !== Number(total) ? ` (a precio de venta: ${plata(total)})` : '';
+    return `Devolución de venta DEV #${s(g(ret, 'number'))} por ${plata(reintegrado)}${aPrecio} (${s(g(ret, 'refundMethod')) === 'cash' ? 'efectivo' : 'crédito en cuenta'})`;
   },
   'returns:createForPurchase': (_p, r) => {
     const ret = g(r, 'ret');
-    return `Devolución a proveedor DPC #${s(g(ret, 'number'))} por $${s(g(ret, 'total'))}`;
+    return `Devolución a proveedor DPC #${s(g(ret, 'number'))} por ${plata(g(ret, 'total'))}`;
   },
   'purchases:create': (p, r) => {
     const purchase = g(r, 'purchase');
     const type = s(g(purchase, 'type') || g(p, 'type'));
     const origen = s(g(p, 'fundingSource')) === 'general' ? ' (desde Caja General)' : '';
-    return `Compra ${type} #${s(g(purchase, 'number'))} por $${s(g(purchase, 'total'))}${origen}`;
+    return `Compra ${type} #${s(g(purchase, 'number'))} por ${plata(g(purchase, 'total'))}${origen}`;
   },
   'purchases:void': (_p, r) => `Anulación de compra ${s(g(r, 'type'))} #${s(g(r, 'number'))}`,
   'quotes:create': (_p, r) => {
     const q = g(r, 'quote') ?? r;
-    return `Presupuesto P-${s(g(q, 'number')).padStart(4, '0')} por $${s(g(q, 'total'))}`;
+    return `Presupuesto P-${s(g(q, 'number')).padStart(4, '0')} por ${plata(g(q, 'total'))}`;
   },
   'quotes:convertToSale': (_p, r) => {
     const sale = g(r, 'sale');
-    return `Presupuesto convertido en venta #${s(g(sale, 'number'))} por $${s(g(sale, 'total'))}`;
+    return `Presupuesto convertido en venta #${s(g(sale, 'number'))} por ${plata(g(sale, 'total'))}`;
   },
-  'quotes:delete': (p) => `Presupuesto eliminado (${s(g(p, 'id'))})`,
-  'articles:create': (_p, r) => `Artículo creado: ${s(g(r, 'code'))} — ${s(g(r, 'description'))}`,
-  'articles:update': (_p, r) => `Artículo modificado: ${s(g(r, 'code'))} — ${s(g(r, 'description'))}`,
+  'quotes:delete': () => 'Presupuesto eliminado',
+  // El código del artículo es `barcode`: con `code` el renglón salía «Artículo creado: — Nombre».
+  'articles:create': (_p, r) => `Artículo creado: ${s(g(r, 'barcode') ?? g(r, 'code'))} — ${s(g(r, 'description'))}`,
+  'articles:update': (_p, r) => `Artículo modificado: ${s(g(r, 'barcode') ?? g(r, 'code'))} — ${s(g(r, 'description'))}`,
   'catalogo:aplicarCargaTotal': (_p, r) =>
     `Catálogo web — carga total: ${s(g(r, 'vinculados'))} vinculado(s), ${s(g(r, 'creados'))} creado(s), ${s(g(r, 'errores') && (g(r, 'errores') as unknown[]).length)} con error`,
-  'articles:delete': (p) => `Artículo borrado o dado de baja (${s(g(p, 'id'))})`,
+  'articles:delete': (_p, r, n) => `Artículo ${g(r, 'dadoDeBaja') ? 'dado de baja' : 'borrado'}${n ? `: ${n}` : ''}`,
   'articles:recalcularMargenes': (_p, r) =>
     `Utilidad calculada desde los precios actuales: ${s(g(r, 'actualizados'))} artículo(s) (${s(g(r, 'sinCosto'))} sin costo, ${s(g(r, 'yaTenian'))} ya la tenían)`,
   'customers:create': (_p, r) => `Cliente creado: ${s(g(r, 'lastName'))} ${s(g(r, 'firstName') ?? '')}`.trim(),
   'customers:update': (_p, r) => `Cliente modificado: ${s(g(r, 'lastName'))} ${s(g(r, 'firstName') ?? '')}`.trim(),
-  'customers:delete': (p, r) => `Cliente ${g(r, 'dadoDeBaja') ? 'dado de baja' : 'eliminado'} (${s(g(p, 'id'))})`,
+  'customers:delete': (_p, r, n) => `Cliente ${g(r, 'dadoDeBaja') ? 'dado de baja' : 'eliminado'}${n ? `: ${n}` : ''}`,
   'suppliers:create': (_p, r) => `Proveedor creado: ${s(g(r, 'name'))}`,
   'suppliers:update': (_p, r) => `Proveedor modificado: ${s(g(r, 'name'))}`,
-  'suppliers:delete': (p, r) => `Proveedor ${g(r, 'dadoDeBaja') ? 'dado de baja' : 'eliminado'} (${s(g(p, 'id'))})`,
-  'articles:uploadImage': (p) => `Imagen del artículo actualizada (${s(g(p, 'articleId'))})`,
+  'suppliers:delete': (_p, r, n) => `Proveedor ${g(r, 'dadoDeBaja') ? 'dado de baja' : 'eliminado'}${n ? `: ${n}` : ''}`,
+  'articles:uploadImage': (_p, _r, n) => `Imagen del artículo actualizada${n ? `: ${n}` : ''}`,
   'import:subirArchivo': (_p, r) => `Archivo para importar subido: ${s(g(r, 'nombre'))} (${s(g(r, 'totalRows'))} filas)`,
   'fiscal:subirCertificado': (_p, r) => `Certificado de ARCA subido${g(r, 'titular') ? ` (${s(g(r, 'titular'))})` : ''}: ${s(g(r, 'certPath'))}`,
   'facturas:cargarPdf': (_p, r) => {
@@ -143,7 +165,7 @@ const DESCRIBE: Record<string, Describe> = {
     return `Factura en PDF cargada: ${n} comprobante(s)${Number(g(r, 'omitidas')) > 0 ? `, ${s(g(r, 'omitidas'))} página(s) omitidas por ser copias` : ''}`;
   },
   'notes:create': (_p, r) => `Nota creada: «${s(g(r, 'text')).slice(0, 60)}»`,
-  'notes:delete': (p) => `Nota borrada (${s(g(p, 'id'))})`,
+  'notes:delete': () => 'Nota borrada',
   // Mover una nota es acomodar el panel: no deja renglón (sería uno por cada
   // arrastre). Cambiar el texto o el color sí.
   'notes:update': (p, r) => {
@@ -153,45 +175,161 @@ const DESCRIBE: Record<string, Describe> = {
   },
   'promotions:create': (_p, r) => `Promoción creada: ${s(g(g(r, 'promotion'), 'name') ?? g(r, 'name'))}`,
   'promotions:update': (_p, r) => `Promoción modificada: ${s(g(g(r, 'promotion'), 'name') ?? g(r, 'name'))}`,
-  'promotions:delete': (p) => `Promoción eliminada (${s(g(p, 'id'))})`,
-  'cash:open': (_p, r) => `Apertura de caja #${s(g(r, 'number'))} con $${s(g(r, 'openingAmount'))}`,
+  'promotions:delete': () => 'Promoción eliminada',
+  'cash:open': (_p, r) => `Apertura de caja #${s(g(r, 'number'))} con ${plata(g(r, 'openingAmount'))}`,
   'cash:close': (_p, r) => {
     const reg = g(r, 'register');
-    return `Cierre de caja #${s(g(reg, 'number'))} — contado $${s(g(reg, 'closingAmount'))}, diferencia $${s(g(g(r, 'report'), 'difference'))}`;
+    return `Cierre de caja #${s(g(reg, 'number'))}: contado ${plata(g(reg, 'closingAmount'))}, ${diferenciaDeCaja(g(g(r, 'report'), 'difference'))}`;
   },
   'cash:addMovement': (p) =>
-    `Movimiento de caja: ${s(g(p, 'type')) === 'income' ? 'ingreso' : 'egreso'} $${s(g(p, 'amount'))} — ${s(g(p, 'description'))}`,
-  'cashGeneral:addIncome': (p) => `Caja General: ingreso $${s(g(p, 'amount'))} — ${s(g(p, 'description'))}`,
-  'cashGeneral:addExpense': (p) => `Caja General: egreso $${s(g(p, 'amount'))} — ${s(g(p, 'description'))}`,
-  'cashGeneral:transferFromDaily': (p) => `Caja General: transferencia desde caja diaria $${s(g(p, 'amount'))}`,
-  'cashGeneral:transferFromClosed': (p) => `Caja General: depósito de cierre $${s(g(p, 'amount'))}`,
-  'accounts:receivePayment': (_p, r) => `Cobranza en cuenta corriente por $${s(g(r, 'totalApplied') ?? g(r, 'amount'))}`,
-  'accounts:receivePaymentToCustomer': (_p, r) => `Cobranza a la cuenta del cliente por $${s(g(r, 'totalApplied'))}`,
+    `Movimiento de caja: ${s(g(p, 'type')) === 'income' ? 'ingreso' : 'egreso'} ${plata(g(p, 'amount'))} — ${s(g(p, 'description'))}`,
+  'cashGeneral:addIncome': (p) => `Caja General: ingreso ${plata(g(p, 'amount'))} — ${s(g(p, 'description'))}`,
+  'cashGeneral:addExpense': (p) => `Caja General: egreso ${plata(g(p, 'amount'))} — ${s(g(p, 'description'))}`,
+  'cashGeneral:transferFromDaily': (p) => `Caja General: transferencia desde caja diaria ${plata(g(p, 'amount'))}`,
+  'cashGeneral:transferFromClosed': (p) => `Caja General: depósito de cierre ${plata(g(p, 'amount'))}`,
+  'accounts:receivePayment': (_p, r) => `Cobranza en cuenta corriente por ${plata(g(r, 'totalApplied') ?? g(r, 'amount'))}`,
+  'accounts:receivePaymentToCustomer': (_p, r) => `Cobranza a la cuenta del cliente por ${plata(g(r, 'totalApplied'))}`,
   'accounts:setDeudasAPrecioActual': (p, r) =>
     g(p, 'activa') === true
-      ? `Activó «Deudas a precio actual» (${s(g(r, 'actualizadas'))} deuda(s) actualizada(s), diferencia $${s(g(r, 'diferencia'))})`
+      ? `Activó «Deudas a precio actual» (${s(g(r, 'actualizadas'))} deuda(s) actualizada(s), diferencia ${plata(g(r, 'diferencia'))})`
       : 'Desactivó «Deudas a precio actual»',
-  'accounts:anularCobro': (p, r) => `Anulación de cobranza por $${s(g(r, 'total'))} — motivo: ${s(g(p, 'motivo'))}`,
+  'accounts:anularCobro': (p, r) => `Anulación de cobranza por ${plata(g(r, 'total'))} — motivo: ${s(g(p, 'motivo'))}`,
   'accounts:pasarCobro': (p, r) =>
-    `Cobranza de $${s(g(r, 'total'))} pasada de «${s(g(r, 'nombreOrigen'))}» a «${s(g(r, 'nombreDestino'))}» — motivo: ${s(g(p, 'motivo'))}`,
+    `Cobranza de ${plata(g(r, 'total'))} pasada de «${s(g(r, 'nombreOrigen'))}» a «${s(g(r, 'nombreDestino'))}» — motivo: ${s(g(p, 'motivo'))}`,
   'fiscal:facturarSaldo': (p, r) =>
-    `${s(g(r, 'label'))} ${s(g(r, 'salePoint')).padStart(5, '0')}-${s(g(r, 'number')).padStart(8, '0')} por $${s(g(r, 'total'))} — saldo de cuenta corriente: ${s(g(p, 'concept'))}`,
-  'supplierAccounts:anularPago': (p, r) => `Anulación de pago a proveedor por $${s(g(r, 'total'))} (vuelve a ${g(r, 'destino') === 'general' ? 'Caja General' : 'la caja diaria'}) — motivo: ${s(g(p, 'motivo'))}`,
-  'supplierAccounts:payInvoice': (_p, r) => `Pago a proveedor por $${s(g(r, 'totalApplied') ?? g(r, 'amount'))}`,
-  'supplierAccounts:payToSupplier': (_p, r) => `Pago a la cuenta del proveedor por $${s(g(r, 'totalApplied'))}`,
+    `${s(g(r, 'label'))} ${s(g(r, 'salePoint')).padStart(5, '0')}-${s(g(r, 'number')).padStart(8, '0')} por ${plata(g(r, 'total'))} — saldo de cuenta corriente: ${s(g(p, 'concept'))}`,
+  'supplierAccounts:anularPago': (p, r) => `Anulación de pago a proveedor por ${plata(g(r, 'total'))} (vuelve a ${g(r, 'destino') === 'general' ? 'Caja General' : 'la caja diaria'}) — motivo: ${s(g(p, 'motivo'))}`,
+  'supplierAccounts:payInvoice': (_p, r) => `Pago a proveedor por ${plata(g(r, 'totalApplied') ?? g(r, 'amount'))}`,
+  'supplierAccounts:payToSupplier': (_p, r) => `Pago a la cuenta del proveedor por ${plata(g(r, 'totalApplied'))}`,
   'priceUpdate:apply': (_p, r) => `Actualización masiva de precios (${s(g(r, 'updatedCount') ?? g(r, 'count'))} artículos)`,
-  'priceUpdate:rollback': (p) => `Reversión de lote de precios (${s(g(p, 'batchId'))})`,
-  'inventory:adjustStock': (p) => `Ajuste de stock: artículo ${s(g(p, 'articleId'))} → ${s(g(p, 'newStock') ?? g(p, 'quantity'))}`,
+  'priceUpdate:rollback': () => 'Reversión de un lote de precios',
+  'inventory:adjustStock': (p, _r, n) => `Ajuste de stock${n ? `: ${n}` : ''} → ${s(g(p, 'newStock') ?? g(p, 'quantity'))}`,
   'users:create': (_p, r) => `Usuario creado: ${s(g(r, 'username'))} (${s(g(r, 'role'))})`,
   'users:update': (_p, r) => `Usuario modificado: ${s(g(r, 'username'))}`,
-  'users:delete': (p, r) => `Usuario ${g(r, 'dadoDeBaja') ? 'dado de baja' : 'eliminado'} (${s(g(p, 'id'))})`,
+  'users:delete': (_p, r, n) => `Usuario ${g(r, 'dadoDeBaja') ? 'dado de baja' : 'eliminado'}${n ? `: ${n}` : ''}`,
   'company:update': () => 'Datos de la empresa modificados',
   'backup:restore': () => 'Backup RESTAURADO',
   'backup:create': () => 'Backup manual creado',
+  // Hasta la 1.18 estas salían con el nombre interno («Operación license:activate»).
+  'license:activate': () => 'Licencia activada en esta computadora',
+  'license:activateTrial': () => 'Prueba gratis de 30 días activada en esta computadora',
+  'license:deactivate': () => 'Licencia quitada de esta computadora',
+  'families:create': (_p, r) => `Familia creada: ${s(g(r, 'name'))}`,
+  'families:update': (_p, r) => `Familia modificada: ${s(g(r, 'name'))}`,
+  'families:delete': () => 'Familia eliminada',
+  'paymentMethods:create': (_p, r) => `Medio de pago creado: ${s(g(r, 'name'))}`,
+  'paymentMethods:update': (_p, r) => `Medio de pago modificado: ${s(g(r, 'name'))}`,
+  'paymentMethods:delete': () => 'Medio de pago eliminado',
+  'promotions:setActive': (p, r) => `Promoción ${g(p, 'active') === false ? 'desactivada' : 'activada'}: ${s(g(r, 'name'))}`,
+  'roles:setConfig': () => 'Permisos de los roles modificados',
+  'sales:voidRange': () => 'Anulación de ventas por rango de fechas',
+  'supplierAccounts:corregirOrigenDePago': (p) =>
+    `Origen de un pago a proveedor corregido: sale de ${g(p, 'nuevoOrigen') === 'general' ? 'Caja General' : 'la caja diaria'}`,
+  'cashGeneral:adjustBreakdown': (p) => `Caja General: reparto ajustado, efectivo ${plata(g(p, 'cashAmount'))}`,
+  'fiscal:deleteSalePoint': () => 'Punto de venta eliminado',
+  'mpQr:setupCompany': () => 'Mercado Pago: cuenta conectada',
+  'mpQr:createPosDevice': () => 'Mercado Pago: caja para cobrar con QR creada',
+  'mpQr:recrearPosDevice': () => 'Mercado Pago: caja para cobrar con QR creada de nuevo',
+  'mpQr:createOrder': (p) => `Mercado Pago: cobro con QR generado${Number(g(p, 'amount')) > 0 ? ` por ${plata(g(p, 'amount'))}` : ''}`,
+  'catalogo:vincularLote': (p) => {
+    const n = (g(p, 'vinculos') as unknown[] | undefined)?.length ?? 0;
+    return `Catálogo web: ${n} artículo(s) vinculado(s)`;
+  },
+  'facturas:vincular': () => 'Facturas por teléfono: código para vincular un celular',
+  'facturas:guardar': () => 'Factura leída: datos corregidos y guardados',
+  'facturas:marcarCargada': () => 'Factura leída: marcada como cargada en Compras',
 };
 
+/**
+ * Nombre de lo que la operación va a tocar, leído ANTES de hacerla (después de
+ * borrar ya no está). Así el renglón dice «Artículo borrado: PRB119 — Tornillo»
+ * y no un identificador interno. Si la lectura falla, el renglón sale sin nombre.
+ */
+type Previo = (payload: unknown, deps: HandlerDeps) => Promise<string>;
+const nombreDeArticulo = async (id: unknown, deps: HandlerDeps): Promise<string> => {
+  const a = await deps.repos.articles.findById(s(id));
+  return a ? `${a.barcode} — ${a.description}` : '';
+};
+const PREVIO: Record<string, Previo> = {
+  'articles:delete': (p, d) => nombreDeArticulo(g(p, 'id'), d),
+  'articles:uploadImage': (p, d) => nombreDeArticulo(g(p, 'articleId'), d),
+  'inventory:adjustStock': (p, d) => nombreDeArticulo(g(p, 'articleId'), d),
+  'customers:delete': async (p, d) => {
+    const c = await d.repos.customers.findById(s(g(p, 'id')));
+    return c ? `${c.lastName} ${c.firstName ?? ''}`.trim() : '';
+  },
+  'suppliers:delete': async (p, d) => (await d.repos.suppliers.findById(s(g(p, 'id'))))?.name ?? '',
+  'users:delete': async (p, d) => (await d.repos.users.findById(s(g(p, 'id'))))?.username ?? '',
+};
+
+/**
+ * Frases que no dependen de los datos de la operación. Sirven para reescribir
+ * los renglones viejos, que sólo guardaron el nombre interno.
+ */
+const FRASE_FIJA: Record<string, string> = {
+  'license:activate': 'Licencia activada en esta computadora',
+  'license:activateTrial': 'Prueba gratis de 30 días activada en esta computadora',
+  'license:deactivate': 'Licencia quitada de esta computadora',
+  'families:create': 'Familia creada',
+  'families:update': 'Familia modificada',
+  'families:delete': 'Familia eliminada',
+  'paymentMethods:create': 'Medio de pago creado',
+  'paymentMethods:update': 'Medio de pago modificado',
+  'paymentMethods:delete': 'Medio de pago eliminado',
+  'promotions:setActive': 'Promoción activada o desactivada',
+  'roles:setConfig': 'Permisos de los roles modificados',
+  'sales:voidRange': 'Anulación de ventas por rango de fechas',
+  'supplierAccounts:corregirOrigenDePago': 'Origen de un pago a proveedor corregido',
+  'cashGeneral:adjustBreakdown': 'Caja General: reparto entre efectivo y electrónico ajustado',
+  'fiscal:deleteSalePoint': 'Punto de venta eliminado',
+  'fiscal:openPdfFolder': 'Carpeta de facturas en PDF abierta',
+  'mpQr:setupCompany': 'Mercado Pago: cuenta conectada',
+  'mpQr:createPosDevice': 'Mercado Pago: caja para cobrar con QR creada',
+  'mpQr:recrearPosDevice': 'Mercado Pago: caja para cobrar con QR creada de nuevo',
+  'mpQr:createOrder': 'Mercado Pago: cobro con QR generado',
+  'catalogo:vincularLote': 'Catálogo web: artículos vinculados',
+  'facturas:vincular': 'Facturas por teléfono: código para vincular un celular',
+  'facturas:guardar': 'Factura leída: datos corregidos y guardados',
+  'facturas:marcarCargada': 'Factura leída: marcada como cargada en Compras',
+};
+
+
+
+/**
+ * Operación sin frase propia. Nunca muestra el nombre interno («license:activate»):
+ * dice en qué parte del sistema fue.
+ */
 function fallbackDescription(channel: string): string {
-  return `Operación ${channel}`;
+  const group = channel.split(':')[0] ?? '';
+  const area = AREA_BY_GROUP[group];
+  return FRASE_FIJA[channel] ?? (area ? `Cambio en ${area}` : 'Cambio en el sistema');
+}
+
+const IDENTIFICADOR_INTERNO = /\s*\(?\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b\)?/gi;
+
+/** Importe crudo de la base dentro de un texto: «$82063.4375», «$-12.5», «$50000». */
+const IMPORTE_CRUDO = /\$(-?\d+(?:\.\d+)?)(?![\d.]*,\d)/g;
+
+/**
+ * Deja un renglón de Auditoría como se lee hoy, también los que se guardaron
+ * con versiones anteriores: importes con formato, sin nombres internos, y
+ * «Sistema» cuando la operación no la hizo un usuario (activar la licencia).
+ * No toca la base: se aplica al listar, así la pantalla y el Excel dicen lo mismo.
+ */
+export function legible<T extends { channel: string; description: string; username: string }>(e: T): T {
+  let description = e.description;
+  const interno = /^Operación ([A-Za-z]+:[A-Za-z]+)$/.exec(description);
+  if (interno) description = fallbackDescription(interno[1]!);
+  description = description
+    // Identificadores internos que quedaron en renglones viejos: «(01a2…-…)».
+    .replace(IDENTIFICADOR_INTERNO, '')
+    .replace(/:\s+— /, ': ')
+    .replace('Ajuste de stock: artículo →', 'Ajuste de stock →')
+    .replace(IMPORTE_CRUDO, (_m, n: string) => plata(n))
+    .replace(' — contado ', ': contado ')
+    .replace(/, diferencia \$0,00$/, ', sin diferencia');
+  const username = !e.username || e.username === '—' ? 'Sistema' : e.username;
+  return { ...e, description, username };
 }
 
 export function isAuditable(channel: string): boolean {
@@ -211,7 +349,16 @@ export function withAudit(channel: string, handler: HandlerFn, deps: HandlerDeps
   const group = channel.split(':')[0]!;
   const area = AREA_BY_GROUP[group] ?? group;
   const describe = DESCRIBE[channel];
+  const previo = PREVIO[channel];
   return async (payload, event) => {
+    let nombre = '';
+    if (previo) {
+      try {
+        nombre = await previo(payload, deps);
+      } catch {
+        /* sin nombre: la operación sigue igual */
+      }
+    }
     const res = await handler(payload, event);
     if (res.ok) {
       // Avisar a TODAS las ventanas que hubo un cambio, para que refresquen sus
@@ -224,7 +371,7 @@ export function withAudit(channel: string, handler: HandlerFn, deps: HandlerDeps
         /* el aviso nunca debe romper la operación */
       }
       try {
-        const description = describe ? describe(payload, res.data) : fallbackDescription(channel);
+        const description = describe ? describe(payload, res.data, nombre) : fallbackDescription(channel);
         if (description === null) return res;
         const session = deps.sessionStore.getSession();
         const user = session?.user ?? (channel === 'auth:login' ? (res.data as { user?: { id: string; fullName?: string; username?: string } })?.user : null);

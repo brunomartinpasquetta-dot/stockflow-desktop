@@ -1,10 +1,63 @@
-import { useEffect, useState } from 'react'
+/**
+ * CONFIGURACIÓN (rediseño 1.19, maqueta aprobada por Bruno el 30-nov-2026).
+ *
+ * Antes: diez pestañas en dos filas («Hardware», «Backup», «Red local»…), el
+ * botón «Guardar» al final de cada formulario y nada que avisara de un cambio
+ * sin guardar. Ahora:
+ *  - una LISTA a la izquierda en cuatro grupos, con nombres de comerciante:
+ *    Mi comercio / Esta computadora / Servicios / Sistema;
+ *  - la impresora en tres tarjetas (tickets, hoja A4, cajón) más la balanza, y
+ *    UNA sola pregunta «Al confirmar una venta» en lugar de dos casillas que se
+ *    pisaban;
+ *  - «Guardar cambios» SIEMPRE visible al pie, con el aviso de cuántos cambios
+ *    hay sin guardar, y un punto naranja en la sección que los tiene;
+ *  - el cartel «Vale sólo para esta computadora» donde corresponde.
+ *
+ * Las claves de sección (`hardware`, `lan`, `backup`…) son las de siempre: el
+ * menú principal y otras pantallas abren Configuración en una de ellas.
+ */
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
 import { cn } from '@/lib/utils'
 import { useWindowNav } from '@/lib/useWindowNav'
-import { Loader2, Printer, Scale, HardDrive, ArrowRight, RefreshCw, Network, RefreshCcw, AlertTriangle, Trash2 } from 'lucide-react'
+import {
+  AlertTriangle,
+  Banknote,
+  CreditCard,
+  Database,
+  ExternalLink,
+  FileSpreadsheet,
+  FileText,
+  Globe,
+  HardDrive,
+  Loader2,
+  Monitor,
+  Network,
+  Printer,
+  RefreshCcw,
+  RefreshCw,
+  Scale,
+  ScanLine,
+  ShoppingBag,
+  Sparkles,
+  Store,
+  Sun,
+  Trash2,
+  Users,
+  Wrench,
+  type LucideIcon,
+} from 'lucide-react'
 
 import { api, ApiError } from '@/lib/api'
 import { EspejoCatalogo } from './Empresa'
@@ -20,7 +73,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { BarraGuardar } from '@/components/BarraGuardar'
+import { useCompany } from '@/lib/hooks'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -56,6 +110,100 @@ function formatDate(ts: number): string {
   return `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`
 }
 
+/* ----------------------- CAMBIOS SIN GUARDAR ----------------------- */
+/**
+ * Cada formulario le cuenta a la pantalla cuántos cambios tiene sin guardar y
+ * cómo se guardan o se descartan. La barra del pie y el punto naranja de la
+ * lista leen de acá. Las secciones que aplican cada cambio en el momento
+ * (Apariencia, Actualizaciones, Acceso remoto…) no se anotan.
+ */
+interface EstadoPendiente {
+  cambios: number
+  guardando: boolean
+  /** Texto del botón cuando guardar hace algo más («Guardar y reiniciar»). */
+  etiqueta?: string
+}
+interface AccionesPendiente {
+  guardar: () => void
+  descartar: () => void
+}
+interface PendientesDeSeccion {
+  seccion: string
+  informar: (clave: string, e: EstadoPendiente | null) => void
+  /** Deja anotado cómo se guarda y se descarta ese formulario. */
+  anotar: (clave: string, a: AccionesPendiente) => void
+}
+const PendientesCtx = createContext<PendientesDeSeccion | null>(null)
+
+function usePendientes(id: string, p: EstadoPendiente & AccionesPendiente): void {
+  const ctx = useContext(PendientesCtx)
+  const clave = `${ctx?.seccion ?? ''}:${id}`
+  const informar = ctx?.informar
+  const anotar = ctx?.anotar
+  const { cambios, guardando, etiqueta, guardar, descartar } = p
+  // Las funciones cambian en cada dibujo: se anota siempre la última.
+  useEffect(() => {
+    anotar?.(clave, { guardar, descartar })
+  })
+  useEffect(() => {
+    informar?.(clave, { cambios, guardando, etiqueta })
+  }, [informar, clave, cambios, guardando, etiqueta])
+  useEffect(() => () => informar?.(clave, null), [informar, clave])
+}
+
+/** Cuántos datos difieren entre lo que está en pantalla y lo guardado. */
+function contarCambios<T extends object>(actual: T, guardado: T): number {
+  return (Object.keys(actual) as (keyof T)[]).filter((k) => actual[k] !== guardado[k]).length
+}
+
+/** Cómo se llama el sistema de esta computadora, para los textos de ayuda. */
+const SISTEMA = typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac') ? 'macOS' : 'Windows'
+
+/** Título de tarjeta con ícono y una línea que dice para qué es. */
+function TituloTarjeta({ icono: Icono, titulo, ayuda }: { icono: LucideIcon; titulo: string; ayuda?: string }) {
+  return (
+    <div>
+      <h3 className="flex items-center gap-2 text-base font-semibold">
+        <Icono className="h-4 w-4 text-muted-foreground" />
+        {titulo}
+      </h3>
+      {ayuda && <p className="text-sm text-muted-foreground">{ayuda}</p>}
+    </div>
+  )
+}
+
+/** Una opción de «elija una»: recuadro entero cliqueable, con su explicación. */
+function OpcionRadio({
+  elegida,
+  onElegir,
+  titulo,
+  ayuda,
+  children,
+}: {
+  elegida: boolean
+  onElegir: () => void
+  titulo: string
+  ayuda: string
+  children?: ReactNode
+}) {
+  return (
+    <div className={cn('rounded-lg border transition-colors', elegida ? 'border-primary bg-primary/5' : 'hover:bg-accent/50')}>
+      <button type="button" role="radio" aria-checked={elegida} onClick={onElegir} className="flex w-full items-start gap-3 px-3 py-2 text-left">
+        <span className={cn('mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border', elegida ? 'border-primary' : 'border-input')}>
+          {elegida && <span className="h-2 w-2 rounded-full bg-primary" />}
+        </span>
+        <span className="flex flex-col">
+          <span className="text-sm font-medium">{titulo}</span>
+          <span className="text-xs text-muted-foreground">{ayuda}</span>
+        </span>
+      </button>
+      {elegida && children}
+    </div>
+  )
+}
+
+const CLASE_SELECT = 'h-9 min-w-0 rounded-md border border-input bg-background px-3 text-sm'
+
 /* ----------------------- IMPRESORA ----------------------- */
 /**
  * Componente de prueba — se imprime con `printNode` para verificar
@@ -84,7 +232,25 @@ function TestTicket({ paperFormat }: { paperFormat: PaperFormatDTO }) {
   )
 }
 
-function PrinterSection() {
+/** Hoja de prueba para la impresora de documentos A4. */
+function TestA4() {
+  const ahora = new Date()
+  return (
+    <div style={{ padding: '18mm', fontFamily: 'Arial, Helvetica, sans-serif', color: '#000' }}>
+      <div style={{ fontSize: '22pt', fontWeight: 700 }}>StockFlow</div>
+      <div style={{ fontSize: '14pt', marginTop: '4mm' }}>Prueba de impresión en hoja A4</div>
+      <div style={{ fontSize: '11pt', marginTop: '8mm' }}>
+        Fecha: {ahora.toLocaleDateString('es-AR')} · Hora: {ahora.toLocaleTimeString('es-AR')}
+      </div>
+      <div style={{ fontSize: '11pt', marginTop: '3mm' }}>Acentos: á é í ó ú ñ Ñ · Moneda: $ 1.234,56</div>
+      <div style={{ fontSize: '11pt', marginTop: '8mm' }}>
+        Si esta hoja salió por la impresora elegida, las facturas, los presupuestos y los reportes salen por ahí.
+      </div>
+    </div>
+  )
+}
+
+function PrinterSection({ balanza }: { balanza?: ReactNode }) {
   const qc = useQueryClient()
   const esWeb = Boolean((window as { __stockflowWeb?: boolean }).__stockflowWeb)
   const cfgQuery = useQuery({
@@ -121,26 +287,40 @@ function PrinterSection() {
   const [a4Printer, setA4Printer] = useState<string>('')
   const [seeded, setSeeded] = useState<PrinterConfigDTO | null | undefined>(undefined)
   const [testing, setTesting] = useState(false)
+  const [testingA4, setTestingA4] = useState(false)
   const [diagnosing, setDiagnosing] = useState(false)
   const [diagReport, setDiagReport] = useState<string>('')
+
+  /** Lo guardado, con la forma del formulario: contra esto se cuentan los cambios. */
+  const guardado = useMemo(() => {
+    const c = cfgQuery.data
+    return {
+      // `?? ''`: si la config viniera incompleta, el `.trim()` de más abajo
+      // reventaba la pantalla entera en vez de mostrarla vacía.
+      systemName: c && c.kind === 'system' ? (c.interface ?? '') : '',
+      paperFormat: (c ? (c.paperFormat ?? (c.width === 58 ? '58mm' : '80mm')) : '58mm') as PaperFormatDTO,
+      autoOpen: c ? c.autoOpenDrawer : true,
+      // autoPrintOnSale: undefined (config vieja) → lo elegido en esta PC, o true.
+      autoPrintOnSale: imprimirTicketActivado(c),
+      // silentPrint === false fuerza el diálogo; cualquier otro valor → directo.
+      showDialog: c ? c.silentPrint === false : false,
+      a4Printer: c?.a4PrinterName ?? '',
+    }
+  }, [cfgQuery.data])
+
+  function volcar(g: typeof guardado): void {
+    setSystemName(g.systemName)
+    setPaperFormat(g.paperFormat)
+    setAutoOpen(g.autoOpen)
+    setAutoPrintOnSale(g.autoPrintOnSale)
+    setShowDialog(g.showDialog)
+    setA4Printer(g.a4Printer)
+  }
 
   // Sembrar formulario desde la config persistida.
   if (seeded !== cfgQuery.data) {
     setSeeded(cfgQuery.data)
-    if (cfgQuery.data) {
-      setAutoOpen(cfgQuery.data.autoOpenDrawer)
-      // autoPrintOnSale: undefined (config vieja) → lo elegido en esta PC, o true.
-      setAutoPrintOnSale(imprimirTicketActivado(cfgQuery.data))
-      // silentPrint === false fuerza el diálogo; cualquier otro valor → directo.
-      setShowDialog(cfgQuery.data.silentPrint === false)
-      const fmt: PaperFormatDTO =
-        cfgQuery.data.paperFormat ?? (cfgQuery.data.width === 58 ? '58mm' : '80mm')
-      setPaperFormat(fmt)
-      // `?? ''`: si la config viniera incompleta, el `.trim()` de más abajo
-      // reventaba la pantalla entera en vez de mostrarla vacía.
-      if (cfgQuery.data.kind === 'system') setSystemName(cfgQuery.data.interface ?? '')
-      setA4Printer(cfgQuery.data.a4PrinterName ?? '')
-    }
+    if (cfgQuery.data) volcar(guardado)
   }
 
   // Default a la impresora del SO marcada como default si todavía no se eligió ninguna.
@@ -181,7 +361,39 @@ function PrinterSection() {
     onError: (err) => toast.error(err instanceof ApiError ? err.message : 'No se pudo abrir el cajón'),
   })
 
+  // Desde el navegador sólo se guardan el ancho de papel y «imprimir al
+  // confirmar»: lo demás es de la PC servidor y ahí ni se muestra.
+  const cambios = contarCambios(
+    esWeb
+      ? { paperFormat, autoPrintOnSale }
+      : { systemName: systemName.trim(), paperFormat, autoOpen, autoPrintOnSale, showDialog, a4Printer: a4Printer.trim() },
+    esWeb
+      ? { paperFormat: guardado.paperFormat, autoPrintOnSale: guardado.autoPrintOnSale }
+      : guardado,
+  )
+
+  /** Las pruebas usan lo GUARDADO: con cambios pendientes saldrían por la impresora anterior. */
+  function hayQueGuardarAntes(): boolean {
+    if (cambios === 0) return false
+    toast.info('Guarde los cambios antes de probar: la prueba usa la configuración guardada.')
+    return true
+  }
+
+  async function onTestA4(): Promise<void> {
+    if (hayQueGuardarAntes()) return
+    setTestingA4(true)
+    try {
+      await printNode(<TestA4 />, 'a4')
+      toast.success('Prueba en hoja A4 enviada')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'No se pudo imprimir la prueba')
+    } finally {
+      setTestingA4(false)
+    }
+  }
+
   async function onTest(): Promise<void> {
+    if (hayQueGuardarAntes()) return
     setTesting(true)
     // Térmica directa: ESC/POS CRUDO al spooler (RAW, sin diálogo) — el método
     // estándar para térmicas, que NO usa el motor roto de Electron. Usa la config
@@ -248,195 +460,250 @@ function PrinterSection() {
     })
   }
 
+  usePendientes('impresora', {
+    cambios,
+    guardando: saveMut.isPending,
+    guardar: onSave,
+    descartar: () => volcar(guardado),
+  })
+
+  /** La impresora guardada ya no figura entre las del sistema (desenchufada o desinstalada). */
+  const noDetectada =
+    !esWeb && systemQuery.isSuccess && systemName !== '' && !systemPrinters.some((p) => p.name === systemName)
+  /** «Al confirmar una venta»: una sola pregunta en lugar de dos casillas. */
+  const alConfirmar: 'directo' | 'preguntar' | 'no' = !autoPrintOnSale ? 'no' : showDialog && !esWeb ? 'preguntar' : 'directo'
+
   return (
-    <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-2 text-base">
-          <Printer className="h-4 w-4" /> Impresora
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="grid grid-cols-2 gap-3">
-        {esWeb && (
-          // Desde el navegador NO se puede leer la lista de impresoras de la PC:
-          // no existe forma de hacerlo, ninguna página web puede. Sin este
-          // cartel, el desplegable vacío parece un sistema roto.
-          <div className="col-span-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs">
-            <p className="font-medium">Esta terminal entra por el navegador</p>
-            <p className="mt-1 text-muted-foreground">
-              El navegador no puede ver las impresoras de esta PC, así que la lista sale vacía.
-              Los tickets salen por la <strong>impresora predeterminada de Windows</strong>: para
-              cambiarla, Panel de control → Dispositivos e impresoras → clic derecho en la
-              impresora → «Establecer como predeterminada».
-            </p>
-            <p className="mt-1 text-muted-foreground">
-              Lo que sí se configura acá, y queda guardado <strong>en esta terminal</strong>, es el{' '}
-              <strong>ancho de papel</strong>.
-            </p>
-          </div>
-        )}
-        <div className={esWeb ? 'col-span-2 hidden' : 'col-span-2 flex flex-col gap-1'}>
-          <div className="flex items-center justify-between">
-            <Label>Impresora del sistema</Label>
-            <button
-              type="button"
-              className="text-xs text-primary hover:underline"
-              onClick={() => qc.invalidateQueries({ queryKey: ['hardware', 'printer', 'system'] })}
-            >
-              <RefreshCw className="mr-1 inline h-3 w-3" /> refrescar
-            </button>
-          </div>
-          <select
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-            value={systemName}
-            onChange={(e) => setSystemName(e.target.value)}
-          >
-            <option value="">— seleccione una impresora —</option>
-            {systemPrinters.map((p) => (
-              <option key={p.name} value={p.name}>
-                {p.name}{p.isDefault ? ' (predeterminada)' : ''}
-              </option>
-            ))}
-          </select>
-          <p className="text-xs text-muted-foreground">
-            StockFlow imprime usando la cola del sistema operativo. Configure la impresora desde
-            Preferencias del sistema → Impresoras y luego selecciónela acá.
-          </p>
+    <div className="flex flex-col gap-3">
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        {/* ---------- Impresora de tickets ---------- */}
+        <Card>
+          <CardContent className="flex flex-col gap-3 p-4">
+            <TituloTarjeta icono={Printer} titulo="Impresora de tickets" ayuda="La impresora térmica del mostrador." />
 
-          <div className="flex flex-col gap-1 border-t pt-3">
-            <span className="text-sm font-medium">Impresora para documentos A4</span>
-            <select
-              className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-              value={a4Printer}
-              onChange={(e) => setA4Printer(e.target.value)}
-            >
-              <option value="">Mostrar diálogo de impresión (predeterminado)</option>
-              {systemPrinters.map((p) => (
-                <option key={`a4-${p.name}`} value={p.name}>
-                  {p.name}{p.isDefault ? ' (predeterminada)' : ''}
-                </option>
-              ))}
-            </select>
-            <p className="text-xs text-muted-foreground">
-              Facturas, presupuestos y reportes en A4. Con una impresora seleccionada, la impresión
-              es directa, sin vista previa. Sin selección, se muestra el diálogo del sistema.
-            </p>
-          </div>
-          {systemPrinters.length === 0 && (
-            <p className="text-xs text-muted-foreground">
-              No se detectaron impresoras instaladas en el sistema. Instálela primero desde el SO y
-              después refresque.
-            </p>
-          )}
-          {directPrintName && (
-            <p className="rounded-md bg-emerald-50 px-2 py-1 text-xs text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-              Impresión directa activa — impresora: <span className="font-medium">{directPrintName}</span>
-            </p>
-          )}
-        </div>
+            {esWeb ? (
+              // Desde el navegador NO se puede leer la lista de impresoras de la PC:
+              // no existe forma de hacerlo, ninguna página web puede. Sin este
+              // cartel, la falta del desplegable parece un sistema roto.
+              <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs">
+                <p className="font-medium">Esta terminal entra por el navegador</p>
+                <p className="mt-1 text-muted-foreground">
+                  El navegador no puede ver las impresoras de esta PC. Los tickets salen por la{' '}
+                  <strong>impresora predeterminada de Windows</strong>: para cambiarla, Panel de control →
+                  Dispositivos e impresoras → clic derecho en la impresora → «Establecer como predeterminada».
+                </p>
+                <p className="mt-1 text-muted-foreground">
+                  Lo que se configura acá queda guardado <strong>en esta terminal</strong>.
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center gap-2">
+                  <select
+                    aria-label="Impresora de tickets"
+                    data-testid="config-impresora"
+                    className={cn(CLASE_SELECT, 'flex-1')}
+                    value={systemName}
+                    onChange={(e) => setSystemName(e.target.value)}
+                  >
+                    <option value="">— seleccione una impresora —</option>
+                    {noDetectada && <option value={systemName}>{systemName} (no detectada)</option>}
+                    {systemPrinters.map((p) => (
+                      <option key={p.name} value={p.name}>
+                        {p.name}{p.isDefault ? ' (predeterminada)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {noDetectada ? (
+                    <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                      No detectada
+                    </span>
+                  ) : directPrintName ? (
+                    <span
+                      className="flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                      title={`Los tickets salen directo por ${directPrintName}, sin cuadro de impresión`}
+                    >
+                      <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                      Impresión directa
+                    </span>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
+                  <button
+                    type="button"
+                    className="font-medium text-primary hover:underline"
+                    onClick={() => void qc.invalidateQueries({ queryKey: ['hardware', 'printer', 'system'] })}
+                  >
+                    <RefreshCw className="mr-1 inline h-3 w-3" />
+                    Actualizar la lista de impresoras
+                  </button>
+                  <span className="text-muted-foreground">
+                    {systemQuery.isSuccess && systemPrinters.length === 0
+                      ? `No hay impresoras instaladas. Instálela primero en ${SISTEMA}.`
+                      : `¿No aparece? Instálela primero en ${SISTEMA}.`}
+                  </span>
+                </div>
+              </div>
+            )}
 
-        <div className="col-span-2 flex flex-col gap-1">
-          <Label>Ancho de papel</Label>
-          <select
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-            value={paperFormat}
-            onChange={(e) => setPaperFormat(e.target.value as PaperFormatDTO)}
-          >
-            <option value="58mm">58 mm (térmica)</option>
-            <option value="80mm">80 mm (térmica)</option>
-            <option value="A4">A4 (oficina)</option>
-          </select>
-          <p className="text-xs text-muted-foreground">
-            Define el ancho/tipografía que usa StockFlow al imprimir tickets. El tamaño real lo
-            determina el rollo cargado y el driver del SO.
-          </p>
-        </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Ancho del papel</Label>
+              <div className="flex self-start overflow-hidden rounded-md border" role="radiogroup" aria-label="Ancho del papel">
+                {([['58mm', '58 mm'], ['80mm', '80 mm'], ['A4', 'Hoja A4']] as const).map(([valor, etiqueta]) => (
+                  <button
+                    key={valor}
+                    type="button"
+                    role="radio"
+                    aria-checked={paperFormat === valor}
+                    onClick={() => setPaperFormat(valor)}
+                    className={cn(
+                      'h-9 border-r px-4 text-sm font-medium outline-none transition-colors last:border-r-0 focus-visible:ring-1 focus-visible:ring-ring',
+                      paperFormat === valor ? 'bg-primary text-primary-foreground' : 'bg-background hover:bg-accent',
+                    )}
+                  >
+                    {etiqueta}
+                  </button>
+                ))}
+              </div>
+              {paperFormat === 'A4' && (
+                <p className="text-xs text-muted-foreground">Los tickets salen en hoja A4, por una impresora de oficina.</p>
+              )}
+            </div>
 
-        <label className="col-span-2 flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={autoOpen} onChange={(e) => setAutoOpen(e.target.checked)} />
-          Abrir cajón monedero automáticamente al confirmar venta efectivo
-        </label>
-
-        <label className="col-span-2 flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={autoPrintOnSale}
-            onChange={(e) => setAutoPrintOnSale(e.target.checked)}
-          />
-          <span className="flex flex-col">
-            <span>Imprimir ticket automáticamente al confirmar venta</span>
-            <span className="text-xs text-muted-foreground">
-              Si lo desactiva, la venta no imprime al confirmar. Puede imprimir manualmente con
-              "Imprimir último ticket" desde la pantalla de Ventas. También se puede activar o
-              desactivar desde ahí.
-            </span>
-          </span>
-        </label>
-
-        <label className="col-span-2 flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={showDialog}
-            onChange={(e) => setShowDialog(e.target.checked)}
-          />
-          <span className="flex flex-col">
-            <span>Imprimir con diálogo del sistema</span>
-            <span className="text-xs text-muted-foreground">
-              Si la impresión automática no funciona en este equipo, active esta opción: al confirmar
-              una venta se abre el diálogo de impresión (como en "Probar impresión"). Es la opción
-              más confiable.
-            </span>
-          </span>
-        </label>
-
-        <div className="col-span-2 flex flex-wrap gap-2">
-          <Button onClick={onSave} disabled={saveMut.isPending}>
-            {saveMut.isPending && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
-            Guardar configuración
-          </Button>
-          <Button variant="outline" onClick={() => void onTest()} disabled={testing}>
-            {testing && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
-            Probar impresión
-          </Button>
-          <Button variant="outline" onClick={() => drawerMut.mutate()} disabled={drawerMut.isPending}>
-            Abrir cajón
-          </Button>
-          <Button variant="outline" onClick={() => void onDiagnose()} disabled={diagnosing}>
-            {diagnosing && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
-            Diagnóstico de impresión
-          </Button>
-        </div>
-
-        {diagReport && (
-          <div className="col-span-2 space-y-2 rounded-md border bg-muted/40 p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium">Diagnóstico de impresión</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-6 text-xs"
-                onClick={() => {
-                  void navigator.clipboard.writeText(diagReport)
-                  toast.success('Diagnóstico copiado')
-                }}
+            <div className="flex flex-col gap-1.5" role="radiogroup" aria-label="Al confirmar una venta">
+              <Label>Al confirmar una venta</Label>
+              <OpcionRadio
+                elegida={alConfirmar === 'directo'}
+                onElegir={() => { setAutoPrintOnSale(true); setShowDialog(false) }}
+                titulo={esWeb ? 'Imprimir el ticket' : 'Imprimir el ticket directo'}
+                ayuda={
+                  esWeb
+                    ? 'Se abre el cuadro de impresión del navegador.'
+                    : 'Sale solo, sin preguntar. Si la impresora no responde, se abre el cuadro de impresión.'
+                }
+              />
+              {!esWeb && (
+                <OpcionRadio
+                  elegida={alConfirmar === 'preguntar'}
+                  onElegir={() => { setAutoPrintOnSale(true); setShowDialog(true) }}
+                  titulo="Preguntar antes de imprimir"
+                  ayuda={`Abre el cuadro de impresión de ${SISTEMA}. Úselo si la impresión directa no funciona en este equipo.`}
+                />
+              )}
+              <OpcionRadio
+                elegida={alConfirmar === 'no'}
+                onElegir={() => setAutoPrintOnSale(false)}
+                titulo="No imprimir"
+                ayuda="Se imprime a mano con «Imprimir último ticket», desde Ventas."
               >
-                Copiar
+                {!esWeb && (
+                  <label className="flex items-center gap-2 px-3 pb-2 pl-10 text-xs">
+                    <input type="checkbox" checked={showDialog} onChange={(e) => setShowDialog(e.target.checked)} />
+                    Al imprimir a mano, abrir el cuadro de impresión de {SISTEMA}
+                  </label>
+                )}
+              </OpcionRadio>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => void onTest()} disabled={testing}>
+                {testing && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
+                Probar impresión
+              </Button>
+              <Button variant="outline" onClick={() => void onDiagnose()} disabled={diagnosing}>
+                {diagnosing && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
+                Diagnóstico
               </Button>
             </div>
-            <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all text-[11px] leading-snug">
-              {diagReport}
-            </pre>
-          </div>
-        )}
 
-        <p className="col-span-2 text-xs text-muted-foreground">
-          La impresión usa la cola del sistema operativo. Con una impresora térmica configurada, los
-          tickets salen directo sin diálogo (modo POS). Si la impresión directa falla, StockFlow
-          vuelve automáticamente al diálogo nativo.
-        </p>
-      </CardContent>
-    </Card>
+            {diagReport && (
+              <div className="space-y-2 rounded-md border bg-muted/40 p-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium">Diagnóstico de impresión</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 text-xs"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(diagReport)
+                      toast.success('Diagnóstico copiado')
+                    }}
+                  >
+                    Copiar
+                  </Button>
+                </div>
+                <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all text-xs leading-snug">
+                  {diagReport}
+                </pre>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <div className="flex flex-col gap-3">
+          {/* ---------- Documentos en hoja A4 ---------- */}
+          {!esWeb && (
+            <Card>
+              <CardContent className="flex flex-col gap-3 p-4">
+                <TituloTarjeta icono={FileText} titulo="Documentos en hoja A4" ayuda="Facturas, presupuestos y reportes." />
+                <select
+                  aria-label="Impresora para documentos en hoja A4"
+                  data-testid="config-impresora-a4"
+                  className={cn(CLASE_SELECT, 'w-full')}
+                  value={a4Printer}
+                  onChange={(e) => setA4Printer(e.target.value)}
+                >
+                  <option value="">Preguntar cada vez con qué impresora</option>
+                  {a4Printer !== '' && systemQuery.isSuccess && !systemPrinters.some((p) => p.name === a4Printer) && (
+                    <option value={a4Printer}>{a4Printer} (no detectada)</option>
+                  )}
+                  {systemPrinters.map((p) => (
+                    <option key={`a4-${p.name}`} value={p.name}>
+                      {p.name}{p.isDefault ? ' (predeterminada)' : ''}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-muted-foreground">
+                  {a4Printer === ''
+                    ? 'Cada documento abre el cuadro de impresión.'
+                    : showDialog
+                      ? 'Con «Preguntar antes de imprimir» elegido, estos documentos también preguntan.'
+                      : 'Los documentos salen directo por esa impresora, sin vista previa.'}
+                </p>
+                <div>
+                  <Button variant="outline" onClick={() => void onTestA4()} disabled={testingA4}>
+                    {testingA4 && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
+                    Probar hoja A4
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* ---------- Cajón de dinero ---------- */}
+          <Card>
+            <CardContent className="flex flex-col gap-3 p-4">
+              <TituloTarjeta icono={Banknote} titulo="Cajón de dinero" ayuda="Conectado a la impresora de tickets." />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {!esWeb ? (
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={autoOpen} onChange={(e) => setAutoOpen(e.target.checked)} />
+                    Abrir al cobrar una venta en efectivo
+                  </label>
+                ) : (
+                  <span className="text-xs text-muted-foreground">El cajón es el de la PC servidor.</span>
+                )}
+                <Button variant="outline" onClick={() => drawerMut.mutate()} disabled={drawerMut.isPending}>
+                  Abrir cajón
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {balanza}
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -454,15 +721,28 @@ function ScaleSection() {
   const [liveReading, setLiveReading] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
   const [seeded, setSeeded] = useState<ScaleConfigDTO | null | undefined>(undefined)
+  /** El formulario viene plegado: la mayoría de los comercios no tiene balanza. */
+  const [abierta, setAbierta] = useState(false)
+
+  const guardado = useMemo(
+    () => ({
+      portPath: cfgQuery.data?.portPath ?? '',
+      baudRate: cfgQuery.data?.baudRate ?? 9600,
+      protocol: (cfgQuery.data?.protocol ?? 'generic') as ScaleProtocolDTO,
+      mode: (cfgQuery.data?.mode ?? 'request') as 'continuous' | 'request',
+    }),
+    [cfgQuery.data],
+  )
+  function volcar(g: typeof guardado): void {
+    setPortPath(g.portPath)
+    setBaudRate(g.baudRate)
+    setProtocol(g.protocol)
+    setMode(g.mode)
+  }
 
   if (seeded !== cfgQuery.data) {
     setSeeded(cfgQuery.data)
-    if (cfgQuery.data) {
-      setPortPath(cfgQuery.data.portPath)
-      setBaudRate(cfgQuery.data.baudRate)
-      setProtocol(cfgQuery.data.protocol)
-      setMode(cfgQuery.data.mode)
-    }
+    if (cfgQuery.data) volcar(guardado)
   }
 
   const saveMut = useMutation({
@@ -501,75 +781,84 @@ function ScaleSection() {
     saveMut.mutate({ portPath: portPath.trim(), baudRate, protocol, mode })
   }
 
+  const cambios = contarCambios({ portPath: portPath.trim(), baudRate, protocol, mode }, guardado)
+  usePendientes('balanza', {
+    cambios,
+    guardando: saveMut.isPending,
+    guardar: onSave,
+    descartar: () => volcar(guardado),
+  })
+
+  const configurada = guardado.portPath !== ''
+  const NOMBRE_PROTOCOLO: Record<ScaleProtocolDTO, string> = { kretz: 'Kretz', systel: 'Systel', magris: 'Magris', generic: 'Genérico' }
+  // Con cambios sin guardar el formulario no se puede plegar: quedarían escondidos.
+  const visible = abierta || cambios > 0
+
   return (
     <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-2 text-base">
-          <Scale className="h-4 w-4" /> Balanza
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="grid grid-cols-2 gap-3">
-        <div className="flex flex-col gap-1">
-          <Label>Puerto serial</Label>
-          <select
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-            value={portPath}
-            onChange={(e) => setPortPath(e.target.value)}
+      <CardContent className="flex flex-col gap-3 p-4">
+        <TituloTarjeta icono={Scale} titulo="Balanza" />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span
+            data-testid="config-balanza-estado"
+            className="flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground"
           >
-            <option value="">— seleccione —</option>
-            {(portsQuery.data ?? []).map((p) => (
-              <option key={p.path} value={p.path}>
-                {p.path}
-                {p.manufacturer ? ` — ${p.manufacturer}` : ''}
-              </option>
-            ))}
-          </select>
-          <Input
-            placeholder="o ingrese uno manualmente (ej: /dev/tty.usbserial-XYZ)"
-            value={portPath}
-            onChange={(e) => setPortPath(e.target.value)}
-          />
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label>Velocidad (baud rate)</Label>
-          <Input type="number" value={baudRate} onChange={(e) => setBaudRate(Number(e.target.value) || 9600)} />
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label>Protocolo</Label>
-          <select
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-            value={protocol}
-            onChange={(e) => setProtocol(e.target.value as ScaleProtocolDTO)}
-          >
-            <option value="kretz">Kretz</option>
-            <option value="systel">Systel</option>
-            <option value="magris">Magris</option>
-            <option value="generic">Genérico</option>
-          </select>
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label>Modo</Label>
-          <select
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-            value={mode}
-            onChange={(e) => setMode(e.target.value as 'continuous' | 'request')}
-          >
-            <option value="request">A pedido (consultar al pesar)</option>
-            <option value="continuous">Continuo (emite siempre)</option>
-          </select>
+            <span className={cn('h-2 w-2 rounded-full', configurada ? 'bg-emerald-500' : 'bg-muted-foreground/50')} />
+            {configurada ? `${NOMBRE_PROTOCOLO[guardado.protocol]} en ${guardado.portPath}` : 'Sin balanza configurada'}
+          </span>
+          <Button variant="outline" onClick={() => setAbierta((v) => !v)} disabled={cambios > 0}>
+            {visible ? 'Ocultar' : configurada ? 'Cambiar' : 'Configurar balanza'}
+          </Button>
         </div>
 
-        <div className="col-span-2 flex flex-wrap items-center gap-2">
-          <Button onClick={onSave} disabled={saveMut.isPending}>
-            {saveMut.isPending && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
-            Guardar configuración
-          </Button>
-          <Button variant="outline" onClick={() => void testRead()} disabled={reading}>
-            {reading && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
-            Probar lectura (5 s)
-          </Button>
-          {liveReading && <span className="text-sm font-mono">{liveReading}</span>}
-        </div>
+        {visible && (
+          <div className="grid grid-cols-2 gap-3 border-t pt-3">
+            <div className="col-span-2 flex flex-col gap-1">
+              <Label>Puerto serial</Label>
+              <select className={CLASE_SELECT} value={portPath} onChange={(e) => setPortPath(e.target.value)}>
+                <option value="">— seleccione —</option>
+                {(portsQuery.data ?? []).map((p) => (
+                  <option key={p.path} value={p.path}>
+                    {p.path}
+                    {p.manufacturer ? ` — ${p.manufacturer}` : ''}
+                  </option>
+                ))}
+              </select>
+              <Input
+                placeholder="o ingrese uno a mano (por ejemplo: COM3)"
+                value={portPath}
+                onChange={(e) => setPortPath(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label>Marca</Label>
+              <select className={CLASE_SELECT} value={protocol} onChange={(e) => setProtocol(e.target.value as ScaleProtocolDTO)}>
+                <option value="kretz">Kretz</option>
+                <option value="systel">Systel</option>
+                <option value="magris">Magris</option>
+                <option value="generic">Genérico</option>
+              </select>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label>Velocidad (baudios)</Label>
+              <Input type="number" value={baudRate} onChange={(e) => setBaudRate(Number(e.target.value) || 9600)} />
+            </div>
+            <div className="col-span-2 flex flex-col gap-1">
+              <Label>Cómo envía el peso</Label>
+              <select className={CLASE_SELECT} value={mode} onChange={(e) => setMode(e.target.value as 'continuous' | 'request')}>
+                <option value="request">A pedido (se consulta al pesar)</option>
+                <option value="continuous">Continuo (emite siempre)</option>
+              </select>
+            </div>
+            <div className="col-span-2 flex flex-wrap items-center gap-2">
+              <Button variant="outline" onClick={() => void testRead()} disabled={reading || cambios > 0} title={cambios > 0 ? 'Guarde los cambios antes de probar' : undefined}>
+                {reading && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
+                Probar lectura (5 s)
+              </Button>
+              {liveReading && <span className="font-mono text-sm">{liveReading}</span>}
+            </div>
+          </div>
+        )}
       </CardContent>
     </Card>
   )
@@ -639,6 +928,14 @@ function BackupSection() {
 
   const [confirmRestore, setConfirmRestore] = useState<BackupEntryDTO | null>(null)
 
+  const cambios = cfgQuery.data ? contarCambios(cfg, cfgQuery.data) : 0
+  usePendientes('backup', {
+    cambios,
+    guardando: saveMut.isPending,
+    guardar: () => saveMut.mutate(cfg),
+    descartar: () => { if (cfgQuery.data) setCfg(cfgQuery.data) },
+  })
+
   return (
     <Card>
       <CardHeader className="pb-2">
@@ -695,14 +992,10 @@ function BackupSection() {
             </p>
           )}
           <p className="text-xs text-muted-foreground">
-            Recomendamos un directorio sincronizado con la nube (Dropbox, Google Drive, OneDrive).
+Se recomienda una carpeta sincronizada con la nube (Dropbox, Google Drive, OneDrive).
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => saveMut.mutate(cfg)} disabled={saveMut.isPending}>
-            {saveMut.isPending && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
-            Guardar
-          </Button>
           <Button variant="outline" onClick={() => createMut.mutate()} disabled={createMut.isPending}>
             {createMut.isPending && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
             Crear backup ahora
@@ -791,19 +1084,90 @@ function BackupSection() {
  * y no mezclado con los datos fiscales de la empresa.
  */
 function CatalogoWebSection() {
+  const qc = useQueryClient()
+  const company = useCompany()
+  // La conexión vivía en Mi Empresa, mezclada con los datos fiscales, y la
+  // publicación acá: había que ir a dos pantallas. Desde la 1.19 todo el
+  // catálogo se configura en este lugar.
+  const guardado = useMemo(
+    () => ({
+      catalogoUrl: company.data?.catalogoUrl ?? '',
+      catalogoToken: company.data?.catalogoToken ?? '',
+      catalogoWebUrl: company.data?.catalogoWebUrl ?? '',
+    }),
+    [company.data],
+  )
+  const [form, setForm] = useState(guardado)
+  const [sembrado, setSembrado] = useState<unknown>(undefined)
+  if (company.data && sembrado !== company.data) {
+    setSembrado(company.data)
+    setForm(guardado)
+  }
+  const guardar = useMutation({
+    mutationFn: () =>
+      api.company.upsert({
+        catalogoUrl: form.catalogoUrl.trim() || null,
+        catalogoToken: form.catalogoToken.trim() || null,
+        catalogoWebUrl: form.catalogoWebUrl.trim() || null,
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['company'] })
+      void qc.invalidateQueries({ queryKey: ['catalogo'] })
+      toast.success('Conexión con el catálogo guardada')
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'No se pudo guardar'),
+  })
+  usePendientes('conexion', {
+    cambios: contarCambios(
+      { catalogoUrl: form.catalogoUrl.trim(), catalogoToken: form.catalogoToken.trim(), catalogoWebUrl: form.catalogoWebUrl.trim() },
+      guardado,
+    ),
+    guardando: guardar.isPending,
+    guardar: () => guardar.mutate(),
+    descartar: () => setForm(guardado),
+  })
+  const set = (k: keyof typeof form, v: string): void => setForm((f) => ({ ...f, [k]: v }))
+
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-3 pt-4">
-        <div className="flex flex-col gap-0.5">
-          <h2 className="text-sm font-semibold">Catálogo web</h2>
-          <p className="text-xs text-muted-foreground">
-            Mantiene actualizados en el catálogo el precio, el stock y si cada artículo vinculado está
-            activo. La dirección y la clave del catálogo se cargan en Mi Empresa.
-          </p>
-        </div>
-        <EspejoCatalogo />
-      </CardContent>
-    </Card>
+    <div className="flex flex-col gap-3">
+      <Card>
+        <CardContent className="flex flex-col gap-3 p-4">
+          <TituloTarjeta
+            icono={Globe}
+            titulo="Conexión con el catálogo"
+            ayuda="Con estos datos, Estadísticas suma la pestaña con las visitas, los productos más vistos y las búsquedas."
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="cat-url">Dirección del catálogo</Label>
+              <Input id="cat-url" placeholder="https://catalogo.sucomercio.com.ar" value={form.catalogoUrl} onChange={(e) => set('catalogoUrl', e.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="cat-token">Clave de acceso</Label>
+              <Input id="cat-token" value={form.catalogoToken} onChange={(e) => set('catalogoToken', e.target.value)} />
+            </div>
+            <div className="col-span-2 flex flex-col gap-1">
+              <Label htmlFor="cat-web">Dirección pública de la tienda (sólo si es distinta)</Label>
+              <Input
+                id="cat-web"
+                placeholder="Vacío = la misma dirección del catálogo"
+                value={form.catalogoWebUrl}
+                onChange={(e) => set('catalogoWebUrl', e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Es la que se muestra en Catálogo web → Ver catálogo, tal como la ve el cliente.
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent className="flex flex-col gap-1 p-4">
+          <TituloTarjeta icono={ShoppingBag} titulo="Publicación de los artículos" />
+          <EspejoCatalogo />
+        </CardContent>
+      </Card>
+    </div>
   )
 }
 
@@ -1223,16 +1587,40 @@ function LanSection() {
     setToken(String(n).padStart(6, '0'))
   }
 
+  // Guardar acá REINICIA el sistema: el botón del pie lo dice.
+  const guardadoRed = useMemo(
+    () => ({
+      mode: (cfgQuery.data?.mode ?? 'single') as 'single' | 'server' | 'client',
+      serverPort: cfgQuery.data?.port ?? 7777,
+      token: cfgQuery.data?.token ?? '',
+      clientIp: cfgQuery.data?.serverIp ?? '',
+      clientPort: cfgQuery.data?.serverPort ?? 7777,
+    }),
+    [cfgQuery.data],
+  )
+  usePendientes('red', {
+    cambios: cfgQuery.data ? contarCambios({ mode, serverPort, token, clientIp, clientPort }, guardadoRed) : 0,
+    guardando: saveMut.isPending,
+    etiqueta: 'Guardar y reiniciar',
+    guardar: () => saveMut.mutate(),
+    descartar: () => {
+      setMode(guardadoRed.mode)
+      setServerPort(guardadoRed.serverPort)
+      setToken(guardadoRed.token)
+      setClientIp(guardadoRed.clientIp)
+      setClientPort(guardadoRed.clientPort)
+    },
+  })
+
   return (
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="flex items-center gap-2 text-base">
-          <Network className="h-4 w-4" /> Modo multi-caja (LAN)
+          <Network className="h-4 w-4" /> Cómo trabaja esta computadora
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <div className="flex flex-col gap-2">
-          <Label>Modo de operación</Label>
           <div className="grid grid-cols-3 gap-2">
             {(['single', 'server', 'client'] as const).map((m) => (
               <label
@@ -1242,12 +1630,12 @@ function LanSection() {
                 <input type="radio" name="lan-mode" value={m} checked={mode === m} onChange={() => setMode(m)} />
                 <div className="flex flex-col gap-0.5">
                   <span className="text-sm font-medium">
-                    {m === 'single' ? 'PC única' : m === 'server' ? 'Servidor' : 'Cliente'}
+                    {m === 'single' ? 'PC única' : m === 'server' ? 'Servidor (caja principal)' : 'Cliente (caja adicional)'}
                   </span>
                   <span className="text-muted-foreground">
                     {m === 'single' && 'Esta PC trabaja sola, sin red.'}
-                    {m === 'server' && 'Esta PC es la caja principal; otras se conectan a ella.'}
-                    {m === 'client' && 'Esta PC se conecta a un servidor StockFlow en la red.'}
+                    {m === 'server' && 'Guarda los datos; las otras cajas se conectan a ella.'}
+                    {m === 'client' && 'Trabaja con los datos de la caja principal del comercio.'}
                   </span>
                 </div>
               </label>
@@ -1398,12 +1786,9 @@ function LanSection() {
           </div>
         )}
 
-        <div>
-          <Button onClick={() => saveMut.mutate()} disabled={saveMut.isPending}>
-            {saveMut.isPending && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
-            Guardar y reiniciar
-          </Button>
-        </div>
+        <p className="text-xs text-muted-foreground">
+          Al guardar un cambio de esta sección, StockFlow se cierra y vuelve a abrir.
+        </p>
       </CardContent>
     </Card>
   )
@@ -1559,19 +1944,13 @@ function UpdatesSection() {
   )
 }
 
-/* ----------------------- GENERAL ----------------------- */
-function GeneralSection() {
-  // Abren la pantalla en su propia ventana (1.18.4). Antes eran enlaces de
-  // ruta (`<Link to="/medios-de-pago">`) y, dentro de la ventana de
-  // Configuración, no abrían nada (Bruno, 3-nov-2026).
-  const openInWindow = useWindowNav()
-  const links: { pageKey: string; label: string }[] = [
-    { pageKey: 'empresa', label: 'Datos de la empresa' },
-    { pageKey: 'medios-de-pago', label: 'Medios de pago' },
-    { pageKey: 'usuarios', label: 'Usuarios' },
-    { pageKey: 'importar-stock', label: 'Importar stock desde Excel' },
-  ]
-  // Tema de ESTA pantalla (se recuerda por PC, no en la base): ver lib/tema.
+/* ----------------------- APARIENCIA ----------------------- */
+/**
+ * Tema de ESTA pantalla (se recuerda por PC, no en la base): ver lib/tema.
+ * Los accesos a Datos de la empresa, Medios de pago y Usuarios que había en la
+ * pestaña «General» pasaron a la lista de la izquierda, grupo «Mi comercio».
+ */
+function AparienciaSection() {
   const [tema, setTema] = useState<Tema>(() => leerTema())
   // Si lo cambian desde el botón de la barra (o desde otra ventana), el radio acompaña.
   useEffect(() => {
@@ -1583,45 +1962,20 @@ function GeneralSection() {
     setTema(t)
     guardarTema(t)
   }
+  const AYUDA: Record<Tema, string> = {
+    claro: 'Fondo blanco. Es como viene el sistema.',
+    oscuro: 'Fondo oscuro, para locales con poca luz.',
+    sistema: `Sigue lo elegido en ${SISTEMA} o en el dispositivo.`,
+  }
   return (
     <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base">General</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-1">
-        <fieldset className="mb-2 rounded-md border px-3 pb-2 pt-1">
-          <legend className="px-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Apariencia
-          </legend>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-            {(['claro', 'oscuro', 'sistema'] as const).map((t) => (
-              <label key={t} className="flex items-center gap-2 text-sm">
-                <input
-                  type="radio"
-                  name="tema"
-                  className="h-4 w-4"
-                  checked={tema === t}
-                  onChange={() => elegirTema(t)}
-                />
-                {ETIQUETAS_TEMA[t]}
-              </label>
-            ))}
-          </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Vale para esta computadora o dispositivo. Lo que se imprime sale siempre en blanco.
-          </p>
-        </fieldset>
-        {links.map((l) => (
-          <button
-            key={l.pageKey}
-            type="button"
-            onClick={() => openInWindow(l.pageKey)}
-            className="flex w-full items-center justify-between rounded-md border px-3 py-2 text-left text-sm hover:bg-accent"
-          >
-            <span>{l.label}</span>
-            <ArrowRight className="h-3 w-3 text-muted-foreground" />
-          </button>
-        ))}
+      <CardContent className="flex flex-col gap-3 p-4">
+        <TituloTarjeta icono={Sun} titulo="Tema de la pantalla" ayuda="Lo que se imprime sale siempre en blanco." />
+        <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Tema de la pantalla">
+          {(['claro', 'oscuro', 'sistema'] as const).map((t) => (
+            <OpcionRadio key={t} elegida={tema === t} onElegir={() => elegirTema(t)} titulo={ETIQUETAS_TEMA[t]} ayuda={AYUDA[t]} />
+          ))}
+        </div>
       </CardContent>
     </Card>
   )
@@ -1734,10 +2088,99 @@ function MantenimientoSection() {
   )
 }
 
+/** Una entrada de la lista: una sección de esta pantalla o un acceso a otra ventana. */
+type Entrada =
+  | {
+      tab: TabValue
+      etiqueta: string
+      icono: LucideIcon
+      /** Una línea que dice para qué es la sección. */
+      ayuda: string
+      /** La configuración se guarda en esta PC, no en la base del comercio. */
+      soloEstaPc?: boolean
+      soloAdmin?: boolean
+      /** Ancho completo (la impresora va en dos columnas); las demás, columna de lectura. */
+      ancha?: boolean
+      /** Qué dice el pie cuando la sección no tiene nada que guardar. */
+      pie?: string | null
+    }
+  | { ventana: string; etiqueta: string; icono: LucideIcon }
+
+const SE_APLICA_SOLO = 'En esta sección cada cambio se aplica en el momento.'
+
+const GRUPOS: { grupo: string; entradas: Entrada[] }[] = [
+  {
+    grupo: 'Mi comercio',
+    entradas: [
+      { ventana: 'empresa', etiqueta: 'Datos de la empresa', icono: Store },
+      { ventana: 'medios-de-pago', etiqueta: 'Medios de pago', icono: CreditCard },
+      { ventana: 'usuarios', etiqueta: 'Usuarios', icono: Users },
+      { ventana: 'importar-stock', etiqueta: 'Importar desde Excel', icono: FileSpreadsheet },
+    ],
+  },
+  {
+    grupo: 'Esta computadora',
+    entradas: [
+      { tab: 'hardware', etiqueta: 'Impresora y balanza', icono: Printer, ayuda: 'Con qué imprime y pesa esta caja.', soloEstaPc: true, ancha: true },
+      { tab: 'lan', etiqueta: 'Varias cajas en red', icono: Network, ayuda: 'Si esta computadora trabaja sola o conectada a las otras cajas del comercio.', soloEstaPc: true },
+      { tab: 'backup', etiqueta: 'Copias de seguridad', icono: Database, ayuda: 'El resguardo (backup) de todos los datos del comercio.' },
+      { tab: 'general', etiqueta: 'Apariencia', icono: Sun, ayuda: 'Cómo se ve StockFlow en esta pantalla.', soloEstaPc: true, pie: SE_APLICA_SOLO },
+    ],
+  },
+  {
+    grupo: 'Servicios',
+    entradas: [
+      { tab: 'catalogo', etiqueta: 'Catálogo web', icono: ShoppingBag, ayuda: 'La tienda del comercio en internet, con el precio y el stock al día.' },
+      { tab: 'remoto', etiqueta: 'Acceso remoto', icono: Globe, ayuda: 'Entrar al sistema desde afuera del local, con un celular o una tablet.', pie: SE_APLICA_SOLO },
+      { tab: 'facturas', etiqueta: 'Lectura de facturas', icono: ScanLine, ayuda: 'Cargar las facturas de compra desde un PDF o una foto.', pie: SE_APLICA_SOLO },
+      { tab: 'flowy', etiqueta: 'Flowy con IA', icono: Sparkles, ayuda: 'El asistente del sistema, con inteligencia artificial en esta computadora.', pie: SE_APLICA_SOLO },
+    ],
+  },
+  {
+    grupo: 'Sistema',
+    entradas: [
+      { tab: 'updates', etiqueta: 'Actualizaciones', icono: RefreshCcw, ayuda: 'Qué versión tiene instalada y cómo recibe las nuevas.', pie: SE_APLICA_SOLO },
+      { tab: 'mantenimiento', etiqueta: 'Mantenimiento', icono: Wrench, ayuda: 'Tareas delicadas. Cada una pide confirmación antes de hacerse.', soloAdmin: true, pie: null },
+    ],
+  },
+]
+
+function contenidoDe(tab: TabValue): ReactNode {
+  switch (tab) {
+    case 'hardware':
+      return <PrinterSection balanza={<ScaleSection />} />
+    case 'backup':
+      return <BackupSection />
+    case 'lan':
+      return <LanSection />
+    case 'catalogo':
+      return <CatalogoWebSection />
+    case 'remoto':
+      return <AccesoRemotoSection />
+    case 'flowy':
+      return <FlowyIAConfig />
+    case 'facturas':
+      return <FacturasTelefonoConfig />
+    case 'updates':
+      return <UpdatesSection />
+    case 'general':
+      return <AparienciaSection />
+    case 'mantenimiento':
+      return (
+        <div className="flex flex-col gap-4">
+          <MantenimientoSection />
+          <DemoSection />
+        </div>
+      )
+  }
+}
+
 export function Configuracion() {
   const { currentUser } = useAuth()
   const isAdmin = currentUser?.role === 'admin'
   const self = useWindowSelf()
+  const openInWindow = useWindowNav()
+  const versionQuery = useQuery({ queryKey: ['system', 'version'], queryFn: () => api.system.getVersion() })
   const initial = readInitialTab(self?.extras) ?? 'hardware'
   const [tab, setTab] = useState<TabValue>(initial)
   // Pattern "derivar estado de prop que cambia": guardamos el extras visto y si
@@ -1749,59 +2192,162 @@ export function Configuracion() {
     if (next && next !== tab) setTab(next)
   }
 
+  // Una sección se monta la primera vez que se la abre y después queda montada
+  // (oculta): así lo que se cambió y no se guardó sigue ahí al volver. Con las
+  // pestañas de antes, cambiar de pestaña lo tiraba sin avisar.
+  const [visitadas, setVisitadas] = useState<TabValue[]>([initial])
+  if (!visitadas.includes(tab)) setVisitadas([...visitadas, tab])
+
+  const [pendientes, setPendientes] = useState<Record<string, EstadoPendiente>>({})
+  const acciones = useRef<Record<string, AccionesPendiente>>({})
+  const informar = useCallback((clave: string, e: EstadoPendiente | null) => {
+    setPendientes((prev) => {
+      const antes = prev[clave]
+      if (e === null) {
+        if (!antes) return prev
+        const resto = { ...prev }
+        delete resto[clave]
+        return resto
+      }
+      if (antes && antes.cambios === e.cambios && antes.guardando === e.guardando && antes.etiqueta === e.etiqueta) return prev
+      return { ...prev, [clave]: e }
+    })
+  }, [])
+  const anotar = useCallback((clave: string, a: AccionesPendiente) => {
+    acciones.current[clave] = a
+  }, [])
+  const contextos = useMemo(
+    () => Object.fromEntries(VALID_TABS.map((t) => [t, { seccion: t, informar, anotar }])) as Record<TabValue, PendientesDeSeccion>,
+    [informar, anotar],
+  )
+  /** Formularios de una sección que guardan con la barra del pie. */
+  const deSeccion = (t: TabValue): [string, EstadoPendiente][] => Object.entries(pendientes).filter(([k]) => k.startsWith(`${t}:`))
+  const cambiosDe = (t: TabValue): number => deSeccion(t).reduce((n, [, e]) => n + e.cambios, 0)
+
+  const entradas = GRUPOS.flatMap((g) => g.entradas)
+  const visible = (e: Entrada): boolean => !('tab' in e) || !e.soloAdmin || isAdmin
+  const actual = entradas.find((e): e is Extract<Entrada, { tab: TabValue }> => 'tab' in e && e.tab === tab)
+  const formularios = deSeccion(tab)
+  const cambios = cambiosDe(tab)
+  const conCambios = formularios.filter(([, e]) => e.cambios > 0)
+
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-3">
-      <h1 className="text-lg font-semibold">Configuración</h1>
-      <Tabs value={tab} onValueChange={(v) => setTab(v as TabValue)} className="flex flex-col gap-3">
-        {/* flex-wrap: con 9 pestañas la fila no entra en el ancho de la ventana y
-            "Mantenimiento" quedaba afuera del recuadro; ahora pasa a otra línea. */}
-        <TabsList className="flex-wrap">
-          <TabsTrigger value="hardware">Hardware</TabsTrigger>
-          <TabsTrigger value="backup">Backup</TabsTrigger>
-          <TabsTrigger value="lan">Red local</TabsTrigger>
-          <TabsTrigger value="catalogo">Catálogo web</TabsTrigger>
-          <TabsTrigger value="remoto">Acceso remoto</TabsTrigger>
-          <TabsTrigger value="flowy">Flowy con IA</TabsTrigger>
-          <TabsTrigger value="facturas">Lectura de facturas</TabsTrigger>
-          <TabsTrigger value="updates">Actualizaciones</TabsTrigger>
-          <TabsTrigger value="general">General</TabsTrigger>
-          {isAdmin && <TabsTrigger value="mantenimiento">Mantenimiento</TabsTrigger>}
-        </TabsList>
-        <TabsContent value="hardware" className="flex flex-col gap-3">
-          <PrinterSection />
-          <ScaleSection />
-        </TabsContent>
-        <TabsContent value="backup">
-          <BackupSection />
-        </TabsContent>
-        <TabsContent value="lan">
-          <LanSection />
-        </TabsContent>
-        <TabsContent value="catalogo">
-          <CatalogoWebSection />
-        </TabsContent>
-        <TabsContent value="remoto">
-          <AccesoRemotoSection />
-        </TabsContent>
-        <TabsContent value="flowy">
-          <FlowyIAConfig />
-        </TabsContent>
-        <TabsContent value="facturas">
-          <FacturasTelefonoConfig />
-        </TabsContent>
-        <TabsContent value="updates">
-          <UpdatesSection />
-        </TabsContent>
-        <TabsContent value="general">
-          <GeneralSection />
-        </TabsContent>
-        {isAdmin && (
-          <TabsContent value="mantenimiento" className="flex flex-col gap-4">
-            <MantenimientoSection />
-            <DemoSection />
-          </TabsContent>
-        )}
-      </Tabs>
+    // La ventana pone un margen de 16 px alrededor de cada pantalla: acá se
+    // anula para que la lista llegue al borde, como en la maqueta. En el
+    // celular (navegador, < 1024 px) la lista pasa a ser un desplegable.
+    <div className="-m-4 flex h-[calc(100%+2rem)] min-h-0 movil:m-0 movil:h-auto movil:flex-col movil:gap-2">
+      <nav
+        aria-label="Secciones de Configuración"
+        className="flex w-60 shrink-0 flex-col overflow-y-auto border-r bg-background px-2 py-3 movil:hidden"
+      >
+        <h1 className="px-3 pb-2 text-lg font-semibold">Configuración</h1>
+        {GRUPOS.map((g) => (
+          <div key={g.grupo} className="mb-2">
+            <div className="px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{g.grupo}</div>
+            {g.entradas.filter(visible).map((e) => {
+              const Icono = e.icono
+              if (!('tab' in e)) {
+                return (
+                  <button
+                    key={e.ventana}
+                    type="button"
+                    onClick={() => openInWindow(e.ventana)}
+                    title="Se abre en otra ventana"
+                    className="flex w-full items-center gap-2.5 rounded-md px-3 py-[5px] text-left text-sm hover:bg-accent"
+                  >
+                    <Icono className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0 flex-1 truncate">{e.etiqueta}</span>
+                    <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground/70" />
+                  </button>
+                )
+              }
+              const activa = e.tab === tab
+              return (
+                <button
+                  key={e.tab}
+                  type="button"
+                  data-testid={`config-nav-${e.tab}`}
+                  aria-current={activa ? 'page' : undefined}
+                  onClick={() => setTab(e.tab)}
+                  className={cn(
+                    'flex w-full items-center gap-2.5 rounded-md border-l-2 px-3 py-[5px] text-left text-sm',
+                    activa ? 'border-primary bg-primary/10 font-semibold text-primary' : 'border-transparent hover:bg-accent',
+                  )}
+                >
+                  <Icono className={cn('h-4 w-4 shrink-0', !activa && 'text-muted-foreground')} />
+                  <span className="min-w-0 flex-1 truncate">{e.etiqueta}</span>
+                  {cambiosDe(e.tab) > 0 && (
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" title="Tiene cambios sin guardar" />
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        ))}
+        <div className="mt-auto px-3 pt-2 text-xs text-muted-foreground">
+          Versión {versionQuery.data?.version ?? '—'}
+        </div>
+      </nav>
+
+      {/* Celular: la lista es un desplegable. */}
+      <div className="hidden flex-col gap-1 movil:flex">
+        <h1 className="text-lg font-semibold">Configuración</h1>
+        <select
+          aria-label="Sección"
+          className={cn(CLASE_SELECT, 'w-full')}
+          value={tab}
+          onChange={(ev) => setTab(ev.target.value as TabValue)}
+        >
+          {GRUPOS.map((g) => (
+            <optgroup key={g.grupo} label={g.grupo}>
+              {g.entradas.filter(visible).map((e) =>
+                'tab' in e ? <option key={e.tab} value={e.tab}>{e.etiqueta}</option> : null,
+              )}
+            </optgroup>
+          ))}
+        </select>
+      </div>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4 movil:overflow-visible movil:px-0 movil:py-0">
+          {actual && (
+            <header className="mb-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+              <div className="min-w-0">
+                <h2 className="text-xl font-semibold" data-testid="config-titulo">{actual.etiqueta}</h2>
+                <p className="text-sm text-muted-foreground">{actual.ayuda}</p>
+              </div>
+              {actual.soloEstaPc && (
+                <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                  <Monitor className="h-3.5 w-3.5" />
+                  Vale sólo para esta computadora
+                </span>
+              )}
+            </header>
+          )}
+          {visitadas.map((t) => {
+            const entrada = entradas.find((e) => 'tab' in e && e.tab === t)
+            const ancha = entrada && 'tab' in entrada && entrada.ancha
+            if (t === 'mantenimiento' && !isAdmin) return null
+            return (
+              <div key={t} hidden={t !== tab} data-testid={`config-seccion-${t}`} className={cn(!ancha && 'max-w-3xl')}>
+                <PendientesCtx.Provider value={contextos[t]}>{contenidoDe(t)}</PendientesCtx.Provider>
+              </div>
+            )
+          })}
+        </div>
+        {formularios.length > 0 ? (
+          <BarraGuardar
+            cambios={cambios}
+            guardando={formularios.some(([, e]) => e.guardando)}
+            etiqueta={(conCambios.find(([, e]) => e.etiqueta) ?? formularios.find(([, e]) => e.etiqueta))?.[1].etiqueta}
+            onGuardar={() => conCambios.forEach(([k]) => acciones.current[k]?.guardar())}
+            onDescartar={() => conCambios.forEach(([k]) => acciones.current[k]?.descartar())}
+            className="px-6 movil:px-0"
+          />
+        ) : actual?.pie ? (
+          <BarraGuardar cambios={0} nota={actual.pie} className="px-6 movil:px-0" />
+        ) : null}
+      </div>
     </div>
   )
 }

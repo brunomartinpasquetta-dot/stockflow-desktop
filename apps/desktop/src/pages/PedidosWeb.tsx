@@ -353,7 +353,7 @@ export function PedidosWeb() {
           <WifiOff className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
             El catálogo web todavía no está configurado. Cargue la dirección y la clave en{' '}
-            <span className="font-medium">Mi Empresa → Catálogo web</span> para empezar a recibir pedidos.
+            <span className="font-medium">Configuración → Catálogo web</span> para empezar a recibir pedidos.
           </span>
         </div>
       )}
@@ -431,7 +431,7 @@ export function PedidosWeb() {
             <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed py-10 text-center text-muted-foreground">
               <Globe className="h-8 w-8 opacity-50" />
               <p className="text-sm">
-                Falta la dirección del catálogo. Cárguela en <span className="font-medium">Mi Empresa → Catálogo web</span>.
+                Falta la dirección del catálogo. Cárguela en <span className="font-medium">Configuración → Catálogo web</span>.
               </p>
             </div>
           ) : (

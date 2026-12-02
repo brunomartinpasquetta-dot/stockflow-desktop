@@ -90,7 +90,7 @@ export class BackupService {
   async createBackup(destOverride?: string, opts?: { timeoutMs?: number }): Promise<BackupEntry> {
     const dest = destOverride || this.deps.backupDir;
     if (!dest) {
-      throw new Error('No hay una carpeta de backup configurada. Seleccione una en Configuración → Backup.');
+      throw new Error('No hay una carpeta de backup configurada. Seleccione una en Configuración → Copias de seguridad.');
     }
     if (!existsSync(dest)) mkdirSync(dest, { recursive: true });
     const now = Date.now();

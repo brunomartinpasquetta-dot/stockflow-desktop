@@ -165,6 +165,8 @@ export function EmbeddedWindow() {
             {def.title} — StockFlow
             {demoActive && <span className="ml-2 rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-amber-950">DEMO</span>}
           </span>
+          {/* Flowy vive en la barra (1.19): abajo a la derecha tapaba totales y botones. */}
+          <AssistantLauncher />
         </div>
       )}
       {enNavegador && (
@@ -180,6 +182,7 @@ export function EmbeddedWindow() {
             <span>← <span className="celu:hidden">Volver al inicio</span><span className="hidden celu:inline">Inicio</span></span>
           </button>
           <span className="text-sm font-medium movil:min-w-0 movil:truncate movil:text-base">{def.title}</span>
+          <AssistantLauncher variante="web" />
         </div>
       )}
       {/* REGLA GLOBAL DE FORMULARIOS (pedido de Bruno, 20-ago-2026): cada
@@ -201,7 +204,6 @@ export function EmbeddedWindow() {
         </WindowSelfProvider>
         </div>
       </div>
-      <AssistantLauncher />
       <AssistantPanel screen={pageKey} />
     </div>
     </AssistantProvider>

@@ -306,8 +306,7 @@ function ListadoGastos() {
             </Table>
           </div>
           {gastos.length > 0 && (
-            // pr-16: el botón flotante de Flowy queda abajo a la derecha y tapaba el total.
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-6 border-t bg-muted/30 py-2 pl-3 pr-16 text-sm">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-6 border-t bg-muted/30 px-3 py-2 text-sm">
               <div>
                 <span className="text-muted-foreground">Gastos: </span>
                 <span className="font-medium tabular-nums">{totales.n}</span>

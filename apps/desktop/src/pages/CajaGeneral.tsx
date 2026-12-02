@@ -82,14 +82,15 @@ export function CajaGeneral() {
   }, [searchParams, setSearchParams, puedeVerCajas, canView])
 
   if (!canView) return <SinPermiso area="Caja General" />
+  const titulo = (
+    <div className="flex items-center gap-2">
+      <Wallet className="h-5 w-5 text-muted-foreground" />
+      <h1 className="text-lg font-semibold">Caja General</h1>
+    </div>
+  )
   return (
     // En el celular (navegador, < 1024 px) el margen ya lo pone la ventana.
     <div className="flex h-full flex-col gap-3 p-4 movil:p-0">
-      <div className="flex items-center gap-2">
-        <Wallet className="h-5 w-5 text-muted-foreground" />
-        <h1 className="text-lg font-semibold">Caja General</h1>
-      </div>
-
       {puedeVerCajas ? (
         // Las dos pestañas quedan montadas (la inactiva sólo se oculta): cada
         // una conserva sus fechas, filtros y día elegido al ir y volver.
@@ -98,10 +99,19 @@ export function CajaGeneral() {
           onValueChange={(v) => setPestana(v as Pestana)}
           className="flex min-h-0 flex-1 flex-col gap-2"
         >
-          <TabsList className="self-start">
-            <TabsTrigger value="caja-general">Caja General</TabsTrigger>
-            <TabsTrigger value="cajas-diarias">Cajas diarias</TabsTrigger>
-          </TabsList>
+          {/* Título y pestañas en UNA fila (1.19): un renglón más de grilla a la vista. */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            {titulo}
+            <TabsList>
+              <TabsTrigger value="caja-general">Caja General</TabsTrigger>
+              <TabsTrigger value="cajas-diarias">Cajas diarias</TabsTrigger>
+            </TabsList>
+            <span className="ml-auto text-xs text-muted-foreground movil:hidden">
+              {pestana === 'caja-general'
+                ? 'El dinero del comercio que ya salió de las cajas diarias.'
+                : 'Cada caja diaria con su arqueo y lo que pasó a Caja General.'}
+            </span>
+          </div>
 
           <TabsContent value="caja-general" forceMount className="mt-0 min-h-0 flex-1 overflow-y-auto">
             <CajaGeneralInner />
@@ -111,9 +121,12 @@ export function CajaGeneral() {
           </TabsContent>
         </Tabs>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <CajaGeneralInner />
-        </div>
+        <>
+          {titulo}
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <CajaGeneralInner />
+          </div>
+        </>
       )}
     </div>
   )
@@ -332,7 +345,7 @@ function CajaGeneralInner() {
               </Button>
               <Button size="sm" variant="outline" onClick={() => setAjusteOpen(true)}>
                 <Scale className="h-4 w-4" />
-                Ajustar efe/elec
+                Ajustar efectivo / electrónico
               </Button>
             </div>
           )}
@@ -585,12 +598,12 @@ function CajaGeneralFullList() {
           <b className={cn('text-foreground', totales.neto < 0 && 'text-destructive')}>
             {totales.neto >= 0 ? '+' : ''}{formatCurrency(totales.neto)}
           </b>{' '}
-          (efe {totales.variacionEfe >= 0 ? '+' : ''}{formatCurrency(totales.variacionEfe)} · elec {totales.variacionEle >= 0 ? '+' : ''}{formatCurrency(totales.variacionEle)})
+          (efectivo {totales.variacionEfe >= 0 ? '+' : ''}{formatCurrency(totales.variacionEfe)} · electrónico {totales.variacionEle >= 0 ? '+' : ''}{formatCurrency(totales.variacionEle)})
         </span>
         {totales.saldoFinal != null && (
           <span className="ml-auto text-muted-foreground" title="Acumulado de toda la historia al último movimiento del período, no el resultado del período">
-            Saldo: efe <b className="text-foreground">{formatCurrency(totales.saldoFinalEfe ?? 0)}</b>
-            {' · '}elec <b className="text-foreground">{formatCurrency(totales.saldoFinalEle ?? 0)}</b>
+            Saldo: efectivo <b className="text-foreground">{formatCurrency(totales.saldoFinalEfe ?? 0)}</b>
+            {' · '}electrónico <b className="text-foreground">{formatCurrency(totales.saldoFinalEle ?? 0)}</b>
             {' = '}<b className="text-sm text-foreground">{formatCurrency(totales.saldoFinal)}</b>
           </span>
         )}

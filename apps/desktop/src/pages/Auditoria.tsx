@@ -89,13 +89,15 @@ export function Auditoria() {
   return (
     // En el celular (navegador, < 1024 px) el margen ya lo pone la ventana.
     <div className="flex h-full flex-col gap-3 p-4 movil:p-0">
-      <div className="flex items-center gap-2">
-        <ScrollText className="h-5 w-5 text-muted-foreground" />
+      <div className="flex items-baseline gap-2">
+        <ScrollText className="h-5 w-5 self-center text-muted-foreground" />
         <h1 className="text-lg font-semibold">Auditoría del sistema</h1>
+        <span className="text-sm text-muted-foreground movil:hidden">Quién hizo qué y cuándo. Se registra solo.</span>
       </div>
 
       <Card>
-        <CardContent className="grid grid-cols-2 items-end gap-3 pt-4 md:grid-cols-6">
+        {/* El buscador se lleva el lugar que sobra: es lo que más se usa. */}
+        <CardContent className="grid grid-cols-2 items-end gap-3 pt-4 md:grid-cols-[9.5rem_9.5rem_11rem_11rem_minmax(0,1fr)_auto]">
           <div className="flex flex-col gap-1">
             <Label>Desde</Label>
             <Input type="date" value={fromIso} onChange={(e) => setFromIso(e.target.value)} />
@@ -153,9 +155,13 @@ export function Auditoria() {
                 ) : (
                   rows.map((r) => (
                     <TableRow key={r.id}>
-                      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{formatDateTime(r.createdAt)}</TableCell>
-                      <TableCell className="text-xs font-medium">{r.username || userNameById.get(r.userId ?? '') || '—'}</TableCell>
-                      <TableCell className="text-xs">{r.area}</TableCell>
+                      <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{formatDateTime(r.createdAt)}</TableCell>
+                      <TableCell className={r.userId ? 'text-sm font-medium' : 'text-sm text-muted-foreground'}>
+                        {r.username || userNameById.get(r.userId ?? '') || 'Sistema'}
+                      </TableCell>
+                      <TableCell>
+                        <span className="inline-block whitespace-nowrap rounded bg-muted px-2 py-0.5 text-xs font-medium">{r.area}</span>
+                      </TableCell>
                       <TableCell className="text-sm">{r.description}</TableCell>
                     </TableRow>
                   ))
@@ -164,8 +170,10 @@ export function Auditoria() {
             </Table>
           </div>
           <div className="flex shrink-0 items-center justify-between border-t bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-            <span>{rows.length} operación(es)</span>
-            <span>Se registran automáticamente todas las operaciones de escritura.</span>
+            <span>
+              {rows.length === 1 ? '1 operación' : `${rows.length.toLocaleString('es-AR')} operaciones`} en el período
+            </span>
+            {rows.length >= 500 && <span>Se muestran las 500 más recientes. Acote las fechas para ver las anteriores.</span>}
           </div>
         </CardContent>
       </Card>

@@ -274,6 +274,8 @@ export const WINDOWS: Record<string, WindowDef> = {
     component: lazy(() => import('@/pages/Empresa').then((m) => ({ default: m.Empresa }))),
     roles: ['admin'],
     requires: 'manage_company',
+    // Dos columnas (1.19): los datos a la izquierda, cómo trabaja el comercio y el logo a la derecha.
+    defaultSize: { width: 1180, height: 700 },
   },
   configuracion: {
     pageKey: 'configuracion',
@@ -281,6 +283,8 @@ export const WINDOWS: Record<string, WindowDef> = {
     iconName: 'Settings',
     component: lazy(() => import('@/pages/Configuracion').then((m) => ({ default: m.Configuracion }))),
     roles: ['admin'],
+    // Lista de secciones a la izquierda + contenido en dos columnas (1.19).
+    defaultSize: { width: 1200, height: 760 },
     minWidth: 900,
     minHeight: 550,
   },
@@ -306,6 +310,9 @@ export const WINDOWS: Record<string, WindowDef> = {
     iconName: 'Tag',
     component: lazy(() => import('@/pages/ActualizacionPrecios').then((m) => ({ default: m.ActualizacionPrecios }))),
     requires: 'manage_prices',
+    // Dos paneles lado a lado (1.19): la lista y, a la derecha, el cambio a aplicar.
+    defaultSize: { width: 1240, height: 760 },
+    minWidth: 1100,
   },
   'precios-historial': {
     pageKey: 'precios-historial',

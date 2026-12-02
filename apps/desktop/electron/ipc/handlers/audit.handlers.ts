@@ -5,6 +5,7 @@
 import type { ServiceContext } from '@stockflow/core';
 
 import { type HandlerDeps, type HandlerMap, withSession } from '../handler-context';
+import { legible } from '../audit';
 import type { AuditEntryDTO, ListAuditPayloadDTO } from '../types';
 
 function requireAdmin(ctx: ServiceContext): void {
@@ -17,7 +18,7 @@ export function buildAuditHandlers(deps: HandlerDeps): HandlerMap {
   return {
     'audit:list': withSession(deps, (payload: ListAuditPayloadDTO, ctx): Promise<AuditEntryDTO[]> => {
       requireAdmin(ctx);
-      return Promise.resolve(ctx.repos.audit.list(payload ?? {}));
+      return Promise.resolve(ctx.repos.audit.list(payload ?? {}).map(legible));
     }),
     'audit:listAreas': withSession(deps, (_payload: void, ctx): Promise<string[]> => {
       requireAdmin(ctx);

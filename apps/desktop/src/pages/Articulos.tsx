@@ -44,6 +44,7 @@ import * as XLSX from 'xlsx'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
@@ -177,7 +178,8 @@ function articleToForm(a: ArticleDTO): FormState {
 function utilPct(precio: string, costo: string): string {
   const p = Number(precio)
   const c = Number(costo)
-  if (!Number.isFinite(p) || !Number.isFinite(c) || c <= 0) return '—'
+  // Sin precio cargado no hay utilidad que mostrar (antes decía «-100.00%»).
+  if (!Number.isFinite(p) || !Number.isFinite(c) || c <= 0 || p <= 0) return '—'
   return (((p - c) / c) * 100).toFixed(2) + '%'
 }
 
@@ -792,18 +794,31 @@ export function Articulos() {
           </Button>
         )}
         <div className="mx-2 h-6 w-px bg-border movil:hidden" />
-        <Button size="sm" variant="outline" onClick={handlePrint} title="Imprimir vista actual">
-          <Printer className="mr-1 h-4 w-4" />
-          Imprimir
+        {/* Imprimir queda con su ícono y PDF y Excel van en UN botón (1.19): los
+            tres sueltos le sacaban el lugar al buscador, que a 1366×768 quedaba
+            en «Bus». */}
+        <Button size="sm" variant="outline" onClick={handlePrint} title="Imprimir la lista que está en pantalla" aria-label="Imprimir la lista" className="px-2.5">
+          <Printer className="h-4 w-4" />
         </Button>
-        <Button size="sm" variant="outline" onClick={handleExportPdf} title="Exportar a PDF lo que está en pantalla, con las tres listas de precios">
-          <FileText className="mr-1 h-4 w-4" />
-          PDF
-        </Button>
-        <Button size="sm" variant="outline" onClick={handleExportExcel} title="Exportar a Excel lo que está en pantalla">
-          <FileSpreadsheet className="mr-1 h-4 w-4" />
-          Excel
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="outline" title="Exportar a PDF o a Excel lo que está en pantalla" data-testid="articulos-exportar">
+              <FileSpreadsheet className="mr-1 h-4 w-4" />
+              Exportar
+              <ChevronDown className="ml-1 h-3.5 w-3.5 opacity-60" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            <DropdownMenuItem onSelect={handleExportPdf} data-testid="articulos-exportar-pdf">
+              <FileText className="h-4 w-4" />
+              PDF, con las tres listas de precios
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={handleExportExcel} data-testid="articulos-exportar-excel">
+              <FileSpreadsheet className="h-4 w-4" />
+              Excel
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         {canEditArticles && (
           <Button
             size="sm"
@@ -816,12 +831,24 @@ export function Articulos() {
             Utilidad
           </Button>
         )}
-        <div className="flex-1 movil:h-0 movil:basis-full" />
+        <div className="hidden movil:block movil:h-0 movil:basis-full" />
+        {/* El buscador se lleva todo el lugar que sobra. */}
+        <div className="relative min-w-[13rem] flex-1 movil:basis-full">
+          <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 opacity-50" />
+          <Input
+            ref={searchRef}
+            value={search}
+            onChange={(e: ChangeEvent<HTMLInputElement>) => { setSearch(e.target.value); setVerTodas(false) }}
+            placeholder="Buscar por código o descripción…"
+            title="Busca por código, descripción, marca, familia o proveedor (Ctrl+F)"
+            className="pl-8"
+          />
+        </div>
         <select
           value={brandFilter}
           onChange={(e) => { setBrandFilter(e.target.value); setVerTodas(false) }}
           title="Filtrar por marca"
-          className="h-9 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring movil:min-w-0 movil:flex-1"
+          className="h-9 min-w-0 max-w-[10rem] rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring movil:max-w-none movil:flex-1"
         >
           <option value="">Todas las marcas</option>
           {brandOptions.map((b) => (
@@ -834,7 +861,7 @@ export function Articulos() {
           value={familyFilter}
           onChange={(e) => { setFamilyFilter(e.target.value); setVerTodas(false) }}
           title="Filtrar por familia"
-          className="h-9 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring movil:min-w-0 movil:flex-1"
+          className="h-9 min-w-0 max-w-[10rem] rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring movil:max-w-none movil:flex-1"
         >
           <option value="">Todas las familias</option>
           {familyOptions.map((f) => (
@@ -843,16 +870,6 @@ export function Articulos() {
             </option>
           ))}
         </select>
-        <div className="relative w-72 movil:w-full">
-          <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 opacity-50" />
-          <Input
-            ref={searchRef}
-            value={search}
-            onChange={(e: ChangeEvent<HTMLInputElement>) => { setSearch(e.target.value); setVerTodas(false) }}
-            placeholder="Buscar (Ctrl+F)…"
-            className="pl-8"
-          />
-        </div>
       </div>
 
       {/* Contador + qué se muestra. StockFácil dice "1000 resultados de 2109" y
@@ -901,7 +918,7 @@ export function Articulos() {
                   className="cursor-pointer select-none"
                   onClick={() => toggleSort('description')}
                 >
-                  Detalle{sortIcon('description')}
+                  Descripción{sortIcon('description')}
                 </TableHead>
                 <TableHead className="w-[7.5rem]">Marca</TableHead>
                 <TableHead
@@ -1166,237 +1183,245 @@ function ArticuloForm(props: ArticuloFormProps): React.ReactElement {
 
   return (
     <div className="flex min-h-0 flex-col p-2">
-      {/* Cabecera del panel */}
-      <div className="mb-1 flex shrink-0 items-center justify-between">
-        <div className="text-xs font-medium">
-          {mode === 'view' && 'Detalle del artículo'}
-          {mode === 'edit' && 'Editando artículo'}
-          {mode === 'create' && 'Nuevo artículo'}
+      {/* Cabecera del panel: de qué artículo es la ficha. */}
+      <div className="mb-1 flex shrink-0 items-baseline justify-between gap-3">
+        <div className="min-w-0 truncate text-xs">
+          {mode === 'create' ? (
+            <span className="text-sm font-semibold">Nuevo artículo</span>
+          ) : (
+            <>
+              <span className="text-sm font-semibold">{form.description || 'Artículo'}</span>
+              <span className="ml-2 text-muted-foreground">
+                {form.barcode} · {mode === 'edit' ? 'editando' : 'seleccionado'}
+              </span>
+            </>
+          )}
         </div>
+        {mode === 'view' && canEditArticles && (
+          <span className="shrink-0 text-xs text-muted-foreground movil:hidden">Enter o «Modificar» para editar</span>
+        )}
       </div>
 
-      {/* Grid del formulario. Compacto (Bruno, 10-oct-2026, a 1360×768: la
-          ficha ocupaba 253 px con campos de 36 px y se comía la lista): campos
-          de 28 px, letra chica y menos aire entre filas. */}
+      {/* La ficha en TRES grupos (1.19): qué es, precios y stock. Antes eran
+          siete filas con los campos mezclados (el IVA al lado de la marca, la
+          unidad lejos del stock) y a 1366×768 se veía la mitad. */}
+      {/* Compacto (Bruno, 10-oct-2026, a 1360×768: la ficha ocupaba 253 px con
+          campos de 36 px y se comía la lista): campos de 28 px y letra chica. */}
       {/* Sin flex-1: el alto lo pone el contenido (la tarjeta tiene el tope) y
           sólo aparece barra de scroll si de verdad no entra. */}
-      {/* Celular / tablet: dos columnas (una en el celular); cada campo ocupa una. */}
-      <div className="grid min-h-0 grid-cols-12 gap-x-2 gap-y-1.5 overflow-auto [&_input]:h-7 [&_input]:text-xs [&_select]:h-7 [&_select]:text-xs [&_textarea]:text-xs movil:grid-cols-2 movil:gap-y-3 movil:overflow-visible movil:[&>*]:col-span-1 celu:grid-cols-1">
-        {/* Fila 1: id */}
-        <Field className="col-span-2" label="Código">
-          <Input
-            value={form.barcode}
-            onChange={(e) => setField('barcode', e.target.value)}
-            disabled={inputsDisabled}
-          />
-        </Field>
-        <Field className="col-span-6" label="Descripción">
-          <Input
-            value={form.description}
-            onChange={(e) => setField('description', e.target.value)}
-            disabled={inputsDisabled}
-          />
-        </Field>
-        <Field className="col-span-2" label="Familia">
-          <SelectWithQuickCreate
-            value={form.familyId || null}
-            onChange={(id) => setField('familyId', id)}
-            options={families.map((f) => ({ id: f.id, label: f.name }))}
-            onCreate={onQuickCreateFamily}
-            disabled={inputsDisabled}
-          />
-        </Field>
+      {/* Celular / tablet: los grupos van uno abajo del otro, a dos columnas
+          (una en el celular); cada campo ocupa una. */}
+      <div className="grid min-h-0 grid-cols-[minmax(0,11fr)_minmax(0,10fr)_minmax(0,5fr)] content-start gap-x-5 gap-y-2 overflow-auto [&_input]:h-7 [&_input]:px-2 [&_input]:text-xs [&_select]:h-7 [&_select]:text-xs [&_textarea]:text-xs movil:grid-cols-1 movil:gap-y-4 movil:overflow-visible">
+        {/* ---------- Qué es ---------- */}
+        {/* El «+» de familia y proveedor, del alto de los campos (28 px). */}
+        <GrupoFicha titulo="Qué es" columnas="grid-cols-6 [&_button]:h-7 [&_button]:w-7">
+          <Field className="col-span-2" label="Código">
+            <Input
+              value={form.barcode}
+              onChange={(e) => setField('barcode', e.target.value)}
+              disabled={inputsDisabled}
+            />
+          </Field>
+          <Field className="col-span-4" label="Descripción">
+            <Input
+              value={form.description}
+              onChange={(e) => setField('description', e.target.value)}
+              disabled={inputsDisabled}
+            />
+          </Field>
+          <Field className="col-span-2" label="Marca *">
+            <Input
+              value={form.brand}
+              onChange={(e) => setField('brand', e.target.value)}
+              disabled={inputsDisabled}
+              placeholder="Obligatoria"
+            />
+          </Field>
+          <Field className="col-span-2" label="Familia">
+            <SelectWithQuickCreate
+              value={form.familyId || null}
+              onChange={(id) => setField('familyId', id)}
+              options={families.map((f) => ({ id: f.id, label: f.name }))}
+              onCreate={onQuickCreateFamily}
+              disabled={inputsDisabled}
+            />
+          </Field>
+          <Field className="col-span-2" label="Proveedor">
+            <SelectWithQuickCreate
+              value={form.supplierId || null}
+              onChange={(id) => setField('supplierId', id)}
+              options={suppliers.map((s) => ({ id: s.id, label: `${s.code} — ${s.name}` }))}
+              onCreate={onQuickCreateSupplier}
+              disabled={inputsDisabled}
+            />
+          </Field>
+        </GrupoFicha>
 
-        {/* Fila 2: clasificación */}
-        <Field className="col-span-2" label="Proveedor">
-          <SelectWithQuickCreate
-            value={form.supplierId || null}
-            onChange={(id) => setField('supplierId', id)}
-            options={suppliers.map((s) => ({ id: s.id, label: `${s.code} — ${s.name}` }))}
-            onCreate={onQuickCreateSupplier}
-            disabled={inputsDisabled}
-          />
-        </Field>
-        <Field className="col-span-2" label="Marca *">
-          <Input
-            value={form.brand}
-            onChange={(e) => setField('brand', e.target.value)}
-            disabled={inputsDisabled}
-            placeholder="Obligatoria"
-          />
-        </Field>
-        <div className="col-span-2" />
-        <Field className="col-span-1" label="IVA">
-          <Select
-            value={form.vatRate}
-            onChange={(e) => setField('vatRate', e.target.value)}
-            disabled={inputsDisabled}
-          >
-            {VAT_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field className="col-span-1" label="Unidad">
-          <Select
-            value={form.unit}
-            onChange={(e) => setField('unit', e.target.value as Unit)}
-            disabled={inputsDisabled}
-          >
-            {UNIT_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        {/* ---------- Precios ---------- */}
+        <GrupoFicha titulo="Precios" columnas="grid-cols-8">
+          <Field className="col-span-2" label="Costo">
+            <CurrencyInput
+              tope="precio"
+              value={form.costPrice}
+              onChange={(v) => setCosto(v)}
+              disabled={inputsDisabled}
+            />
+          </Field>
+          <Field className="col-span-2" label="IVA">
+            <Select
+              value={form.vatRate}
+              onChange={(e) => setField('vatRate', e.target.value)}
+              disabled={inputsDisabled}
+            >
+              {VAT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field className="col-span-2" label="Lista 1 (venta)">
+            <CurrencyInput
+              tope="precio"
+              value={form.listPrice1}
+              onChange={(v) => setPrecioLista(1, v)}
+              disabled={inputsDisabled}
+            />
+          </Field>
+          <Field className="col-span-2" label="Utilidad %">
+            <Input
+              inputMode="decimal"
+              placeholder="—"
+              value={form.margin1}
+              onChange={(e) => setMargen(1, e.target.value)}
+              disabled={inputsDisabled}
+            />
+          </Field>
+          <Field className="col-span-2" label="Lista 2">
+            <CurrencyInput
+              tope="precio"
+              value={form.listPrice2}
+              onChange={(v) => setPrecioLista(2, v)}
+              disabled={inputsDisabled}
+            />
+          </Field>
+          <Field className="col-span-2" label="Utilidad %">
+            <Input
+              inputMode="decimal"
+              placeholder="—"
+              value={form.margin2}
+              onChange={(e) => setMargen(2, e.target.value)}
+              disabled={inputsDisabled}
+            />
+          </Field>
+          <Field className="col-span-2" label="Lista 3">
+            <CurrencyInput
+              tope="precio"
+              value={form.listPrice3}
+              onChange={(v) => setPrecioLista(3, v)}
+              disabled={inputsDisabled}
+            />
+          </Field>
+          <Field className="col-span-2" label="Utilidad %">
+            <Input
+              inputMode="decimal"
+              placeholder="—"
+              value={form.margin3}
+              onChange={(e) => setMargen(3, e.target.value)}
+              disabled={inputsDisabled}
+            />
+          </Field>
+          <Field className="col-span-2" label="Mayorista">
+            <CurrencyInput
+              tope="precio"
+              value={form.wholesalePrice}
+              onChange={(v) => setField('wholesalePrice', v)}
+              disabled={inputsDisabled}
+            />
+          </Field>
+          <Field className="col-span-2" label="Utilidad">
+            <ReadonlyValue>{utilPct(form.wholesalePrice, form.costPrice)}</ReadonlyValue>
+          </Field>
+          <Field className="col-span-4" label="Cantidad mínima para mayorista">
+            <QuantityInput
+              type="number"
+              step="0.001"
+              tipo="stock"
+              value={form.wholesaleMinQty}
+              onChange={(v) => setField('wholesaleMinQty', v)}
+              disabled={inputsDisabled}
+            />
+          </Field>
+        </GrupoFicha>
 
-        {/* Fila 3: costo + Lista 1 */}
-        <Field className="col-span-2" label="P. Costo">
-          <CurrencyInput
-            tope="precio"
-            value={form.costPrice}
-            onChange={(v) => setCosto(v)}
-            disabled={inputsDisabled}
-          />
-        </Field>
-        <Field className="col-span-2" label="P. Venta (Lista 1)">
-          <CurrencyInput
-            tope="precio"
-            value={form.listPrice1}
-            onChange={(v) => setPrecioLista(1, v)}
-            disabled={inputsDisabled}
-          />
-        </Field>
-        <Field className="col-span-1" label="Utilidad %">
-          <Input
-            inputMode="decimal"
-            placeholder="—"
-            value={form.margin1}
-            onChange={(e) => setMargen(1, e.target.value)}
-            disabled={inputsDisabled}
-          />
-        </Field>
-        <div className="col-span-4" />
-
-        {/* Fila 4: Lista 2 + Lista 3 */}
-        <Field className="col-span-2" label="P. Lista 2">
-          <CurrencyInput
-            tope="precio"
-            value={form.listPrice2}
-            onChange={(v) => setPrecioLista(2, v)}
-            disabled={inputsDisabled}
-          />
-        </Field>
-        <Field className="col-span-1" label="Utilidad %">
-          <Input
-            inputMode="decimal"
-            placeholder="—"
-            value={form.margin2}
-            onChange={(e) => setMargen(2, e.target.value)}
-            disabled={inputsDisabled}
-          />
-        </Field>
-        <Field className="col-span-2" label="P. Lista 3">
-          <CurrencyInput
-            tope="precio"
-            value={form.listPrice3}
-            onChange={(v) => setPrecioLista(3, v)}
-            disabled={inputsDisabled}
-          />
-        </Field>
-        <Field className="col-span-1" label="Utilidad %">
-          <Input
-            inputMode="decimal"
-            placeholder="—"
-            value={form.margin3}
-            onChange={(e) => setMargen(3, e.target.value)}
-            disabled={inputsDisabled}
-          />
-        </Field>
-        <div className="col-span-2" />
-
-        {/* Fila 5: mayorista */}
-        <Field className="col-span-2" label="P. Mayor">
-          <CurrencyInput
-            tope="precio"
-            value={form.wholesalePrice}
-            onChange={(v) => setField('wholesalePrice', v)}
-            disabled={inputsDisabled}
-          />
-        </Field>
-        <Field className="col-span-1" label="Utilidad">
-          <ReadonlyValue>{utilPct(form.wholesalePrice, form.costPrice)}</ReadonlyValue>
-        </Field>
-        <Field className="col-span-2" label="Cant. mín. mayorista">
-          <QuantityInput
-            type="number"
-            step="0.001"
-            tipo="stock"
-            value={form.wholesaleMinQty}
-            onChange={(v) => setField('wholesaleMinQty', v)}
-            disabled={inputsDisabled}
-          />
-        </Field>
-        <div className="col-span-4" />
-
-        {/* Fila 6: stock */}
-        <Field className="col-span-1" label="Stock">
-          <QuantityInput
-            type="number"
-            step="0.001"
-            tipo="stock"
-            value={form.stock}
-            onChange={(v) => setField('stock', v)}
-            disabled={inputsDisabled}
-          />
-        </Field>
-        <Field className="col-span-1" label="Stock Mín">
-          <QuantityInput
-            type="number"
-            step="0.001"
-            tipo="stock"
-            value={form.minStock}
-            onChange={(v) => setField('minStock', v)}
-            disabled={inputsDisabled}
-          />
-        </Field>
-        <Field className="col-span-1" label="Stock Ideal">
-          <QuantityInput
-            type="number"
-            step="0.001"
-            tipo="stock"
-            value={form.idealStock}
-            onChange={(v) => setField('idealStock', v)}
-            disabled={inputsDisabled}
-          />
-        </Field>
-        <Field className="col-span-1" label="Venta por peso">
-          <label className="inline-flex h-9 items-center gap-2 text-sm">
+        {/* ---------- Stock ---------- */}
+        <GrupoFicha titulo="Stock" columnas="grid-cols-2">
+          <Field label="Stock actual">
+            <QuantityInput
+              type="number"
+              step="0.001"
+              tipo="stock"
+              value={form.stock}
+              onChange={(v) => setField('stock', v)}
+              disabled={inputsDisabled}
+            />
+          </Field>
+          <Field label="Unidad">
+            <Select
+              value={form.unit}
+              onChange={(e) => setField('unit', e.target.value as Unit)}
+              disabled={inputsDisabled}
+            >
+              {UNIT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Mínimo">
+            <QuantityInput
+              type="number"
+              step="0.001"
+              tipo="stock"
+              value={form.minStock}
+              onChange={(v) => setField('minStock', v)}
+              disabled={inputsDisabled}
+            />
+          </Field>
+          <Field label="Ideal">
+            <QuantityInput
+              type="number"
+              step="0.001"
+              tipo="stock"
+              value={form.idealStock}
+              onChange={(v) => setField('idealStock', v)}
+              disabled={inputsDisabled}
+            />
+          </Field>
+          <label className="col-span-2 inline-flex h-7 items-center gap-2 text-xs">
             <input
               type="checkbox"
-              className="h-4 w-4"
+              className="!h-4 w-4"
               checked={form.soldByWeight}
               onChange={(e) => setField('soldByWeight', e.target.checked)}
               disabled={inputsDisabled}
             />
             <span>Se vende por peso</span>
           </label>
-        </Field>
+        </GrupoFicha>
 
-        {/* Fila 7: notas + imagen */}
-        <Field className="col-span-12" label="Notas">
+        {/* ---------- Notas e imagen ---------- */}
+        <Field className="col-span-2 movil:col-span-1" label="Notas">
           <textarea
             value={form.notes}
             onChange={(e) => setField('notes', e.target.value)}
             disabled={inputsDisabled}
-            rows={4}
+            rows={3}
             className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
           />
         </Field>
-        <div className="col-span-4">
+        <div>
           <Label className="mb-1 block text-xs text-muted-foreground">Imagen</Label>
           <ArticleImagePicker
             articleId={articleId}
@@ -1435,8 +1460,30 @@ function Field(props: {
 }): React.ReactElement {
   return (
     <div className={props.className}>
-      <Label className="mb-0.5 block text-[11px] leading-tight text-muted-foreground">{props.label}</Label>
+      <Label className="mb-0.5 block truncate text-[11px] leading-tight text-muted-foreground" title={props.label}>{props.label}</Label>
       {props.children}
+    </div>
+  )
+}
+
+/** Un grupo de la ficha («Qué es», «Precios», «Stock»): título y su propia grilla. */
+function GrupoFicha(props: {
+  titulo: string
+  /** Columnas de la grilla en la PC (`grid-cols-N`). */
+  columnas: string
+  children: React.ReactNode
+}): React.ReactElement {
+  return (
+    <div className="min-w-0">
+      <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{props.titulo}</div>
+      <div
+        className={cn(
+          'grid content-start gap-x-2 gap-y-1.5 movil:grid-cols-2 movil:gap-y-3 movil:[&>*]:col-span-1 celu:grid-cols-1',
+          props.columnas,
+        )}
+      >
+        {props.children}
+      </div>
     </div>
   )
 }

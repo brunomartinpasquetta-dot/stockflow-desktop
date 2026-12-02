@@ -76,7 +76,8 @@ const TOOLTIP_ESTILO = {
   borderRadius: 6,
   fontSize: 12,
 } as const
-const EJE = { fill: 'hsl(var(--muted-foreground))', fontSize: 10 } as const
+// 12 px: con 10 los montos del eje no se leían en un monitor de 1366×768.
+const EJE = { fill: 'hsl(var(--muted-foreground))', fontSize: 12 } as const
 const LINEA_EJE = { stroke: 'hsl(var(--border))' } as const
 
 /* Rangos en hora local de la máquina (misma zona que usa el resto de la
@@ -400,37 +401,52 @@ export function Estadisticas() {
 
   return (
     <div className="flex h-full flex-col gap-3">
-      <div className="flex items-center justify-between">
+      {/* Título, período y exportar en UNA fila (1.19): la tarjeta de filtros
+          aparte se llevaba 80 px y dejaba el resumen a medio ver en 1366×768. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex items-center gap-2">
           <BarChart3 className="h-5 w-5 text-muted-foreground" />
           <h1 className="text-lg font-semibold">Estadísticas</h1>
         </div>
+        <div className="flex overflow-hidden rounded-md border" role="radiogroup" aria-label="Período">
+          {(['7d', '30d', '90d'] as const).map((p) => (
+            <button
+              key={p}
+              type="button"
+              role="radio"
+              aria-checked={preset === p}
+              onClick={() => applyPreset(p)}
+              className={`h-9 border-r px-3 text-sm font-medium outline-none transition-colors last:border-r-0 focus-visible:ring-1 focus-visible:ring-ring ${
+                preset === p ? 'bg-primary text-primary-foreground' : 'bg-background hover:bg-accent'
+              }`}
+            >
+              {p === '7d' ? '7 días' : p === '30d' ? '30 días' : '90 días'}
+            </button>
+          ))}
+        </div>
+        <Input
+          type="date"
+          className="w-40"
+          aria-label="Desde"
+          title="Desde"
+          value={fromIso}
+          onChange={(e) => { setFromIso(e.target.value); setPreset('custom') }}
+        />
+        <Input
+          type="date"
+          className="w-40"
+          aria-label="Hasta"
+          title="Hasta"
+          value={toIso}
+          onChange={(e) => { setToIso(e.target.value); setPreset('custom') }}
+        />
+        <PorCajaToggle value={porCaja} onChange={setPorCaja} />
+        <div className="flex-1" />
         <Button variant="outline" onClick={exportarExcel}>
           <Download className="h-4 w-4" />
           Exportar Excel
         </Button>
       </div>
-
-      <Card>
-        <CardContent className="flex flex-wrap items-end gap-3 pt-4">
-          <div className="flex gap-1">
-            <Button size="sm" variant={preset === '7d' ? 'default' : 'outline'} onClick={() => applyPreset('7d')}>7 días</Button>
-            <Button size="sm" variant={preset === '30d' ? 'default' : 'outline'} onClick={() => applyPreset('30d')}>30 días</Button>
-            <Button size="sm" variant={preset === '90d' ? 'default' : 'outline'} onClick={() => applyPreset('90d')}>90 días</Button>
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label className="text-xs">Desde</Label>
-            <Input type="date" value={fromIso} onChange={(e) => { setFromIso(e.target.value); setPreset('custom') }} />
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label className="text-xs">Hasta</Label>
-            <Input type="date" value={toIso} onChange={(e) => { setToIso(e.target.value); setPreset('custom') }} />
-          </div>
-          <div className="flex items-end pb-2">
-            <PorCajaToggle value={porCaja} onChange={setPorCaja} />
-          </div>
-        </CardContent>
-      </Card>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 flex-1 flex-col gap-3">
         <TabsList>
@@ -1013,7 +1029,7 @@ export function Estadisticas() {
             <Card>
               <CardContent className="py-8 text-center text-sm text-muted-foreground">
                 No se pudieron obtener las estadísticas del catálogo web.
-                {catalogo.data.motivo ? ` (${catalogo.data.motivo})` : ''} Verifique la dirección y la clave en Mi Empresa.
+                {catalogo.data.motivo ? ` (${catalogo.data.motivo})` : ''} Verifique la dirección y la clave en Configuración → Catálogo web.
               </CardContent>
             </Card>
           ) : (
@@ -1093,21 +1109,24 @@ function TarjetaHorizonte({
   const negativo = Number(resultado?.resultado ?? 0) < 0
   return (
     <Card>
-      <CardContent className="flex h-full flex-col gap-1 p-2">
-        <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          <Icono className="h-3.5 w-3.5" />
-          {titulo}
-          <span className="font-normal normal-case tracking-normal">· {contexto}</span>
+      {/* Letra de 12 px como mínimo (1.19): con 10 y 11 el resumen no se leía. */}
+      <CardContent className="flex h-full flex-col gap-1 p-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-sm font-semibold">
+            <Icono className="h-4 w-4 self-center text-muted-foreground" />
+            {titulo}
+          </span>
+          <span className="truncate text-xs text-muted-foreground" title={contexto}>{contexto}</span>
         </div>
         <div className="flex items-baseline justify-between gap-2">
-          <span className="text-lg font-bold leading-6 tabular-nums tracking-tight">{heroe}</span>
+          <span className="text-xl font-bold leading-7 tabular-nums tracking-tight">{heroe}</span>
           {heroeDerecha}
         </div>
-        <div className="-mt-1 text-[10px] text-muted-foreground">{subEtiqueta}</div>
-        <div className="flex min-h-[48px] flex-col justify-start gap-0">
+        <div className="-mt-1 text-xs text-muted-foreground">{subEtiqueta}</div>
+        <div className="flex min-h-[54px] flex-col justify-start gap-0">
           {comparaciones.map((c) => (
-            <div key={c.label} className="flex items-baseline justify-between text-[11px] leading-4">
-              <span className="truncate text-muted-foreground">{c.label}</span>
+            <div key={c.label} className="flex items-baseline justify-between gap-2 text-xs leading-[18px]">
+              <span className="truncate text-muted-foreground" title={c.label}>{c.label}</span>
               <span className={`flex items-center gap-1 tabular-nums ${c.destacar ? 'font-semibold' : 'font-medium'}`}>
                 {c.tendencia === 'up' && <TrendingUp className="h-3 w-3 text-emerald-600" />}
                 {c.tendencia === 'down' && <TrendingDown className="h-3 w-3 text-rose-600" />}
@@ -1117,17 +1136,17 @@ function TarjetaHorizonte({
             </div>
           ))}
         </div>
-        <div className="mt-auto flex flex-col gap-0 border-t border-dashed pt-0.5 text-[10px] leading-4">
+        <div className="mt-auto flex flex-col gap-0 border-t border-dashed pt-1 text-xs leading-[18px]">
           <div className="flex justify-between"><span className="text-muted-foreground">Ventas netas</span><span className="tabular-nums">{formatCurrency(resultado?.ventasNetas ?? '0')}</span></div>
           <div className="flex justify-between"><span className="text-muted-foreground">Costo de mercadería</span><span className="tabular-nums"><span className="text-muted-foreground">− </span>{formatCurrency(resultado?.cmv ?? '0')}</span></div>
           <div className="flex justify-between"><span className="text-muted-foreground">Comisiones</span><span className="tabular-nums"><span className="text-muted-foreground">− </span>{formatCurrency(resultado?.comisiones ?? '0')}</span></div>
         </div>
         <div
-          className={`flex items-baseline justify-between rounded-md px-2 py-0.5 ${
+          className={`flex items-baseline justify-between rounded-md px-2 py-1 ${
             negativo ? 'bg-rose-50 dark:bg-rose-950/40' : 'bg-emerald-50 dark:bg-emerald-950/40'
           }`}
         >
-          <span className={`text-[10px] font-semibold uppercase tracking-wide ${negativo ? 'text-rose-800 dark:text-rose-300' : 'text-emerald-800 dark:text-emerald-300'}`}>
+          <span className={`text-xs font-semibold ${negativo ? 'text-rose-800 dark:text-rose-300' : 'text-emerald-800 dark:text-emerald-300'}`}>
             {etiquetaResultado}
           </span>
           <span className={`text-sm font-bold tabular-nums ${negativo ? 'text-rose-700 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
@@ -1143,9 +1162,11 @@ function TarjetaHorizonte({
 }
 
 /**
- * Formas de pago en UNA tarjeta con dos columnas (Hoy | Mes en curso). Sin
- * cobros, se listan los medios activos en $0: la tarjeta pesa lo mismo llena
- * o vacía y la fila del resumen queda SIMÉTRICA (reclamo de Bruno, sep-2026).
+ * Formas de pago en UNA tarjeta: por cada medio, el nombre COMPLETO con lo
+ * cobrado en el mes y, debajo, lo cobrado hoy. Hasta la 1.18 eran dos columnas
+ * angostas y el nombre se cortaba a dos letras («Ef…», «Ta…»). Sin cobros se listan los
+ * medios activos en $0: la tarjeta pesa lo mismo llena o vacía y la fila del
+ * resumen queda SIMÉTRICA (reclamo de Bruno, sep-2026).
  */
 function MediosHoyMes({
   hoy,
@@ -1156,43 +1177,56 @@ function MediosHoyMes({
   mes: Array<{ paymentMethodId: string; name: string; montoTotal: string; porcentajeDelTotal: string }>
   metodos: string[]
 }) {
-  const relleno = metodos.map((name, i) => ({ paymentMethodId: `m${i}`, name, montoTotal: '0.00', porcentajeDelTotal: '0' }))
-  const col = (titulo: string, rows: typeof hoy) => {
-    const filas = rows.length > 0 ? rows.slice(0, 5) : relleno
-    return (
-      <div className="min-w-0 flex-1">
-        <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{titulo}</div>
-        <div className="mt-1 flex flex-col gap-0.5">
+  // Primero los medios con cobros en el mes (ya vienen de mayor a menor), después
+  // los que sólo cobraron hoy y, si no hubo ninguno, los activos en $0.
+  const deHoy = new Map(hoy.map((r) => [r.name, r]))
+  const nombres = [...new Set([...mes.map((r) => r.name), ...hoy.map((r) => r.name)])]
+  const filas = (nombres.length > 0 ? nombres : metodos).slice(0, 5).map((name) => {
+    const m = mes.find((r) => r.name === name)
+    return {
+      name,
+      hoy: deHoy.get(name)?.montoTotal ?? '0',
+      mes: m?.montoTotal ?? '0',
+      pctMes: Math.max(0, Math.min(100, Number(m?.porcentajeDelTotal ?? 0))),
+    }
+  })
+  const ocultos = Math.max(0, (nombres.length > 0 ? nombres : metodos).length - filas.length)
+  return (
+    <Card>
+      <CardContent className="flex h-full flex-col gap-1 p-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold">
+            <Wallet className="h-4 w-4 self-center text-muted-foreground" />
+            Formas de pago
+          </span>
+          <span className="whitespace-nowrap text-xs text-muted-foreground">Mes en curso</span>
+        </div>
+        {/* Dos renglones por medio: arriba el nombre ENTERO y lo cobrado en el
+            mes; abajo, cuánto pesa en el mes (la barra) y lo cobrado hoy. */}
+        <div className="flex flex-col gap-1.5 pt-1" data-testid="estadisticas-medios">
           {filas.map((r) => {
             const Icon = iconForMedio(r.name)
-            const pct = Math.max(0, Math.min(100, Number(r.porcentajeDelTotal)))
             return (
-              <div key={r.paymentMethodId} className="grid grid-cols-[16px_1fr_auto] items-center gap-1 text-[11px]">
-                <Icon className="h-3 w-3 text-muted-foreground" />
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="max-w-[72px] truncate text-muted-foreground">{r.name}</span>
-                  <div className="h-1.5 min-w-[20px] flex-1 overflow-hidden rounded-sm bg-muted">
-                    <div className="h-full rounded-sm bg-primary/70" style={{ width: `${pct}%` }} />
-                  </div>
+              <div key={r.name}>
+                <div className="flex items-baseline justify-between gap-3 text-xs leading-[18px]">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                    <span className="truncate" title={r.name} data-medio>{r.name}</span>
+                  </span>
+                  <span className="shrink-0 font-medium tabular-nums">{formatCurrency(r.mes)}</span>
                 </div>
-                <span className="tabular-nums">{formatCurrency(r.montoTotal)}</span>
+                <div className="flex items-center gap-3">
+                  <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-sm bg-muted">
+                    <div className="h-full rounded-sm bg-primary/70" style={{ width: `${r.pctMes}%` }} />
+                  </div>
+                  <span className="shrink-0 text-xs leading-4 tabular-nums text-muted-foreground">hoy {formatCurrency(r.hoy)}</span>
+                </div>
               </div>
             )
           })}
         </div>
-      </div>
-    )
-  }
-  return (
-    <Card>
-      <CardContent className="flex h-full flex-col gap-1 p-2">
-        <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          <Wallet className="h-3.5 w-3.5" />
-          Formas de pago
-        </div>
-        <div className="flex min-h-0 flex-1 gap-3">
-          {col('Hoy', hoy)}
-          {col('Mes en curso', mes)}
+        <div className="mt-auto pt-1 text-xs text-muted-foreground">
+          {ocultos > 0 ? `Y ${ocultos} más. ` : ''}El detalle está en la pestaña Formas de Pago.
         </div>
       </CardContent>
     </Card>
@@ -1241,7 +1275,7 @@ function ConsultaArticulo({ range }: { range: { from: number; to: number } }) {
                   onClick={() => { setElegido(a); setBusqueda(a.description); setResultados([]) }}
                 >
                   <span className="truncate">{a.description}{a.brand ? ` — ${a.brand}` : ''}</span>
-                  <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{a.barcode}</span>
+                  <span className="shrink-0 font-mono text-xs text-muted-foreground">{a.barcode}</span>
                 </button>
               ))}
             </div>
@@ -1353,14 +1387,14 @@ function HeatmapHour({ data }: { data: Array<{ hour: number; count: number; tota
         return (
           <div
             key={h}
-            className="flex h-10 flex-col items-center justify-center rounded-sm text-[10px] font-medium"
+            className="flex h-11 flex-col items-center justify-center rounded-sm text-xs font-medium leading-4"
             // Texto oscuro fijo sobre la celda clara se perdía en tema oscuro:
             // ahora toma el color del tema, y blanco sólo cuando la celda es intensa.
             style={{ backgroundColor: bg, color: intensity > 0.55 ? '#fff' : 'hsl(var(--foreground))' }}
             title={d ? `${h}h · ${d.count} ventas · ${formatCurrency(d.total)}` : `${h}h · sin ventas`}
           >
             <div>{String(h).padStart(2, '0')}</div>
-            <div className="text-[9px]">{d?.count ?? 0}</div>
+            <div className="text-[11px] font-normal">{d?.count ?? 0}</div>
           </div>
         )
       })}
