@@ -122,6 +122,11 @@ interface EstadoPendiente {
   guardando: boolean
   /** Texto del botón cuando guardar hace algo más («Guardar y reiniciar»). */
   etiqueta?: string
+  /**
+   * Lo único pendiente es una propuesta del sistema que la persona no eligió:
+   * la barra muestra este texto en lugar de «Hay 1 cambio sin guardar».
+   */
+  aviso?: string
 }
 interface AccionesPendiente {
   guardar: () => void
@@ -140,14 +145,14 @@ function usePendientes(id: string, p: EstadoPendiente & AccionesPendiente): void
   const clave = `${ctx?.seccion ?? ''}:${id}`
   const informar = ctx?.informar
   const anotar = ctx?.anotar
-  const { cambios, guardando, etiqueta, guardar, descartar } = p
+  const { cambios, guardando, etiqueta, aviso, guardar, descartar } = p
   // Las funciones cambian en cada dibujo: se anota siempre la última.
   useEffect(() => {
     anotar?.(clave, { guardar, descartar })
   })
   useEffect(() => {
-    informar?.(clave, { cambios, guardando, etiqueta })
-  }, [informar, clave, cambios, guardando, etiqueta])
+    informar?.(clave, { cambios, guardando, etiqueta, aviso })
+  }, [informar, clave, cambios, guardando, etiqueta, aviso])
   useEffect(() => () => informar?.(clave, null), [informar, clave])
 }
 
@@ -286,6 +291,8 @@ function PrinterSection({ balanza }: { balanza?: ReactNode }) {
   /** Impresora del SO para documentos A4 (facturas/reportes). Vacío = diálogo. */
   const [a4Printer, setA4Printer] = useState<string>('')
   const [seeded, setSeeded] = useState<PrinterConfigDTO | null | undefined>(undefined)
+  /** La impresora que propuso el sistema (no la eligió la persona). */
+  const [propuesta, setPropuesta] = useState<string>('')
   const [testing, setTesting] = useState(false)
   const [testingA4, setTestingA4] = useState(false)
   const [diagnosing, setDiagnosing] = useState(false)
@@ -327,7 +334,10 @@ function PrinterSection({ balanza }: { balanza?: ReactNode }) {
   const systemPrinters: SystemPrinterDTO[] = systemQuery.data ?? []
   if (!systemName && systemPrinters.length > 0) {
     const def = systemPrinters.find((p) => p.isDefault) ?? systemPrinters[0]
-    if (def) setSystemName(def.name)
+    if (def) {
+      setSystemName(def.name)
+      setPropuesta(def.name)
+    }
   }
 
   // Nombre de la impresora que recibirá los tickets en modo directo (silencioso).
@@ -460,8 +470,16 @@ function PrinterSection({ balanza }: { balanza?: ReactNode }) {
     })
   }
 
+  // PC sin impresora guardada: la del desplegable la propuso el sistema y nadie
+  // tocó nada. «Hay 1 cambio sin guardar» ahí confunde (Bruno, 2-dic-2026): la
+  // barra dice qué es y qué hacer. Si la persona elige otra impresora o cambia
+  // cualquier otro dato, vuelve el texto de siempre.
+  const soloLaPropuesta =
+    !esWeb && cambios === 1 && guardado.systemName === '' && systemName !== '' && systemName === propuesta
+
   usePendientes('impresora', {
     cambios,
+    aviso: soloLaPropuesta ? 'Impresora propuesta. Presione Guardar para confirmarla.' : undefined,
     guardando: saveMut.isPending,
     guardar: onSave,
     descartar: () => volcar(guardado),
@@ -2209,7 +2227,7 @@ export function Configuracion() {
         delete resto[clave]
         return resto
       }
-      if (antes && antes.cambios === e.cambios && antes.guardando === e.guardando && antes.etiqueta === e.etiqueta) return prev
+      if (antes && antes.cambios === e.cambios && antes.guardando === e.guardando && antes.etiqueta === e.etiqueta && antes.aviso === e.aviso) return prev
       return { ...prev, [clave]: e }
     })
   }, [])
@@ -2230,6 +2248,8 @@ export function Configuracion() {
   const formularios = deSeccion(tab)
   const cambios = cambiosDe(tab)
   const conCambios = formularios.filter(([, e]) => e.cambios > 0)
+  // Si lo único pendiente de la sección es una propuesta del sistema, la barra lo dice con sus palabras.
+  const avisoDeBarra = conCambios.length === 1 ? conCambios[0]![1].aviso : undefined
 
   return (
     // La ventana pone un margen de 16 px alrededor de cada pantalla: acá se
@@ -2340,6 +2360,7 @@ export function Configuracion() {
             cambios={cambios}
             guardando={formularios.some(([, e]) => e.guardando)}
             etiqueta={(conCambios.find(([, e]) => e.etiqueta) ?? formularios.find(([, e]) => e.etiqueta))?.[1].etiqueta}
+            aviso={avisoDeBarra}
             onGuardar={() => conCambios.forEach(([k]) => acciones.current[k]?.guardar())}
             onDescartar={() => conCambios.forEach(([k]) => acciones.current[k]?.descartar())}
             className="px-6 movil:px-0"

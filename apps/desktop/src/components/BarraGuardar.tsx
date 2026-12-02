@@ -22,6 +22,7 @@ export function BarraGuardar({
   onDescartar,
   etiqueta = 'Guardar cambios',
   nota = 'Sin cambios pendientes',
+  aviso,
   className,
 }: {
   /** Cuántos datos cambiaron desde lo guardado. */
@@ -33,6 +34,13 @@ export function BarraGuardar({
   etiqueta?: string
   /** Lo que dice cuando no hay nada pendiente. */
   nota?: string
+  /**
+   * Lo pendiente no lo cambió la persona: lo propuso el sistema (la impresora
+   * de la computadora, en una PC que todavía no eligió ninguna). Decir «Hay 1
+   * cambio sin guardar» ahí confunde, porque nadie tocó nada: se muestra este
+   * texto, que dice qué hacer. «Guardar» lo confirma y no hay nada que descartar.
+   */
+  aviso?: string
   className?: string
 }) {
   const hay = cambios > 0
@@ -49,10 +57,10 @@ export function BarraGuardar({
         aria-live="polite"
       >
         {hay && <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />}
-        <span className="truncate">{hay ? textoDeCambios(cambios) : nota}</span>
+        <span className="truncate" data-testid="barra-guardar-texto">{hay ? (aviso ?? textoDeCambios(cambios)) : nota}</span>
       </span>
       {onDescartar && (
-        <Button variant="outline" onClick={onDescartar} disabled={!hay || guardando}>
+        <Button variant="outline" onClick={onDescartar} disabled={!hay || guardando || Boolean(aviso)}>
           Descartar
         </Button>
       )}
