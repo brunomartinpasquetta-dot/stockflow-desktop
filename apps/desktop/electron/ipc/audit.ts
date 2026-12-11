@@ -201,7 +201,7 @@ const DESCRIBE: Record<string, Describe> = {
   'supplierAccounts:anularPago': (p, r) => `Anulación de pago a proveedor por ${plata(g(r, 'total'))} (vuelve a ${g(r, 'destino') === 'general' ? 'Caja General' : 'la caja diaria'}) — motivo: ${s(g(p, 'motivo'))}`,
   'supplierAccounts:payInvoice': (_p, r) => `Pago a proveedor por ${plata(g(r, 'totalApplied') ?? g(r, 'amount'))}`,
   'supplierAccounts:payToSupplier': (_p, r) => `Pago a la cuenta del proveedor por ${plata(g(r, 'totalApplied'))}`,
-  'priceUpdate:apply': (_p, r) => `Actualización masiva de precios (${s(g(r, 'updatedCount') ?? g(r, 'count'))} artículos)`,
+  'priceUpdate:apply': (_p, r) => `Actualización masiva de precios (${s(g(r, 'articlesAffected') ?? g(r, 'updatedCount') ?? g(r, 'count'))} artículos)`,
   'priceUpdate:rollback': () => 'Reversión de un lote de precios',
   'inventory:adjustStock': (p, _r, n) => `Ajuste de stock${n ? `: ${n}` : ''} → ${s(g(p, 'newStock') ?? g(p, 'quantity'))}`,
   'users:create': (_p, r) => `Usuario creado: ${s(g(r, 'username'))} (${s(g(r, 'role'))})`,

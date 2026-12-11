@@ -76,9 +76,20 @@ function CajaCerrada() {
     staleTime: 60_000,
   })
   const cambioSugerido = sugerencia.data?.cambio ?? null
-  const [tomoSugerencia, setTomoSugerencia] = useState(false)
-  if (cambioSugerido != null && !tomoSugerencia) {
-    setTomoSugerencia(true)
+  /**
+   * La propuesta llega DESPUÉS de que el casillero tomó el foco, y a veces
+   * llega primero la que quedó guardada de la apertura anterior y enseguida la
+   * del último cierre. Con el foco puesto, el casillero muestra lo que se está
+   * tipeando y no lo que le llega de afuera: el aviso decía «deje el monto
+   * como está» con $20.000 y el casillero mostraba 0 (o la propuesta vieja), y
+   * «Abrir caja» abría con eso (11-dic-2026). Se aplica cada propuesta nueva
+   * mientras el usuario no haya escrito, y el casillero se vuelve a montar
+   * (`key`) para mostrarla y dejarla seleccionada.
+   */
+  const [propuestaAplicada, setPropuestaAplicada] = useState<string | null>(null)
+  const [escribio, setEscribio] = useState(false)
+  if (cambioSugerido != null && cambioSugerido !== propuestaAplicada && !escribio) {
+    setPropuestaAplicada(cambioSugerido)
     setAmount(cambioSugerido)
   }
   // Deep-link `?action=open`: marca el input para auto-foco (ya está autoFocus).
@@ -130,10 +141,12 @@ function CajaCerrada() {
               <div className="flex flex-col gap-1">
                 <Label htmlFor="apertura">Monto inicial</Label>
                 <CurrencyInput
+                  key={propuestaAplicada ?? 'sin-propuesta'}
                   id="apertura"
                   autoFocus
                   value={amount}
                   onChange={setAmount}
+                  onInput={() => setEscribio(true)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') void abrir()
                   }}
