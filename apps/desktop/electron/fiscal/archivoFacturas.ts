@@ -142,9 +142,14 @@ function construirPdf(d: DatosFactura): ArrayBuffer {
     }
   }
   doc.setFontSize(14).setFont('helvetica', 'bold');
-  doc.text(d.comercio.nombre, 14, yTitulo);
+  // La razón social no puede pasar del recuadro de la letra (empieza en x = 96):
+  // un nombre largo («COMERCIO DE PRUEBA ENSAYOS») lo pisaba. Si no entra en una
+  // línea, sigue abajo. Un nombre que entra sale igual que siempre.
+  const nombre = doc.splitTextToSize(d.comercio.nombre, 78) as string[];
+  doc.text(nombre, 14, yTitulo, { lineHeightFactor: 1.1 });
+  const altoNombre = (nombre.length - 1) * 5.5;
   doc.setFontSize(8.5).setFont('helvetica', 'normal');
-  let y = yTitulo + 5;
+  let y = yTitulo + 5 + altoNombre;
   for (const linea of [
     d.comercio.domicilio,
     d.comercio.cuit ? `CUIT: ${d.comercio.cuit}` : null,
