@@ -88,9 +88,8 @@ export function SaleDetailDialog({
   })
   // Punto de venta con que se emite: la MISMA regla que Ventas (lib/
   // puntoDeVentaPC): el elegido acá, si no el recordado en esta PC, si no el
-  // único activo. Con varios y nada recordado se pide elegir; sin activos se
-  // avisa. Antes caía al primero de la lista o al 1 —que ARCA rechazaba con
-  // 11002— y con dos puntos cargados podía facturar por el equivocado.
+  // primer activo. Sin activos se avisa. Antes no recordaba el elegido y, sin
+  // activos, mandaba el 1, que ARCA rechazaba con 11002.
   const [issuePoint, setIssuePoint] = useState<number | null>(() => leerPuntoDeVentaPC())
   const activePoints = useMemo(
     () => (salePointsQuery.data ?? []).filter((p) => p.active),

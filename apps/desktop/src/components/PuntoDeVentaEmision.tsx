@@ -1,9 +1,8 @@
 /**
  * Punto de venta con que se emite desde «Facturar en lote» y «Facturar saldo».
  * La MISMA regla que Ventas y el detalle de la venta (lib/puntoDeVentaPC): el
- * elegido acá, si no el recordado en esta PC, si no el único activo; con
- * varios y nada recordado se pide elegir; sin activos se avisa. Lo elegido se
- * recuerda en esta PC.
+ * elegido acá, si no el recordado en esta PC, si no el primer activo; sin
+ * activos se avisa. Lo elegido se recuerda en esta PC.
  */
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'

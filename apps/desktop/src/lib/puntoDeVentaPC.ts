@@ -12,9 +12,14 @@
  * Regla, en orden:
  *  1. el elegido en pantalla, si está activo;
  *  2. si no, el recordado en esta PC, si está activo;
- *  3. si hay UN solo activo, ése (no hay nada que elegir);
- *  4. con varios activos y nada recordado: se PIDE elegir, no se adivina;
- *  5. sin activos: no se factura y se avisa.
+ *  3. si no, el PRIMER activo (el de número más bajo), como hasta la 1.18;
+ *  4. sin activos: no se factura y se avisa.
+ *
+ * El punto 3 (11-dic-2026): hasta la 1.18 un puesto que nunca eligió facturaba
+ * con el primer activo. Al actualizar tiene que seguir igual, sin que nadie
+ * toque nada. Si acá se pidiera elegir, el día de la actualización las ventas
+ * de cada puesto (programa instalado o navegador) quedarían sin factura hasta
+ * que alguien eligiera. Lo que el usuario elige sí queda recordado en el puesto.
  *
  * Por qué localStorage y no la base: es una preferencia de la PC, no un dato
  * del comercio, y dos PC pueden usar el mismo punto de venta sin pisarse.
@@ -43,8 +48,6 @@ export function guardarPuntoDeVentaPC(numero: number): void {
 export type EleccionDePuntoDeVenta =
   /** Se factura con este número. */
   | { tipo: 'ok'; numero: number }
-  /** Hay varios activos y ninguno elegido ni recordado: hay que pedirlo. */
-  | { tipo: 'elegir' }
   /** No hay ningún punto de venta activo. */
   | { tipo: 'ninguno' }
 
@@ -62,9 +65,9 @@ export function elegirPuntoDeVenta(
   const activo = (n: number | null): n is number => n != null && activos.some((p) => p.number === n)
   if (activo(elegido)) return { tipo: 'ok', numero: elegido }
   if (activo(recordado)) return { tipo: 'ok', numero: recordado }
-  if (activos.length === 1) return { tipo: 'ok', numero: activos[0]!.number }
   if (activos.length === 0) return { tipo: 'ninguno' }
-  return { tipo: 'elegir' }
+  // Nada elegido ni recordado: el de número más bajo, venga la lista como venga.
+  return { tipo: 'ok', numero: Math.min(...activos.map((p) => p.number)) }
 }
 
 /** El número con que se factura, o null si todavía no se puede facturar. */
@@ -77,6 +80,5 @@ export function avisoSinPuntoDeVenta(e: EleccionDePuntoDeVenta): string | null {
   if (e.tipo === 'ninguno') {
     return 'No hay ningún punto de venta activo. Cárguelo en Contabilidad → Facturación Electrónica.'
   }
-  if (e.tipo === 'elegir') return 'Falta elegir el punto de venta.'
   return null
 }

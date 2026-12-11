@@ -7138,7 +7138,7 @@
       "Presione F7 o haga clic en el menú 'Consultas' y después en 'Historial de Ventas'.",
       "Tilde la casilla de cada remito X que quiere facturar (sólo aparece en los que todavía no tienen factura, con la facturación electrónica activa y si su usuario puede vender). La casilla de arriba elige toda la página.",
       "Aparece una barra con la cantidad de remitos y el total. Toque 'Facturar en lote'.",
-      "Revise la lista: cada venta muestra la letra de su factura. Si esta PC no tiene un punto de venta elegido, el sistema le pide elegirlo.",
+      "Revise la lista: cada venta muestra la letra de su factura. Si tiene más de un punto de venta, revise cuál está elegido: esta PC recuerda el último que usó.",
       "Toque 'Emitir' y espere: cada venta pasa por 'Pendiente', 'Emitiendo' y 'Emitida'.",
       "Si alguna queda con error, se ve el mensaje de ARCA en su renglón. Corrija lo que falte (por ejemplo, el CUIT del cliente para una Factura A) y toque 'Reintentar las que fallaron'.",
       "Los remitos facturados muestran la marca de su factura y la venta sigue igual: no cambia la caja ni el stock."

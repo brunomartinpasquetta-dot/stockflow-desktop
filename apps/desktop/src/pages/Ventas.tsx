@@ -748,9 +748,8 @@ function PDV() {
     [salePointsQuery.data],
   )
   // Punto de venta de ESTA PC (lib/puntoDeVentaPC): el elegido acá o el
-  // recordado; con uno solo activo, ése. Con varios y nada recordado se pide
-  // elegir —no se adivina— y sin activos se avisa. «Facturar después» usa la
-  // misma regla.
+  // recordado; si nunca se eligió, el primer activo, como hasta la 1.18. Sin
+  // activos se avisa. «Facturar después» usa la misma regla.
   const [salePoint, setSalePoint] = useState<number | null>(() => leerPuntoDeVentaPC())
   const eleccionPuntoVenta = elegirPuntoDeVenta(activeSalePoints, salePoint, null)
   const effectiveSalePoint = numeroDePuntoDeVenta(eleccionPuntoVenta)
