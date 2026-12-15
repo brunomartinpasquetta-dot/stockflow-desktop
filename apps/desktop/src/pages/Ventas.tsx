@@ -134,6 +134,14 @@ function CustomerPicker({
   onCloseAutoFocus?: (e: Event) => void
 }) {
   const [q, setQ] = useState('')
+  // Cada vez que se abre, el buscador arranca vacío. Antes guardaba el texto
+  // de la búsqueda anterior y lo que se tipeaba para el cliente siguiente se
+  // pegaba atrás («gómez» + «pérez» → «Sin resultados») (15-dic-2026).
+  const [estabaAbierto, setEstabaAbierto] = useState(open)
+  if (open !== estabaAbierto) {
+    setEstabaAbierto(open)
+    if (open) setQ('')
+  }
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase()
     const base = [...customers].sort((a, b) => a.lastName.localeCompare(b.lastName))

@@ -654,7 +654,26 @@ function CajaAbierta({ registerId, onCloseComplete }: { registerId: string; onCl
               </p>
               <div className="flex flex-col gap-1">
                 <Label htmlFor="close-change">Cambio que queda en el cajón</Label>
-                <CurrencyInput id="close-change" autoFocus value={closeChange} onChange={setCloseChange} />
+                {/* `key` propio en cada paso: sin él React reusaba ESTE casillero
+                    para el del paso 2 (mismo lugar, mismo componente), así que
+                    no volvía a tomar el cursor y, tras el clic en «Continuar»,
+                    había que hacer clic en «Efectivo real contado» para tipear
+                    (15-dic-2026). Enter hace lo mismo que «Continuar», con la
+                    misma condición del botón. El paso 2 NO se confirma con
+                    Enter: una caja cerrada no se reabre. */}
+                <CurrencyInput
+                  key="close-change"
+                  id="close-change"
+                  autoFocus
+                  value={closeChange}
+                  onChange={setCloseChange}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && closeChange !== '' && canWrite) {
+                      e.preventDefault()
+                      setClosePaso(2)
+                    }
+                  }}
+                />
                 <span className="text-xs text-muted-foreground">
                   Si no deja nada, escriba 0.
                 </span>
@@ -668,7 +687,7 @@ function CajaAbierta({ registerId, onCloseComplete }: { registerId: string; onCl
               </div>
               <div className="flex flex-col gap-1">
                 <Label htmlFor="close-amount">Efectivo real contado</Label>
-                <CurrencyInput id="close-amount" autoFocus value={closeAmount} onChange={setCloseAmount} />
+                <CurrencyInput key="close-amount" id="close-amount" autoFocus value={closeAmount} onChange={setCloseAmount} />
               </div>
               {closeDiff != null && Number(closeDiff) !== 0 && (
                 <Badge variant={Number(closeDiff) < 0 ? 'destructive' : 'warning'}>
